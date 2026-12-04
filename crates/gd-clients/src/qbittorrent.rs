@@ -1,0 +1,548 @@
+//! qBittorrent connector (Web API v2).
+//!
+//! qBittorrent 5 renamed the `paused` parameter to `stopped` and the `resume`/`pause`
+//! endpoints to `start`/`stop` (Web API 2.11). The connector reads the Web API version and
+//! adapts its requests.
+
+use std::time::Duration;
+
+use async_trait::async_trait;
+use reqwest::multipart::{Form, Part};
+use serde::Deserialize;
+use tokio::sync::Mutex;
+use url::Url;
+
+use crate::error::{ClientError, ClientResult};
+use crate::{
+    AddOptions, ClientInfo, TorrentClient, TorrentFile, TorrentSource, TorrentStatus, TransferState,
+};
+
+/// First Web API version of qBittorrent 5 (`stopped`, `start`, `stop`).
+const API_V5: (u32, u32, u32) = (2, 11, 0);
+/// qBittorrent reports an infinite ETA as 100 days.
+const INFINITE_ETA: i64 = 8_640_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QBittorrentConfig {
+    /// Web UI address, e.g. `http://localhost:8080`.
+    pub url: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct Session {
+    logged_in: bool,
+    api_version: Option<(u32, u32, u32)>,
+}
+
+pub struct QBittorrent {
+    http: reqwest::Client,
+    base: Url,
+    config: QBittorrentConfig,
+    session: Mutex<Session>,
+}
+
+/// Parses `2.11.2` (or `v2.11`) into a comparable tuple.
+pub fn parse_api_version(text: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = text.trim().trim_start_matches('v').split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().map_or(Some(0), |p| p.parse().ok())?;
+    let patch = parts.next().map_or(Some(0), |p| p.parse().ok())?;
+    Some((major, minor, patch))
+}
+
+/// Maps a qBittorrent state string to a [`TransferState`].
+pub fn map_state(state: &str, progress: f64) -> TransferState {
+    match state {
+        "error" | "missingFiles" => TransferState::Error,
+        "metaDL" | "forcedMetaDL" => TransferState::Metadata,
+        "uploading" | "stalledUP" | "pausedUP" | "stoppedUP" | "queuedUP" | "forcedUP"
+        | "checkingUP" => TransferState::Completed,
+        "downloading" | "forcedDL" => TransferState::Downloading,
+        "stalledDL" => TransferState::Stalled,
+        "pausedDL" | "stoppedDL" => {
+            if progress >= 1.0 {
+                TransferState::Completed
+            } else {
+                TransferState::Paused
+            }
+        }
+        "queuedDL" => TransferState::Queued,
+        "checkingDL" | "checkingResumeData" | "moving" | "allocating" => TransferState::Checking,
+        _ => TransferState::Unknown,
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RawFile {
+    #[serde(default)]
+    index: Option<usize>,
+    name: String,
+    #[serde(default)]
+    size: i64,
+    #[serde(default)]
+    progress: f64,
+    #[serde(default)]
+    priority: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTorrent {
+    hash: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    progress: f64,
+    #[serde(default)]
+    dlspeed: i64,
+    #[serde(default)]
+    eta: i64,
+    #[serde(default)]
+    size: i64,
+    #[serde(default)]
+    save_path: String,
+    #[serde(default)]
+    content_path: Option<String>,
+    #[serde(default)]
+    category: String,
+}
+
+pub fn parse_files(json: &str) -> ClientResult<Vec<TorrentFile>> {
+    let raw: Vec<RawFile> =
+        serde_json::from_str(json).map_err(|e| ClientError::Parse(e.to_string()))?;
+    Ok(raw
+        .into_iter()
+        .enumerate()
+        .map(|(position, file)| TorrentFile {
+            index: file.index.unwrap_or(position),
+            name: file.name.replace('\\', "/"),
+            size: file.size,
+            progress: file.progress,
+            priority: file.priority,
+        })
+        .collect())
+}
+
+pub fn parse_torrents(json: &str) -> ClientResult<Vec<TorrentStatus>> {
+    let raw: Vec<RawTorrent> =
+        serde_json::from_str(json).map_err(|e| ClientError::Parse(e.to_string()))?;
+    Ok(raw
+        .into_iter()
+        .map(|torrent| TorrentStatus {
+            state: map_state(&torrent.state, torrent.progress),
+            hash: torrent.hash.to_ascii_lowercase(),
+            name: torrent.name,
+            raw_state: torrent.state,
+            progress: torrent.progress.clamp(0.0, 1.0),
+            download_speed: torrent.dlspeed.max(0),
+            eta_seconds: (0..INFINITE_ETA)
+                .contains(&torrent.eta)
+                .then_some(torrent.eta),
+            size: torrent.size,
+            save_path: torrent.save_path,
+            content_path: torrent.content_path.filter(|path| !path.is_empty()),
+            category: torrent.category,
+        })
+        .collect())
+}
+
+impl QBittorrent {
+    pub fn new(config: QBittorrentConfig) -> ClientResult<Self> {
+        let mut base = Url::parse(config.url.trim())
+            .map_err(|e| ClientError::Invalid(format!("invalid Web UI address: {e}")))?;
+        if !matches!(base.scheme(), "http" | "https") {
+            return Err(ClientError::Invalid(
+                "the Web UI address must use http or https".into(),
+            ));
+        }
+        if !base.path().ends_with('/') {
+            let path = format!("{}/", base.path());
+            base.set_path(&path);
+        }
+        let http = reqwest::Client::builder()
+            .cookie_store(true)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(30))
+            .build()
+            .map_err(|e| ClientError::Network(e.to_string()))?;
+        Ok(Self {
+            http,
+            base,
+            config,
+            session: Mutex::new(Session::default()),
+        })
+    }
+
+    fn endpoint(&self, path: &str) -> ClientResult<Url> {
+        self.base
+            .join(&format!("api/v2/{path}"))
+            .map_err(|e| ClientError::Invalid(e.to_string()))
+    }
+
+    /// qBittorrent checks the `Referer`/`Origin` headers against its own address.
+    fn origin(&self) -> String {
+        self.base.as_str().trim_end_matches('/').to_owned()
+    }
+
+    async fn login(&self) -> ClientResult<()> {
+        let username = self.config.username.clone().unwrap_or_default();
+        let password = self.config.password.clone().unwrap_or_default();
+        let response = self
+            .http
+            .post(self.endpoint("auth/login")?)
+            .header("Referer", self.origin())
+            .form(&[("username", username), ("password", password)])
+            .send()
+            .await?;
+        match response.status().as_u16() {
+            200 => {
+                let text = response.text().await?;
+                if text.trim().eq_ignore_ascii_case("Fails.") {
+                    Err(ClientError::Auth)
+                } else {
+                    Ok(())
+                }
+            }
+            401 => Err(ClientError::Auth),
+            403 => Err(ClientError::Forbidden),
+            status => Err(ClientError::Status(status)),
+        }
+    }
+
+    async fn ensure_session(&self, force: bool) -> ClientResult<(u32, u32, u32)> {
+        let mut session = self.session.lock().await;
+        if force {
+            session.logged_in = false;
+        }
+        if !session.logged_in {
+            if self
+                .config
+                .username
+                .as_deref()
+                .is_some_and(|u| !u.is_empty())
+            {
+                self.login().await?;
+            }
+            session.logged_in = true;
+            session.api_version = None;
+        }
+        if let Some(version) = session.api_version {
+            return Ok(version);
+        }
+        let response = self
+            .http
+            .get(self.endpoint("app/webapiVersion")?)
+            .header("Referer", self.origin())
+            .send()
+            .await?;
+        match response.status().as_u16() {
+            200 => {}
+            401 | 403 => {
+                session.logged_in = false;
+                return Err(if self.config.username.is_some() {
+                    ClientError::Forbidden
+                } else {
+                    ClientError::Auth
+                });
+            }
+            status => return Err(ClientError::Status(status)),
+        }
+        let text = response.text().await?;
+        let version = parse_api_version(&text)
+            .ok_or_else(|| ClientError::Parse(format!("unknown Web API version '{text}'")))?;
+        session.api_version = Some(version);
+        Ok(version)
+    }
+
+    /// Sends a request built by `build`, logging in again once if the session expired.
+    async fn send<F>(&self, build: F) -> ClientResult<reqwest::Response>
+    where
+        F: Fn(&Self, (u32, u32, u32)) -> ClientResult<reqwest::RequestBuilder>,
+    {
+        for attempt in 0..2 {
+            let version = self.ensure_session(attempt > 0).await?;
+            let response = build(self, version)?
+                .header("Referer", self.origin())
+                .send()
+                .await?;
+            match response.status().as_u16() {
+                403 if attempt == 0 => continue,
+                403 => return Err(ClientError::Forbidden),
+                status if !(200..300).contains(&status) => {
+                    return Err(ClientError::Status(status));
+                }
+                _ => return Ok(response),
+            }
+        }
+        Err(ClientError::Forbidden)
+    }
+
+    async fn post_form(&self, path: &str, form: Vec<(&'static str, String)>) -> ClientResult<()> {
+        let url = self.endpoint(path)?;
+        self.send(|this, _| Ok(this.http.post(url.clone()).form(&form)))
+            .await?;
+        Ok(())
+    }
+
+    fn is_v5(version: (u32, u32, u32)) -> bool {
+        version >= API_V5
+    }
+}
+
+#[async_trait]
+impl TorrentClient for QBittorrent {
+    async fn test(&self) -> ClientResult<ClientInfo> {
+        let api = self.ensure_session(true).await?;
+        let url = self.endpoint("app/version")?;
+        let version = self
+            .send(|this, _| Ok(this.http.get(url.clone())))
+            .await?
+            .text()
+            .await?;
+        Ok(ClientInfo {
+            name: "qBittorrent".into(),
+            version: version.trim().to_owned(),
+            api_version: format!("{}.{}.{}", api.0, api.1, api.2),
+        })
+    }
+
+    async fn ensure_category(&self, category: &str) -> ClientResult<()> {
+        let url = self.endpoint("torrents/createCategory")?;
+        let category = category.to_owned();
+        let result = self
+            .send(|this, _| {
+                Ok(this
+                    .http
+                    .post(url.clone())
+                    .form(&[("category", category.as_str()), ("savePath", "")]))
+            })
+            .await;
+        match result {
+            // 409: the category already exists.
+            Ok(_) | Err(ClientError::Status(409)) => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn add(&self, source: TorrentSource, options: &AddOptions) -> ClientResult<()> {
+        let url = self.endpoint("torrents/add")?;
+        let response = self
+            .send(|this, version| {
+                let mut form = Form::new()
+                    .text("category", options.category.clone())
+                    .text("tags", options.tags.join(","));
+                let stopped_param = if Self::is_v5(version) {
+                    "stopped"
+                } else {
+                    "paused"
+                };
+                if options.stop_after_metadata {
+                    form = form.text("stopCondition", "MetadataReceived");
+                } else if options.stopped {
+                    form = form.text(stopped_param, "true");
+                }
+                form = match &source {
+                    TorrentSource::Magnet(link) => form.text("urls", link.clone()),
+                    TorrentSource::File { name, bytes } => {
+                        let part = Part::bytes(bytes.clone())
+                            .file_name(name.clone())
+                            .mime_str("application/x-bittorrent")
+                            .map_err(|e| ClientError::Invalid(e.to_string()))?;
+                        form.part("torrents", part)
+                    }
+                };
+                Ok(this.http.post(url.clone()).multipart(form))
+            })
+            .await?;
+        let text = response.text().await?;
+        if text.trim().eq_ignore_ascii_case("Fails.") {
+            return Err(ClientError::AddFailed);
+        }
+        Ok(())
+    }
+
+    async fn files(&self, hash: &str) -> ClientResult<Vec<TorrentFile>> {
+        let url = self.endpoint("torrents/files")?;
+        let hash = hash.to_owned();
+        let text = self
+            .send(|this, _| Ok(this.http.get(url.clone()).query(&[("hash", hash.as_str())])))
+            .await?
+            .text()
+            .await?;
+        parse_files(&text)
+    }
+
+    async fn set_file_priority(
+        &self,
+        hash: &str,
+        indexes: &[usize],
+        priority: u8,
+    ) -> ClientResult<()> {
+        if indexes.is_empty() {
+            return Ok(());
+        }
+        let ids = indexes
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join("|");
+        self.post_form(
+            "torrents/filePrio",
+            vec![
+                ("hash", hash.to_owned()),
+                ("id", ids),
+                ("priority", priority.to_string()),
+            ],
+        )
+        .await
+    }
+
+    async fn start(&self, hash: &str) -> ClientResult<()> {
+        let version = self.ensure_session(false).await?;
+        let path = if Self::is_v5(version) {
+            "torrents/start"
+        } else {
+            "torrents/resume"
+        };
+        self.post_form(path, vec![("hashes", hash.to_owned())])
+            .await
+    }
+
+    async fn stop(&self, hash: &str) -> ClientResult<()> {
+        let version = self.ensure_session(false).await?;
+        let path = if Self::is_v5(version) {
+            "torrents/stop"
+        } else {
+            "torrents/pause"
+        };
+        self.post_form(path, vec![("hashes", hash.to_owned())])
+            .await
+    }
+
+    async fn statuses(&self, hashes: &[String]) -> ClientResult<Vec<TorrentStatus>> {
+        if hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = self.endpoint("torrents/info")?;
+        let joined = hashes.join("|");
+        let text = self
+            .send(|this, _| {
+                Ok(this
+                    .http
+                    .get(url.clone())
+                    .query(&[("hashes", joined.as_str())]))
+            })
+            .await?
+            .text()
+            .await?;
+        parse_torrents(&text)
+    }
+
+    async fn remove(&self, hash: &str, delete_files: bool) -> ClientResult<()> {
+        self.post_form(
+            "torrents/delete",
+            vec![
+                ("hashes", hash.to_owned()),
+                ("deleteFiles", delete_files.to_string()),
+            ],
+        )
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_versions() {
+        assert_eq!(parse_api_version("2.11.2"), Some((2, 11, 2)));
+        assert_eq!(parse_api_version("v2.8"), Some((2, 8, 0)));
+        assert_eq!(parse_api_version("garbage"), None);
+        assert!(QBittorrent::is_v5((2, 11, 0)));
+        assert!(QBittorrent::is_v5((2, 12, 1)));
+        assert!(!QBittorrent::is_v5((2, 9, 3)));
+    }
+
+    #[test]
+    fn states() {
+        assert_eq!(map_state("downloading", 0.2), TransferState::Downloading);
+        assert_eq!(map_state("stalledDL", 0.2), TransferState::Stalled);
+        assert_eq!(map_state("metaDL", 0.0), TransferState::Metadata);
+        assert_eq!(map_state("pausedDL", 0.5), TransferState::Paused);
+        assert_eq!(map_state("stoppedDL", 1.0), TransferState::Completed);
+        assert_eq!(map_state("stalledUP", 1.0), TransferState::Completed);
+        assert_eq!(map_state("missingFiles", 0.4), TransferState::Error);
+        assert_eq!(
+            map_state("checkingResumeData", 0.4),
+            TransferState::Checking
+        );
+        assert_eq!(map_state("whatever", 0.4), TransferState::Unknown);
+    }
+
+    #[test]
+    fn files_are_parsed() {
+        let json = r#"[
+            {"index": 0, "name": "Game/setup.exe", "size": 1000, "progress": 0.5, "priority": 1},
+            {"name": "Game\\readme.txt.lnk", "size": 10, "progress": 0, "priority": 1}
+        ]"#;
+        let files = parse_files(json).unwrap();
+        assert_eq!(files[0].index, 0);
+        assert_eq!(files[1].index, 1);
+        assert_eq!(files[1].name, "Game/readme.txt.lnk");
+    }
+
+    #[test]
+    fn torrents_are_parsed() {
+        let json = r#"[{
+            "hash": "ABCDEF", "name": "Game", "state": "downloading", "progress": 0.25,
+            "dlspeed": 1048576, "eta": 8640000, "size": 4096, "save_path": "D:\\Downloads\\",
+            "content_path": "D:\\Downloads\\Game", "category": "gamedweller"
+        }]"#;
+        let torrents = parse_torrents(json).unwrap();
+        assert_eq!(torrents[0].hash, "abcdef");
+        assert_eq!(torrents[0].state, TransferState::Downloading);
+        assert_eq!(torrents[0].eta_seconds, None);
+        assert_eq!(torrents[0].download_speed, 1_048_576);
+        assert_eq!(
+            torrents[0].content_path.as_deref(),
+            Some("D:\\Downloads\\Game")
+        );
+    }
+
+    #[test]
+    fn configuration_is_validated() {
+        assert!(
+            QBittorrent::new(QBittorrentConfig {
+                url: "localhost:8080".into(),
+                username: None,
+                password: None,
+            })
+            .is_err()
+        );
+        let client = QBittorrent::new(QBittorrentConfig {
+            url: "http://localhost:8080/qbt".into(),
+            username: None,
+            password: None,
+        })
+        .unwrap();
+        assert_eq!(
+            client.endpoint("app/version").unwrap().as_str(),
+            "http://localhost:8080/qbt/api/v2/app/version"
+        );
+    }
+
+    #[tokio::test]
+    async fn unreachable_client_reports_a_network_error() {
+        let client = QBittorrent::new(QBittorrentConfig {
+            url: "http://127.0.0.1:9".into(),
+            username: None,
+            password: None,
+        })
+        .unwrap();
+        assert!(matches!(client.test().await, Err(ClientError::Network(_))));
+    }
+}

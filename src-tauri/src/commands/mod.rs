@@ -2,7 +2,9 @@
 //! the business crates: no business rule lives here.
 
 pub mod app;
+pub mod client;
 pub mod discover;
+pub mod downloads;
 pub mod indexers;
 pub mod library;
 pub mod search;

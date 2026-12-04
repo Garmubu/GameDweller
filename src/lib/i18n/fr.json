@@ -190,7 +190,8 @@
       "version": "Version",
       "languages": "Langues",
       "risks": "Risques"
-    }
+    },
+    "download": "Télécharger"
   },
   "releaseType": {
     "full": "Version complète",
@@ -209,14 +210,22 @@
     "size_tiny": "Taille anormalement faible pour un jeu complet ({size}).",
     "size_much_smaller": "Taille très inférieure aux autres résultats pour ce jeu ({size} contre {median} en général).",
     "size_much_larger": "Taille très supérieure aux autres résultats pour ce jeu ({size} contre {median} en général).",
-    "recent_untrusted": "Publié il y a {hours} h sur un indexeur non marqué comme fiable."
+    "recent_untrusted": "Publié il y a {hours} h sur un indexeur non marqué comme fiable.",
+    "dangerous_extension": "Fichier dangereux exclu du téléchargement : {path}",
+    "double_extension": "Double extension (fichier déguisé) exclue du téléchargement : {path}",
+    "password_archive": "Archive seule accompagnée d'un « mot de passe » ({path}) : technique courante pour dissimuler un logiciel malveillant aux antivirus.",
+    "no_game_content": "Aucun installeur ni donnée de jeu dans ce torrent."
   },
   "riskShort": {
     "no_seeders": "0 source",
     "size_tiny": "Taille",
     "size_much_smaller": "Taille",
     "size_much_larger": "Taille",
-    "recent_untrusted": "Récent"
+    "recent_untrusted": "Récent",
+    "dangerous_extension": "Fichier dangereux",
+    "double_extension": "Double extension",
+    "password_archive": "Mot de passe",
+    "no_game_content": "Contenu"
   },
   "indexers": {
     "title": "Indexeurs",
@@ -258,5 +267,52 @@
     "sync": "Synchroniser Prowlarr",
     "testOk": "Connexion réussie (Prowlarr {version}).",
     "synced": "Synchronisation terminée : {added} ajouté(s), {updated} mis à jour, {removed} retiré(s)."
+  },
+  "client": {
+    "description": "GameDweller envoie les releases à qBittorrent (version 4.4 ou ultérieure, interface Web activée) et suit leur progression.",
+    "url": "Adresse de l'interface Web",
+    "urlHelp": "qBittorrent → Options → Interface Web. Exemple : http://localhost:8080",
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "category": "Catégorie",
+    "categoryHelp": "Tous les torrents envoyés par GameDweller sont rangés dans cette catégorie.",
+    "testOk": "Connexion réussie (qBittorrent {version}, API {api}).",
+    "saved": "Client torrent enregistré."
+  },
+  "downloadState": {
+    "preparing": "Préparation",
+    "metadata": "Métadonnées",
+    "queued": "En file",
+    "checking": "Vérification",
+    "downloading": "Téléchargement",
+    "stalled": "Bloqué",
+    "paused": "En pause",
+    "completed": "Terminé",
+    "blocked": "Bloqué (sécurité)",
+    "error": "Erreur",
+    "missing": "Introuvable"
+  },
+  "downloads": {
+    "title": "Téléchargements",
+    "subtitle": "Les releases envoyées à votre client torrent par GameDweller.",
+    "empty": "Aucun téléchargement",
+    "emptyHint": "Ouvrez un jeu de la bibliothèque, lancez une recherche manuelle puis choisissez une release.",
+    "active": "En cours ({count})",
+    "finished": "Terminés",
+    "forGame": "Téléchargements",
+    "excluded": "{count, plural, =0 {Signalements de sécurité} one {# fichier exclu} other {# fichiers exclus}}",
+    "remove": "Retirer",
+    "removeTitle": "Retirer ce téléchargement ?",
+    "removeMessage": "{title} ne sera plus suivi par GameDweller.",
+    "removeFromClient": "Retirer aussi le torrent de qBittorrent",
+    "deleteFiles": "Supprimer les fichiers téléchargés",
+    "sent": "{title} a été envoyé au client torrent.",
+    "riskyTitle": "Télécharger malgré les avertissements ?",
+    "riskyMessage": "{title} présente des indicateurs de risque. Les fichiers dangereux éventuels seront exclus automatiquement.",
+    "downloadAnyway": "Télécharger quand même",
+    "typeWarning": {
+      "update_only": "Cette release ne contient qu'une mise à jour : le jeu de base est nécessaire.",
+      "dlc_only": "Cette release ne contient qu'un DLC : le jeu de base est nécessaire."
+    }
   }
 }

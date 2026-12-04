@@ -1,13 +1,18 @@
 <script lang="ts">
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount } from 'svelte';
+
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { type Game, libraryApi, toApiError } from '$lib/api';
+  import { type Download, downloadsApi, type Game, libraryApi, type Release, toApiError } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Cover from '$lib/components/Cover.svelte';
+  import DownloadItem from '$lib/components/DownloadItem.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
+  import RiskBadges from '$lib/components/RiskBadges.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
@@ -22,6 +27,54 @@
   let confirmRemove = $state(false);
   let removing = $state(false);
   let zoomed = $state<string | null>(null);
+  let downloads = $state<Download[]>([]);
+  let riskyRelease = $state<Release | null>(null);
+  let sending = $state<number | null>(null);
+
+  async function loadDownloads(id: number) {
+    try {
+      downloads = await downloadsApi.forGame(id);
+    } catch {
+      downloads = [];
+    }
+  }
+
+  function requestDownload(release: Release) {
+    if (release.riskFlags.length > 0 || release.releaseType === 'update_only' || release.releaseType === 'dlc_only') {
+      riskyRelease = release;
+    } else {
+      void sendRelease(release);
+    }
+  }
+
+  async function sendRelease(release: Release) {
+    riskyRelease = null;
+    sending = release.id;
+    try {
+      await downloadsApi.start(release.id);
+      notify('success', t('downloads.sent', { title: release.title }));
+      if (game) {
+        await Promise.all([load(game.id), loadDownloads(game.id)]);
+      }
+    } catch (err) {
+      notify('error', toApiError(err).message);
+    } finally {
+      sending = null;
+    }
+  }
+
+  onMount(() => {
+    const unlisten = listen('downloads-changed', () => {
+      if (game) void loadDownloads(game.id);
+    });
+    const unlistenLibrary = listen<number>('library-changed', (event) => {
+      if (game && event.payload === game.id) void load(game.id);
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+      void unlistenLibrary.then((stop) => stop());
+    };
+  });
 
   async function load(id: number) {
     error = null;
@@ -34,7 +87,9 @@
 
   $effect(() => {
     game = null;
+    downloads = [];
     void load(gameId);
+    void loadDownloads(gameId);
   });
 
   async function refresh() {
@@ -149,8 +204,33 @@
     </div>
 
     <div class="mt-10 space-y-8">
+      {#if downloads.length > 0}
+        <section>
+          <h2 class="label">{t('downloads.forGame')}</h2>
+          <div class="space-y-3">
+            {#each downloads as download (download.id)}
+              <DownloadItem {download} showGame={false} />
+            {/each}
+          </div>
+        </section>
+      {/if}
+
       {#key game.id}
-        <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)} />
+        <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)}>
+          {#snippet actions(release: Release)}
+            <button
+              class="btn btn-primary btn-sm whitespace-nowrap"
+              disabled={!release.hasDownload || sending !== null}
+              onclick={() => requestDownload(release)}
+            >
+              {#if sending === release.id}<Spinner size={13} class="text-accent-fg" />{:else}<Icon
+                  name="downloads"
+                  size={14}
+                />{/if}
+              {t('search.download')}
+            </button>
+          {/snippet}
+        </ManualSearch>
       {/key}
 
       {#if game.description}
@@ -177,6 +257,25 @@
       {/if}
     </div>
   </div>
+
+  <ConfirmDialog
+    open={riskyRelease !== null}
+    title={t('downloads.riskyTitle')}
+    message={t('downloads.riskyMessage', { title: riskyRelease?.title ?? '' })}
+    confirmLabel={t('downloads.downloadAnyway')}
+    danger
+    onconfirm={() => riskyRelease && sendRelease(riskyRelease)}
+    oncancel={() => (riskyRelease = null)}
+  >
+    {#if riskyRelease}
+      {#if riskyRelease.releaseType === 'update_only' || riskyRelease.releaseType === 'dlc_only'}
+        <p class="mb-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-sm text-warning">
+          {t(`downloads.typeWarning.${riskyRelease.releaseType}`)}
+        </p>
+      {/if}
+      <RiskBadges flags={riskyRelease.riskFlags} detailed />
+    {/if}
+  </ConfirmDialog>
 
   <ConfirmDialog
     open={confirmRemove}

@@ -190,7 +190,8 @@
       "version": "Version",
       "languages": "Languages",
       "risks": "Risks"
-    }
+    },
+    "download": "Download"
   },
   "releaseType": {
     "full": "Full game",
@@ -209,14 +210,22 @@
     "size_tiny": "Abnormally small for a full game ({size}).",
     "size_much_smaller": "Much smaller than the other results for this game ({size} versus {median} usually).",
     "size_much_larger": "Much larger than the other results for this game ({size} versus {median} usually).",
-    "recent_untrusted": "Published {hours} h ago on an indexer that is not marked as trusted."
+    "recent_untrusted": "Published {hours} h ago on an indexer that is not marked as trusted.",
+    "dangerous_extension": "Dangerous file excluded from the download: {path}",
+    "double_extension": "Double extension (disguised file) excluded from the download: {path}",
+    "password_archive": "Lone archive shipped with a “password” ({path}): a common trick to hide malware from antivirus software.",
+    "no_game_content": "No installer or game data in this torrent."
   },
   "riskShort": {
     "no_seeders": "0 seeders",
     "size_tiny": "Size",
     "size_much_smaller": "Size",
     "size_much_larger": "Size",
-    "recent_untrusted": "Recent"
+    "recent_untrusted": "Recent",
+    "dangerous_extension": "Dangerous file",
+    "double_extension": "Double extension",
+    "password_archive": "Password",
+    "no_game_content": "Content"
   },
   "indexers": {
     "title": "Indexers",
@@ -258,5 +267,52 @@
     "sync": "Sync Prowlarr",
     "testOk": "Connected (Prowlarr {version}).",
     "synced": "Synchronisation done: {added} added, {updated} updated, {removed} removed."
+  },
+  "client": {
+    "description": "GameDweller sends releases to qBittorrent (version 4.4 or later, Web UI enabled) and follows their progress.",
+    "url": "Web UI address",
+    "urlHelp": "qBittorrent → Options → Web UI. Example: http://localhost:8080",
+    "username": "User name",
+    "password": "Password",
+    "category": "Category",
+    "categoryHelp": "Every torrent sent by GameDweller is filed under this category.",
+    "testOk": "Connected (qBittorrent {version}, API {api}).",
+    "saved": "Torrent client saved."
+  },
+  "downloadState": {
+    "preparing": "Preparing",
+    "metadata": "Metadata",
+    "queued": "Queued",
+    "checking": "Checking",
+    "downloading": "Downloading",
+    "stalled": "Stalled",
+    "paused": "Paused",
+    "completed": "Completed",
+    "blocked": "Blocked (security)",
+    "error": "Error",
+    "missing": "Missing"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "subtitle": "Releases sent to your torrent client by GameDweller.",
+    "empty": "No downloads",
+    "emptyHint": "Open a game of the library, start a manual search, then pick a release.",
+    "active": "In progress ({count})",
+    "finished": "Finished",
+    "forGame": "Downloads",
+    "excluded": "{count, plural, =0 {Security findings} one {# file excluded} other {# files excluded}}",
+    "remove": "Remove",
+    "removeTitle": "Remove this download?",
+    "removeMessage": "{title} will no longer be followed by GameDweller.",
+    "removeFromClient": "Also remove the torrent from qBittorrent",
+    "deleteFiles": "Delete the downloaded files",
+    "sent": "{title} was sent to the torrent client.",
+    "riskyTitle": "Download despite the warnings?",
+    "riskyMessage": "{title} has risk indicators. Dangerous files, if any, will be excluded automatically.",
+    "downloadAnyway": "Download anyway",
+    "typeWarning": {
+      "update_only": "This release only contains an update: the base game is required.",
+      "dlc_only": "This release only contains a DLC: the base game is required."
+    }
   }
 }

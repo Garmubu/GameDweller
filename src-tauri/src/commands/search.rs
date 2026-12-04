@@ -30,15 +30,41 @@ pub struct ReleaseSearchResponse {
     pub indexers: Vec<IndexerOutcome>,
 }
 
-/// Extracts the hexadecimal info hash of a magnet link.
+/// Extracts the hexadecimal info hash of a magnet link (hexadecimal or base32 form).
 pub fn magnet_info_hash(magnet: &str) -> Option<String> {
     let start = magnet.to_ascii_lowercase().find("xt=urn:btih:")? + "xt=urn:btih:".len();
     let hash: String = magnet[start..]
         .chars()
         .take_while(char::is_ascii_alphanumeric)
         .collect();
-    (hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| hash.to_ascii_lowercase())
+    if hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(hash.to_ascii_lowercase());
+    }
+    if hash.len() == 32 {
+        return base32_to_hex(&hash);
+    }
+    None
+}
+
+/// Decodes a 32-character RFC 4648 base32 info hash to hexadecimal.
+fn base32_to_hex(value: &str) -> Option<String> {
+    let mut bits: u64 = 0;
+    let mut bit_count = 0u32;
+    let mut bytes = Vec::with_capacity(20);
+    for c in value.chars() {
+        let digit = match c.to_ascii_uppercase() {
+            letter @ 'A'..='Z' => u64::from(letter as u8 - b'A'),
+            number @ '2'..='7' => u64::from(number as u8 - b'2') + 26,
+            _ => return None,
+        };
+        bits = (bits << 5) | digit;
+        bit_count += 5;
+        if bit_count >= 8 {
+            bit_count -= 8;
+            bytes.push(((bits >> bit_count) & 0xff) as u8);
+        }
+    }
+    (bytes.len() == 20).then(|| bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Manual search: queries every enabled indexer and analyses the results.
@@ -196,6 +222,11 @@ mod tests {
             Some("0123456789abcdef0123456789abcdef01234567")
         );
         assert_eq!(magnet_info_hash("magnet:?xt=urn:btih:SHORT"), None);
+        // Base32 form of 0123456789abcdef0123456789abcdef01234567.
+        assert_eq!(
+            magnet_info_hash("magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH").as_deref(),
+            Some("0123456789abcdef0123456789abcdef01234567")
+        );
         assert_eq!(magnet_info_hash("https://example.org"), None);
     }
 }

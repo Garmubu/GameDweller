@@ -7,6 +7,7 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
+  import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
   import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -139,6 +140,8 @@
         </div>
       </div>
     </section>
+  {:else if tab === 'client'}
+    <ClientSettings />
   {:else if tab === 'services'}
     <IgdbSettings />
   {:else if tab === 'about'}
