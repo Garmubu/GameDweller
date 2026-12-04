@@ -1,0 +1,57 @@
+[package]
+name = "gamedweller"
+description = "GameDweller desktop application (Tauri shell: commands, state and events)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+default-run = "gamedweller"
+
+[lib]
+# The `_lib` suffix avoids a name clash between the library and the binary on Windows.
+name = "gamedweller_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+gd-core.workspace = true
+gd-metadata.workspace = true
+gd-indexers.workspace = true
+gd-clients.workspace = true
+gd-security.workspace = true
+gd-sandbox.workspace = true
+gd-monitor.workspace = true
+gd-install.workspace = true
+tauri.workspace = true
+tauri-plugin-updater.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-process.workspace = true
+tauri-plugin-single-instance.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+futures.workspace = true
+url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true

@@ -1,0 +1,63 @@
+//! GameDweller desktop application.
+//!
+//! This crate is a thin layer: it builds the application state, exposes Tauri commands
+//! and relays events to the interface. Business logic lives in the `crates/` workspace.
+
+mod commands;
+mod error;
+mod logging;
+mod state;
+
+use tauri::Manager;
+
+use crate::error::StartupError;
+use crate::state::AppState;
+
+fn setup(app: &mut tauri::App) -> Result<(), StartupError> {
+    let log_dir = app.path().app_log_dir()?;
+    let data_dir = app.path().app_data_dir()?;
+    let guard = logging::init(&log_dir)?;
+    app.manage(guard);
+    tracing::info!(
+        version = %app.package_info().version,
+        "starting GameDweller"
+    );
+    let state = tauri::async_runtime::block_on(AppState::initialize(
+        app.handle().clone(),
+        &data_dir,
+        &log_dir,
+    ))?;
+    app.manage(state);
+    Ok(())
+}
+
+pub fn run() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            setup(app).map_err(|error| {
+                tracing::error!(%error, "startup failed");
+                Box::new(error) as Box<dyn std::error::Error>
+            })
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app::app_info,
+            commands::app::open_log_folder,
+            commands::settings::get_settings,
+            commands::settings::update_settings,
+        ]);
+
+    if let Err(error) = builder.run(tauri::generate_context!()) {
+        eprintln!("GameDweller could not start: {error}");
+        std::process::exit(1);
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "edition": "Classic",
+  "version": "5.74.1",
+  "release": "v1.19.1",
+  "fileName": "Sandboxie-Classic-x64-v5.74.1.exe",
+  "url": "https://github.com/sandboxie-plus/Sandboxie/releases/download/v1.19.1/Sandboxie-Classic-x64-v5.74.1.exe",
+  "sha256": "4f97400854b7b984dedc5bd057b9f6886eb13a2cc29ed38b0094ebbe5483d57e",
+  "size": 3165320,
+  "license": "GPL-3.0"
+}

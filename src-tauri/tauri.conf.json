@@ -1,0 +1,75 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GameDweller",
+  "mainBinaryName": "GameDweller",
+  "version": "0.1.0",
+  "identifier": "io.github.garmubu.gamedweller",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "GameDweller",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self' ipc: http://ipc.localhost",
+        "connect-src": "ipc: http://ipc.localhost",
+        "img-src": "'self' asset: http://asset.localhost data: blob: https://*.steamstatic.com https://steamcdn-a.akamaihd.net https://images.igdb.com",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self' data:",
+        "script-src": "'self'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "GameDweller contributors",
+    "copyright": "Copyright (C) 2026 GameDweller contributors. Licensed under the GPL-3.0.",
+    "category": "Game",
+    "shortDescription": "PC game library with security checks and sandboxed testing",
+    "longDescription": "GameDweller is an open source PC game library for Windows: discover games, search your own indexers, send releases to your torrent client, check them for threats, test installers in an isolated sandbox and launch your games.",
+    "homepage": "https://github.com/Garmubu/GameDweller",
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": ["resources/*"],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["French", "English"],
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUwM0Q2QTkwOEU4Nzg5OTgKUldTWWlZZU9rR285NEVrNWYwM0ZwM0JrRHgxdm1EWWpLZmZvaldOa3drdjRnQmdhd2ttWGt4RXoK",
+      "endpoints": [
+        "https://github.com/Garmubu/GameDweller/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}
