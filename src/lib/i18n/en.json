@@ -167,5 +167,96 @@
       "clear": "Remove credentials",
       "cleared": "IGDB credentials removed."
     }
+  },
+  "search": {
+    "title": "Manual search",
+    "query": "Search: “{query}”",
+    "run": "Search",
+    "again": "Search again",
+    "searching": "Querying the indexers…",
+    "timeout": "timed out",
+    "failed": "failed",
+    "noResults": "No results on the enabled indexers.",
+    "hint": "Start a search to query all your enabled indexers.",
+    "count": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "showUnrelated": "Show unrelated results ({count})",
+    "dlcIncluded": "DLC included",
+    "columns": {
+      "title": "Title",
+      "indexer": "Indexer",
+      "size": "Size",
+      "seeders": "Seeders",
+      "age": "Age",
+      "version": "Version",
+      "languages": "Languages",
+      "risks": "Risks"
+    }
+  },
+  "releaseType": {
+    "full": "Full game",
+    "repack": "Repack",
+    "update_only": "Update only",
+    "dlc_only": "DLC only"
+  },
+  "severity": {
+    "info": "Info",
+    "medium": "Medium",
+    "high": "High",
+    "critical": "Critical"
+  },
+  "risk": {
+    "no_seeders": "Nobody is sharing this content: the download may never complete.",
+    "size_tiny": "Abnormally small for a full game ({size}).",
+    "size_much_smaller": "Much smaller than the other results for this game ({size} versus {median} usually).",
+    "size_much_larger": "Much larger than the other results for this game ({size} versus {median} usually).",
+    "recent_untrusted": "Published {hours} h ago on an indexer that is not marked as trusted."
+  },
+  "riskShort": {
+    "no_seeders": "0 seeders",
+    "size_tiny": "Size",
+    "size_much_smaller": "Size",
+    "size_much_larger": "Size",
+    "recent_untrusted": "Recent"
+  },
+  "indexers": {
+    "title": "Indexers",
+    "subtitle": "Torznab sources queried by manual searches.",
+    "add": "Add an indexer",
+    "addTitle": "Add a Torznab indexer",
+    "editTitle": "Edit the indexer",
+    "empty": "No indexer configured",
+    "emptyHint": "Add a Torznab indexer (Jackett, compatible tracker…) or import those of your Prowlarr instance. GameDweller does not provide any.",
+    "trusted": "Trusted",
+    "noKey": "No API key stored",
+    "testOk": "Connected ({server}).",
+    "saved": "Indexer {name} saved.",
+    "deleted": "Indexer {name} deleted.",
+    "deleteTitle": "Delete this indexer?",
+    "deleteMessage": "{name} will no longer be queried. Results already found are kept.",
+    "importedHelp": "Address managed by the Prowlarr synchronisation.",
+    "fields": {
+      "name": "Name",
+      "url": "Torznab URL",
+      "urlHelp": "Torznab feed URL (Jackett: “Copy Torznab Feed”). The /api path is added automatically.",
+      "apiKey": "API key",
+      "apiKeyStored": "•••••• (stored, leave empty to keep it)",
+      "categories": "Categories",
+      "categoriesHelp": "Comma separated. 4050 = PC/Games.",
+      "priority": "Priority",
+      "priorityHelp": "From 1 (highest) to 50.",
+      "trusted": "Trusted indexer",
+      "trustedHelp": "Very recent uploads of this indexer are not flagged as risky.",
+      "enabled": "Enabled"
+    }
+  },
+  "prowlarr": {
+    "title": "Prowlarr synchronisation",
+    "description": "Imports every enabled torrent indexer of your Prowlarr instance. Synchronising again adds, updates or removes the imported indexers.",
+    "url": "Prowlarr URL",
+    "apiKey": "Prowlarr API key",
+    "apiKeyHelp": "Prowlarr → Settings → General → Security → API Key.",
+    "sync": "Sync Prowlarr",
+    "testOk": "Connected (Prowlarr {version}).",
+    "synced": "Synchronisation done: {added} added, {updated} updated, {removed} removed."
   }
 }

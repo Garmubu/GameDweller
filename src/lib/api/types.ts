@@ -159,3 +159,112 @@ export interface LibraryQuery {
 export interface IgdbStatus {
   configured: boolean;
 }
+
+// ----- Indexers and releases -----
+
+export type IndexerSource = 'manual' | 'prowlarr';
+
+export interface Indexer {
+  id: number;
+  name: string;
+  kind: string;
+  url: string;
+  hasApiKey: boolean;
+  categories: number[];
+  priority: number;
+  enabled: boolean;
+  trusted: boolean;
+  source: IndexerSource;
+  externalId: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface IndexerInput {
+  name: string;
+  url: string;
+  categories: number[];
+  priority: number;
+  enabled: boolean;
+  trusted: boolean;
+}
+
+/** `apiKey`: `null` keeps the stored key, an empty string removes it. */
+export interface IndexerForm extends IndexerInput {
+  apiKey: string | null;
+}
+
+export interface IndexerTestResult {
+  ok: boolean;
+  message: string | null;
+  serverTitle: string | null;
+}
+
+export interface ProwlarrStatus {
+  url: string | null;
+  hasApiKey: boolean;
+}
+
+export interface SyncReport {
+  added: number;
+  updated: number;
+  removed: number;
+  version: string;
+}
+
+export type ReleaseType = 'full' | 'repack' | 'update_only' | 'dlc_only';
+export type Severity = 'info' | 'medium' | 'high' | 'critical';
+
+export interface RiskFlag {
+  code: string;
+  severity: Severity;
+  params: Record<string, unknown> | null;
+}
+
+export interface ParsedRelease {
+  title: string;
+  version: string | null;
+  build: string | null;
+  languages: string[];
+  releaseType: ReleaseType;
+  group: string | null;
+  dlcIncluded: boolean;
+}
+
+export interface Release {
+  id: number;
+  gameId: number;
+  indexerId: number | null;
+  indexerName: string | null;
+  guid: string;
+  title: string;
+  size: number | null;
+  seeders: number | null;
+  leechers: number | null;
+  infoHash: string | null;
+  hasDownload: boolean;
+  publishedAt: number | null;
+  version: string | null;
+  languages: string[];
+  releaseType: ReleaseType | null;
+  releaseGroup: string | null;
+  parsed: ParsedRelease | null;
+  riskFlags: RiskFlag[];
+  relevance: number | null;
+  createdAt: number;
+}
+
+export interface IndexerOutcome {
+  indexerId: number;
+  name: string;
+  status: 'ok' | 'error' | 'timeout';
+  error: string | null;
+  count: number;
+  durationMs: number;
+}
+
+export interface ReleaseSearchResponse {
+  query: string;
+  releases: Release[];
+  indexers: IndexerOutcome[];
+}

@@ -1,0 +1,233 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+
+  import { resolve } from '$app/paths';
+  import { type IndexerOutcome, type Release, searchApi, toApiError } from '$lib/api';
+  import { getLocale, t } from '$lib/i18n/index.svelte';
+  import { formatAge, formatBytes } from '$lib/utils/format';
+  import { isLowRelevance, type ReleaseSortKey, sortReleases } from '$lib/utils/releases';
+
+  import Icon from './Icon.svelte';
+  import RiskBadges from './RiskBadges.svelte';
+  import Spinner from './Spinner.svelte';
+
+  interface Props {
+    gameId: number;
+    /** Action cell of each row (download button…). */
+    actions?: Snippet<[Release]>;
+    onsearched?: () => void;
+  }
+
+  let { gameId, actions, onsearched }: Props = $props();
+
+  let releases = $state<Release[]>([]);
+  let outcomes = $state<IndexerOutcome[]>([]);
+  let query = $state<string | null>(null);
+  let searching = $state(false);
+  let error = $state<{ code: string; message: string } | null>(null);
+  let showUnrelated = $state(false);
+  let sortKey = $state<ReleaseSortKey>('seeders');
+  let descending = $state(true);
+
+  const unrelatedCount = $derived(releases.filter(isLowRelevance).length);
+  const visible = $derived(
+    sortReleases(showUnrelated ? releases : releases.filter((r) => !isLowRelevance(r)), sortKey, descending),
+  );
+
+  const columns: { key: ReleaseSortKey; label: string; class?: string }[] = [
+    { key: 'title', label: 'search.columns.title' },
+    { key: 'indexer', label: 'search.columns.indexer' },
+    { key: 'size', label: 'search.columns.size', class: 'text-right' },
+    { key: 'seeders', label: 'search.columns.seeders', class: 'text-right' },
+    { key: 'age', label: 'search.columns.age', class: 'text-right' },
+    { key: 'version', label: 'search.columns.version' },
+  ];
+
+  function sortBy(key: ReleaseSortKey) {
+    if (sortKey === key) {
+      descending = !descending;
+    } else {
+      sortKey = key;
+      descending = key === 'seeders' || key === 'size' || key === 'relevance';
+    }
+  }
+
+  async function search() {
+    searching = true;
+    error = null;
+    try {
+      const response = await searchApi.search(gameId);
+      releases = response.releases;
+      outcomes = response.indexers;
+      query = response.query;
+      onsearched?.();
+    } catch (err) {
+      const apiError = toApiError(err);
+      error = { code: apiError.code, message: apiError.message };
+    } finally {
+      searching = false;
+    }
+  }
+
+  onMount(async () => {
+    try {
+      releases = await searchApi.previous(gameId);
+    } catch {
+      releases = [];
+    }
+  });
+</script>
+
+<section class="card overflow-hidden">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+    <div>
+      <h2 class="text-base font-semibold">{t('search.title')}</h2>
+      {#if query}
+        <p class="mt-0.5 text-xs text-muted">{t('search.query', { query })}</p>
+      {/if}
+    </div>
+    <button class="btn btn-primary" onclick={search} disabled={searching}>
+      {#if searching}<Spinner size={15} class="text-accent-fg" />{:else}<Icon name="search" size={16} />{/if}
+      {releases.length > 0 || query ? t('search.again') : t('search.run')}
+    </button>
+  </div>
+
+  {#if error}
+    <div class="flex flex-wrap items-center gap-3 px-5 py-4 text-sm text-danger">
+      <Icon name="alert" size={16} />
+      <span>{error.message}</span>
+      {#if error.code === 'search.no_indexers'}
+        <a class="btn btn-sm" href={resolve('/indexers')}>{t('nav.indexers')}</a>
+      {/if}
+    </div>
+  {/if}
+
+  {#if searching}
+    <div class="flex items-center justify-center gap-3 py-12 text-sm text-muted">
+      <Spinner size={18} />
+      {t('search.searching')}
+    </div>
+  {:else}
+    {#if outcomes.length > 0}
+      <div class="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+        {#each outcomes as outcome (outcome.indexerId)}
+          <span
+            class={[
+              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs',
+              outcome.status === 'ok' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger',
+            ]}
+            title={outcome.error ?? undefined}
+          >
+            <Icon name={outcome.status === 'ok' ? 'check' : 'alert'} size={12} />
+            {outcome.name}
+            {#if outcome.status === 'ok'}
+              · {outcome.count}
+            {:else if outcome.status === 'timeout'}
+              · {t('search.timeout')}
+            {:else}
+              · {t('search.failed')}
+            {/if}
+          </span>
+        {/each}
+      </div>
+    {/if}
+
+    {#if releases.length === 0}
+      {#if query}
+        <p class="px-5 py-10 text-center text-sm text-muted">{t('search.noResults')}</p>
+      {:else if !error}
+        <p class="px-5 py-10 text-center text-sm text-muted">{t('search.hint')}</p>
+      {/if}
+    {:else}
+      <div class="flex items-center justify-between px-5 py-2.5 text-xs text-muted">
+        <span>{t('search.count', { count: visible.length })}</span>
+        {#if unrelatedCount > 0}
+          <label class="flex items-center gap-2">
+            <input type="checkbox" bind:checked={showUnrelated} />
+            {t('search.showUnrelated', { count: unrelatedCount })}
+          </label>
+        {/if}
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="border-y border-line bg-elevated/50 text-left text-[11px] tracking-wide text-subtle uppercase">
+            <tr>
+              {#each columns as column (column.key)}
+                <th class={['px-3 py-2 font-semibold whitespace-nowrap', column.class]}>
+                  <button class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy(column.key)}>
+                    {t(column.label)}
+                    {#if sortKey === column.key}
+                      <Icon name="chevronDown" size={12} class={descending ? '' : 'rotate-180'} />
+                    {/if}
+                  </button>
+                </th>
+              {/each}
+              <th class="px-3 py-2 font-semibold">{t('search.columns.languages')}</th>
+              <th class="px-3 py-2 font-semibold">
+                <button class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy('risk')}>
+                  {t('search.columns.risks')}
+                  {#if sortKey === 'risk'}
+                    <Icon name="chevronDown" size={12} class={descending ? '' : 'rotate-180'} />
+                  {/if}
+                </button>
+              </th>
+              {#if actions}<th class="px-3 py-2"></th>{/if}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {#each visible as release (release.id)}
+              <tr class={['hover:bg-hover/60', isLowRelevance(release) && 'opacity-55']}>
+                <td class="max-w-[28rem] px-3 py-2">
+                  <div class="truncate font-medium" title={release.title}>{release.title}</div>
+                  <div class="mt-1 flex flex-wrap gap-1">
+                    {#if release.releaseType}
+                      <span
+                        class={[
+                          'chip',
+                          (release.releaseType === 'update_only' || release.releaseType === 'dlc_only') &&
+                            'border-warning/40 text-warning',
+                        ]}
+                      >
+                        {t(`releaseType.${release.releaseType}`)}
+                      </span>
+                    {/if}
+                    {#if release.releaseGroup}<span class="chip">{release.releaseGroup}</span>{/if}
+                    {#if release.parsed?.dlcIncluded}<span class="chip">{t('search.dlcIncluded')}</span>{/if}
+                    {#if release.parsed?.build}<span class="chip">Build {release.parsed.build}</span>{/if}
+                  </div>
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-muted">{release.indexerName ?? '—'}</td>
+                <td class="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatBytes(release.size, getLocale())}</td>
+                <td
+                  class={[
+                    'px-3 py-2 text-right tabular-nums',
+                    release.seeders === 0 ? 'text-danger' : release.seeders !== null && release.seeders >= 10 ? 'text-success' : '',
+                  ]}
+                >
+                  {release.seeders ?? '—'}
+                </td>
+                <td class="px-3 py-2 text-right whitespace-nowrap text-muted tabular-nums">{formatAge(release.publishedAt)}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{release.version ?? '—'}</td>
+                <td class="px-3 py-2">
+                  {#if release.languages.length > 0}
+                    <div class="flex flex-wrap gap-1">
+                      {#each release.languages as language (language)}
+                        <span class="rounded bg-elevated px-1.5 py-0.5 text-[11px] font-semibold">{language}</span>
+                      {/each}
+                    </div>
+                  {:else}
+                    <span class="text-subtle">—</span>
+                  {/if}
+                </td>
+                <td class="px-3 py-2"><RiskBadges flags={release.riskFlags} /></td>
+                {#if actions}
+                  <td class="px-3 py-2 text-right">{@render actions(release)}</td>
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {/if}
+</section>

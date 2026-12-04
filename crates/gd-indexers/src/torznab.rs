@@ -234,24 +234,24 @@ pub fn parse_feed(xml: &str) -> IndexerResult<Vec<TorznabItem>> {
                 }
             }
             Event::End(element) => {
-                if element.local_name().as_ref() == b"item" {
-                    if let Some(mut item) = current.take() {
-                        if item.leechers.is_none()
-                            && let (Some(peers), Some(seeders)) = (peers, item.seeders)
-                        {
-                            item.leechers = Some((peers - seeders).max(0));
-                        }
-                        if item.guid.is_empty() {
-                            item.guid = item
-                                .info_hash
-                                .clone()
-                                .or_else(|| item.link.clone())
-                                .or_else(|| item.magnet.clone())
-                                .unwrap_or_else(|| item.title.clone());
-                        }
-                        if !item.title.is_empty() {
-                            items.push(item);
-                        }
+                if element.local_name().as_ref() == b"item"
+                    && let Some(mut item) = current.take()
+                {
+                    if item.leechers.is_none()
+                        && let (Some(peers), Some(seeders)) = (peers, item.seeders)
+                    {
+                        item.leechers = Some((peers - seeders).max(0));
+                    }
+                    if item.guid.is_empty() {
+                        item.guid = item
+                            .info_hash
+                            .clone()
+                            .or_else(|| item.link.clone())
+                            .or_else(|| item.magnet.clone())
+                            .unwrap_or_else(|| item.title.clone());
+                    }
+                    if !item.title.is_empty() {
+                        items.push(item);
                     }
                 }
                 field = None;

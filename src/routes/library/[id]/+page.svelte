@@ -7,6 +7,7 @@
   import Cover from '$lib/components/Cover.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import ManualSearch from '$lib/components/ManualSearch.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
@@ -148,6 +149,10 @@
     </div>
 
     <div class="mt-10 space-y-8">
+      {#key game.id}
+        <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)} />
+      {/key}
+
       {#if game.description}
         <section>
           <h2 class="label">{t('game.about')}</h2>
