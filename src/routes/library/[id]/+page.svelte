@@ -5,7 +5,16 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { type Download, downloadsApi, type Game, libraryApi, type Release, toApiError } from '$lib/api';
+  import {
+    type Download,
+    downloadsApi,
+    type Game,
+    libraryApi,
+    type Release,
+    securityApi,
+    type SecurityReport,
+    toApiError,
+  } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Cover from '$lib/components/Cover.svelte';
   import DownloadItem from '$lib/components/DownloadItem.svelte';
@@ -13,6 +22,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
+  import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
@@ -28,6 +38,31 @@
   let removing = $state(false);
   let zoomed = $state<string | null>(null);
   let downloads = $state<Download[]>([]);
+  let reports = $state<SecurityReport[]>([]);
+  let analysing = $state(false);
+
+  const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
+
+  async function loadReports(id: number) {
+    try {
+      reports = await securityApi.forGame(id);
+    } catch {
+      reports = [];
+    }
+  }
+
+  async function runStaticAnalysis() {
+    if (!completedDownload || !game) return;
+    analysing = true;
+    try {
+      await securityApi.runStatic(completedDownload.id);
+      await loadReports(game.id);
+    } catch (err) {
+      notify('error', toApiError(err).message);
+    } finally {
+      analysing = false;
+    }
+  }
   let riskyRelease = $state<Release | null>(null);
   let sending = $state<number | null>(null);
 
@@ -70,9 +105,13 @@
     const unlistenLibrary = listen<number>('library-changed', (event) => {
       if (game && event.payload === game.id) void load(game.id);
     });
+    const unlistenSecurity = listen<number>('security-changed', (event) => {
+      if (game && event.payload === game.id) void loadReports(game.id);
+    });
     return () => {
       void unlisten.then((stop) => stop());
       void unlistenLibrary.then((stop) => stop());
+      void unlistenSecurity.then((stop) => stop());
     };
   });
 
@@ -88,8 +127,10 @@
   $effect(() => {
     game = null;
     downloads = [];
+    reports = [];
     void load(gameId);
     void loadDownloads(gameId);
+    void loadReports(gameId);
   });
 
   async function refresh() {
@@ -210,6 +251,25 @@
           <div class="space-y-3">
             {#each downloads as download (download.id)}
               <DownloadItem {download} showGame={false} />
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      {#if reports.length > 0 || completedDownload}
+        <section>
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="label mb-0">{t('security.title')}</h2>
+            {#if completedDownload}
+              <button class="btn btn-sm" onclick={runStaticAnalysis} disabled={analysing}>
+                {#if analysing}<Spinner size={13} />{:else}<Icon name="shield" size={14} />{/if}
+                {t('security.runStatic')}
+              </button>
+            {/if}
+          </div>
+          <div class="space-y-3">
+            {#each reports as report (report.id)}
+              <SecurityReportCard {report} />
             {/each}
           </div>
         </section>

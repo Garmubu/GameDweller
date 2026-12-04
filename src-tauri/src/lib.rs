@@ -3,6 +3,7 @@
 //! This crate is a thin layer: it builds the application state, exposes Tauri commands
 //! and relays events to the interface. Business logic lives in the `crates/` workspace.
 
+mod analysis;
 mod commands;
 mod error;
 mod events;
@@ -91,6 +92,9 @@ pub fn run() {
             commands::downloads::downloads_list,
             commands::downloads::downloads_for_game,
             commands::downloads::download_remove,
+            commands::security::analysis_static_run,
+            commands::security::security_reports_for_game,
+            commands::security::security_report_get,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {

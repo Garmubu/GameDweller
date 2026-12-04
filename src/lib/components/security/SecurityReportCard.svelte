@@ -1,0 +1,143 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  import type { SecurityReport, StaticReportDetails } from '$lib/api';
+  import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
+  import { formatBytes, formatDateTime, formatDuration } from '$lib/utils/format';
+
+  import DetectionList from './DetectionList.svelte';
+  import VerdictBadge from './VerdictBadge.svelte';
+
+  interface Props {
+    report: SecurityReport;
+    /** Kind-specific details (sandbox test). */
+    details?: Snippet;
+    actions?: Snippet;
+  }
+
+  let { report, details, actions }: Props = $props();
+
+  let open = $state(false);
+
+  const staticDetails = $derived(
+    report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
+  );
+  const duration = $derived(
+    report.finishedAt ? formatDuration((report.finishedAt - report.startedAt) / 1000) : null,
+  );
+</script>
+
+<article class="card overflow-hidden">
+  <header class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <h3 class="text-sm font-semibold">{t(`security.kind.${report.kind}`)}</h3>
+      <VerdictBadge verdict={report.verdict} kind={report.kind} />
+      <span class="text-xs text-subtle">
+        {formatDateTime(report.startedAt, getLocale())}{#if duration} · {duration}{/if}
+      </span>
+    </div>
+    <div class="flex items-center gap-2">
+      {@render actions?.()}
+      {#if report.verdict !== 'running'}
+        <button class="btn btn-ghost btn-sm" onclick={() => (open = !open)}>
+          {open ? t('security.hideDetails') : t('security.showDetails')}
+        </button>
+      {/if}
+    </div>
+  </header>
+
+  {#if report.verdict !== 'running'}
+    <div class="space-y-5 border-t border-line px-5 py-4">
+      {#if staticDetails?.error}
+        <p class="text-sm text-danger">{staticDetails.error}</p>
+      {/if}
+      <DetectionList detections={report.detections} />
+
+      {#if open}
+        {#if staticDetails && !staticDetails.error}
+          <div class="grid grid-cols-3 gap-3 text-sm">
+            <div class="rounded-lg bg-elevated px-3 py-2">
+              <div class="text-xs text-subtle">{t('security.static.files')}</div>
+              <div class="font-semibold tabular-nums">{staticDetails.filesScanned}</div>
+            </div>
+            <div class="rounded-lg bg-elevated px-3 py-2">
+              <div class="text-xs text-subtle">{t('security.static.size')}</div>
+              <div class="font-semibold tabular-nums">{formatBytes(staticDetails.totalSize, getLocale())}</div>
+            </div>
+            <div class="rounded-lg bg-elevated px-3 py-2">
+              <div class="text-xs text-subtle">Microsoft Defender</div>
+              <div class="font-semibold">
+                {#if staticDetails.defender.status === 'unavailable'}
+                  {tOr(`security.defender.unavailable.${staticDetails.defender.reason}`, t('security.defender.unavailable.default'))}
+                {:else}
+                  {t(`security.defender.${staticDetails.defender.status}`)}
+                {/if}
+              </div>
+            </div>
+          </div>
+
+          {#if staticDetails.executables.length > 0}
+            <div>
+              <h4 class="label">{t('security.static.executables')}</h4>
+              <div class="overflow-x-auto rounded-lg border border-line">
+                <table class="w-full text-xs">
+                  <thead class="bg-elevated/60 text-left text-subtle">
+                    <tr>
+                      <th class="px-3 py-2 font-semibold">{t('security.static.file')}</th>
+                      <th class="px-3 py-2 text-right font-semibold">{t('security.static.size')}</th>
+                      <th class="px-3 py-2 font-semibold">{t('security.static.signature')}</th>
+                      <th class="px-3 py-2 font-semibold">{t('security.static.packers')}</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line">
+                    {#each staticDetails.executables as executable (executable.path)}
+                      <tr>
+                        <td class="max-w-80 truncate px-3 py-1.5 font-mono" title={executable.path}>{executable.path}</td>
+                        <td class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
+                          {formatBytes(executable.size, getLocale())}
+                        </td>
+                        <td
+                          class={[
+                            'px-3 py-1.5',
+                            executable.signature.status === 'valid'
+                              ? 'text-success'
+                              : ['tampered', 'revoked'].includes(executable.signature.status)
+                                ? 'text-danger'
+                                : 'text-muted',
+                          ]}
+                        >
+                          {t(`signature.${executable.signature.status}`)}
+                          {#if executable.signature.signer}<span class="text-muted"> · {executable.signature.signer}</span>{/if}
+                        </td>
+                        <td class="px-3 py-1.5">{executable.pe?.packers.join(', ') || '—'}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {/if}
+
+          {#if staticDetails.archives.length > 0}
+            <div>
+              <h4 class="label">{t('security.static.archives')}</h4>
+              <ul class="space-y-1 text-xs">
+                {#each staticDetails.archives as archive (archive.path)}
+                  <li class="flex items-center gap-2">
+                    <span class="font-mono">{archive.path}</span>
+                    <span class="chip">{archive.kind}</span>
+                    {#if archive.encrypted}<span class="chip text-warning">{t('security.static.encrypted')}</span>{/if}
+                    {#if archive.error}<span class="text-danger">{archive.error}</span>{/if}
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        {/if}
+        {@render details?.()}
+      {/if}
+
+      <p class="text-xs text-subtle">{t(`security.limits.${report.kind}`)}</p>
+    </div>
+  {/if}
+</article>

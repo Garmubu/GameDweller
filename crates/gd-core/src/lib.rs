@@ -15,6 +15,7 @@ pub mod indexers;
 pub mod metadata_cache;
 pub mod releases;
 pub mod secrets;
+pub mod security_reports;
 pub mod settings;
 pub mod time;
 

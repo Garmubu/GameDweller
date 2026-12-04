@@ -330,3 +330,65 @@ export const ACTIVE_DOWNLOAD_STATES: DownloadState[] = [
   'stalled',
   'paused',
 ];
+
+// ----- Security reports -----
+
+export type Verdict = 'running' | 'malicious' | 'suspicious' | 'nothing_detected' | 'error';
+
+export interface Detection {
+  rule: string;
+  category: string;
+  severity: Severity;
+  evidence: Record<string, unknown> | null;
+}
+
+export type SignatureStatus =
+  | 'valid'
+  | 'unsigned'
+  | 'tampered'
+  | 'revoked'
+  | 'untrusted'
+  | 'expired'
+  | 'error'
+  | 'not_checked';
+
+export interface ExecutableReport {
+  path: string;
+  size: number;
+  signature: { status: SignatureStatus; signer: string | null; code: number | null };
+  pe: { is64Bit: boolean; isDll: boolean; packers: string[]; highEntropySections: string[] } | null;
+  peError: string | null;
+}
+
+export type DefenderOutcome =
+  | { status: 'clean' }
+  | { status: 'threats'; names: string[] }
+  | { status: 'unavailable'; reason: string }
+  | { status: 'error'; message: string };
+
+export interface StaticReportDetails {
+  contentPath: string;
+  filesScanned: number;
+  totalSize: number;
+  executables: ExecutableReport[];
+  archives: { path: string; kind: string; encrypted: boolean | null; error: string | null }[];
+  defender: DefenderOutcome;
+  detections: Detection[];
+  verdict: Verdict;
+  notes: string[];
+  durationMs: number;
+  error?: string;
+}
+
+export interface SecurityReport {
+  id: number;
+  downloadId: number;
+  gameId: number;
+  kind: 'static' | 'sandbox';
+  mode: string | null;
+  verdict: Verdict;
+  startedAt: number;
+  finishedAt: number | null;
+  detections: Detection[];
+  report: Record<string, unknown> | null;
+}

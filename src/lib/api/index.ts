@@ -19,6 +19,7 @@ import type {
   Release,
   ReleaseSearchResponse,
   SearchResponse,
+  SecurityReport,
   SyncReport,
 } from './types';
 
@@ -97,4 +98,10 @@ export const downloadsApi = {
   forGame: (gameId: number) => call<Download[]>('downloads_for_game', { gameId }),
   remove: (id: number, removeFromClient: boolean, deleteFiles: boolean) =>
     call<void>('download_remove', { id, removeFromClient, deleteFiles }),
+};
+
+export const securityApi = {
+  runStatic: (downloadId: number) => call<number>('analysis_static_run', { downloadId }),
+  forGame: (gameId: number) => call<SecurityReport[]>('security_reports_for_game', { gameId }),
+  get: (id: number) => call<SecurityReport>('security_report_get', { id }),
 };
