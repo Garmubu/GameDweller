@@ -10,7 +10,7 @@ import {
 } from './format';
 
 // Intl inserts narrow no-break spaces in French numbers.
-const normalize = (value: string) => value.replace(/[  ]/g, ' ');
+const normalize = (value: string) => value.replace(/[\u00a0\u202f]/g, ' ');
 
 describe('formatBytes', () => {
   it('handles invalid values', () => {
