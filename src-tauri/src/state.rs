@@ -7,7 +7,7 @@ use gd_core::Database;
 use gd_core::activity::{self, ActivityKind, NewActivity};
 use gd_core::secrets::{KeyringStore, SharedSecretStore};
 use gd_core::settings::{self, AppSettings};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokio::sync::RwLock;
 
 use crate::error::StartupError;
