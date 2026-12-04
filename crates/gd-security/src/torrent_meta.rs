@@ -61,11 +61,12 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMeta, String> {
 mod tests {
     use super::*;
 
-    /// Minimal single-file torrent: d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:...ee
+    /// Minimal single-file torrent. The piece hash must not be valid UTF-8, otherwise the
+    /// bencode reader decodes it as a string.
     fn single_file_torrent() -> Vec<u8> {
         let mut bytes =
             b"d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:".to_vec();
-        bytes.extend_from_slice(&[0u8; 20]);
+        bytes.extend_from_slice(&[0xFFu8; 20]);
         bytes.extend_from_slice(b"ee");
         bytes
     }
@@ -83,7 +84,7 @@ mod tests {
     #[test]
     fn parses_multi_file_torrents() {
         let mut bytes = b"d4:infod5:filesld6:lengthi3e4:pathl3:sub5:a.exeeed6:lengthi4e4:pathl5:b.txteee4:name4:Game12:piece lengthi16384e6:pieces20:".to_vec();
-        bytes.extend_from_slice(&[0u8; 20]);
+        bytes.extend_from_slice(&[0xFFu8; 20]);
         bytes.extend_from_slice(b"ee");
         let meta = parse_torrent(&bytes).unwrap();
         assert_eq!(meta.name, "Game");
