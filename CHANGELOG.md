@@ -26,3 +26,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   source is unavailable.
 - Optional IGDB source (Settings → Services) to find games that are not on Steam; the
   credentials are stored in the Windows Credential Manager.
+- Indexers: Torznab indexers (add, edit, test, enable, priority, trusted flag) and Prowlarr
+  synchronisation; API keys are stored in the Windows Credential Manager and removed from
+  stored download links.
+- Manual search: parallel queries on every enabled indexer with a time limit per indexer,
+  sortable results table (title, indexer, size, seeders, age, version, languages, risks),
+  release name analysis (version, build, languages, type, group, included DLCs) and
+  relevance score hiding unrelated results.
+- Risk indicators before download: no seeders, size inconsistent with the other results,
+  very recent upload on an untrusted indexer.

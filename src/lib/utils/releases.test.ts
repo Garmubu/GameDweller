@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Release } from '$lib/api';
+
+import { compareVersions, isLowRelevance, riskLevel, sortReleases } from './releases';
+
+function release(overrides: Partial<Release>): Release {
+  return {
+    id: 1,
+    gameId: 1,
+    indexerId: 1,
+    indexerName: 'Indexer',
+    guid: 'g',
+    title: 'Game',
+    size: null,
+    seeders: null,
+    leechers: null,
+    infoHash: null,
+    hasDownload: true,
+    publishedAt: null,
+    version: null,
+    languages: [],
+    releaseType: 'full',
+    releaseGroup: null,
+    parsed: null,
+    riskFlags: [],
+    relevance: 1,
+    createdAt: 0,
+    ...overrides,
+  };
+}
+
+describe('compareVersions', () => {
+  it('compares numerically', () => {
+    expect(compareVersions('1.10.0', '1.9.2')).toBeGreaterThan(0);
+    expect(compareVersions('1.2', '1.2.0')).toBe(0);
+    expect(compareVersions('2.0', '10.0')).toBeLessThan(0);
+    expect(compareVersions('1.0a', '1.0b')).toBeLessThan(0);
+  });
+});
+
+describe('sortReleases', () => {
+  const a = release({ id: 1, title: 'B', seeders: 5, size: 10, publishedAt: 1000, version: '1.2' });
+  const b = release({ id: 2, title: 'a', seeders: 50, size: null, publishedAt: 3000, version: '1.10' });
+  const c = release({ id: 3, title: 'C', seeders: null, size: 5, publishedAt: 2000, version: null });
+
+  const ids = (releases: Release[]) => releases.map((r) => r.id);
+
+  it('sorts by seeders with missing values last', () => {
+    expect(ids(sortReleases([a, b, c], 'seeders', true))).toEqual([2, 1, 3]);
+    expect(ids(sortReleases([a, b, c], 'seeders', false))).toEqual([1, 2, 3]);
+  });
+
+  it('sorts by title case-insensitively', () => {
+    expect(ids(sortReleases([a, b, c], 'title', false))).toEqual([2, 1, 3]);
+  });
+
+  it('sorts by age (ascending = most recent first)', () => {
+    expect(ids(sortReleases([a, b, c], 'age', false))).toEqual([2, 3, 1]);
+  });
+
+  it('sorts by size and version', () => {
+    expect(ids(sortReleases([a, b, c], 'size', false))).toEqual([3, 1, 2]);
+    expect(ids(sortReleases([a, b, c], 'version', true))).toEqual([2, 1, 3]);
+  });
+
+  it('does not mutate the input', () => {
+    const input = [a, b, c];
+    sortReleases(input, 'title', false);
+    expect(ids(input)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('risk and relevance', () => {
+  it('computes the highest severity', () => {
+    expect(riskLevel(release({}))).toBe(0);
+    expect(
+      riskLevel(
+        release({
+          riskFlags: [
+            { code: 'a', severity: 'medium', params: null },
+            { code: 'b', severity: 'high', params: null },
+          ],
+        }),
+      ),
+    ).toBe(3);
+  });
+
+  it('flags unrelated results', () => {
+    expect(isLowRelevance(release({ relevance: 0.3 }))).toBe(true);
+    expect(isLowRelevance(release({ relevance: 0.9 }))).toBe(false);
+    expect(isLowRelevance(release({ relevance: null }))).toBe(false);
+  });
+});

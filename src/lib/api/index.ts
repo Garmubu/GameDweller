@@ -8,8 +8,15 @@ import type {
   GameDetails,
   GameSource,
   IgdbStatus,
+  Indexer,
+  IndexerForm,
+  IndexerTestResult,
   LibraryQuery,
+  ProwlarrStatus,
+  Release,
+  ReleaseSearchResponse,
   SearchResponse,
+  SyncReport,
 } from './types';
 
 export { ApiError, call, toApiError } from './core';
@@ -49,4 +56,26 @@ export const servicesApi = {
   igdbSave: (clientId: string, clientSecret: string) =>
     call<IgdbStatus>('igdb_save', { clientId, clientSecret }),
   igdbClear: () => call<IgdbStatus>('igdb_clear'),
+};
+
+export const indexersApi = {
+  list: () => call<Indexer[]>('indexers_list'),
+  add: (form: IndexerForm) => call<Indexer>('indexers_add', { form }),
+  update: (id: number, form: IndexerForm) => call<Indexer>('indexers_update', { id, form }),
+  setEnabled: (id: number, enabled: boolean) => call<Indexer>('indexers_set_enabled', { id, enabled }),
+  remove: (id: number) => call<void>('indexers_delete', { id }),
+  test: (id: number) => call<IndexerTestResult>('indexers_test', { id }),
+  testForm: (id: number | null, url: string, apiKey: string | null) =>
+    call<IndexerTestResult>('indexers_test_form', { id, url, apiKey }),
+};
+
+export const prowlarrApi = {
+  status: () => call<ProwlarrStatus>('prowlarr_status'),
+  test: (url: string, apiKey: string | null) => call<string>('prowlarr_test', { url, apiKey }),
+  sync: (url: string, apiKey: string | null) => call<SyncReport>('prowlarr_sync', { url, apiKey }),
+};
+
+export const searchApi = {
+  search: (gameId: number) => call<ReleaseSearchResponse>('search_releases', { gameId }),
+  previous: (gameId: number) => call<Release[]>('releases_for_game', { gameId }),
 };

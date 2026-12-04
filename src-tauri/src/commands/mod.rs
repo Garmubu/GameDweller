@@ -3,6 +3,8 @@
 
 pub mod app;
 pub mod discover;
+pub mod indexers;
 pub mod library;
+pub mod search;
 pub mod services;
 pub mod settings;

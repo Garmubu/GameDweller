@@ -167,5 +167,96 @@
       "clear": "Supprimer les identifiants",
       "cleared": "Identifiants IGDB supprimés."
     }
+  },
+  "search": {
+    "title": "Recherche manuelle",
+    "query": "Recherche : « {query} »",
+    "run": "Lancer la recherche",
+    "again": "Relancer",
+    "searching": "Interrogation des indexeurs…",
+    "timeout": "délai dépassé",
+    "failed": "échec",
+    "noResults": "Aucun résultat sur les indexeurs actifs.",
+    "hint": "Lancez une recherche pour interroger tous vos indexeurs actifs.",
+    "count": "{count, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
+    "showUnrelated": "Afficher les résultats peu pertinents ({count})",
+    "dlcIncluded": "DLC inclus",
+    "columns": {
+      "title": "Titre",
+      "indexer": "Indexeur",
+      "size": "Taille",
+      "seeders": "Sources",
+      "age": "Âge",
+      "version": "Version",
+      "languages": "Langues",
+      "risks": "Risques"
+    }
+  },
+  "releaseType": {
+    "full": "Version complète",
+    "repack": "Repack",
+    "update_only": "Mise à jour seule",
+    "dlc_only": "DLC seul"
+  },
+  "severity": {
+    "info": "Info",
+    "medium": "Moyen",
+    "high": "Élevé",
+    "critical": "Critique"
+  },
+  "risk": {
+    "no_seeders": "Aucune source ne partage ce contenu : le téléchargement risque de ne jamais aboutir.",
+    "size_tiny": "Taille anormalement faible pour un jeu complet ({size}).",
+    "size_much_smaller": "Taille très inférieure aux autres résultats pour ce jeu ({size} contre {median} en général).",
+    "size_much_larger": "Taille très supérieure aux autres résultats pour ce jeu ({size} contre {median} en général).",
+    "recent_untrusted": "Publié il y a {hours} h sur un indexeur non marqué comme fiable."
+  },
+  "riskShort": {
+    "no_seeders": "0 source",
+    "size_tiny": "Taille",
+    "size_much_smaller": "Taille",
+    "size_much_larger": "Taille",
+    "recent_untrusted": "Récent"
+  },
+  "indexers": {
+    "title": "Indexeurs",
+    "subtitle": "Les sources Torznab interrogées lors des recherches manuelles.",
+    "add": "Ajouter un indexeur",
+    "addTitle": "Ajouter un indexeur Torznab",
+    "editTitle": "Modifier l'indexeur",
+    "empty": "Aucun indexeur configuré",
+    "emptyHint": "Ajoutez un indexeur Torznab (Jackett, tracker compatible…) ou importez ceux de votre instance Prowlarr. GameDweller n'en fournit aucun.",
+    "trusted": "Fiable",
+    "noKey": "Aucune clé API enregistrée",
+    "testOk": "Connexion réussie ({server}).",
+    "saved": "Indexeur {name} enregistré.",
+    "deleted": "Indexeur {name} supprimé.",
+    "deleteTitle": "Supprimer cet indexeur ?",
+    "deleteMessage": "{name} ne sera plus interrogé. Les résultats déjà trouvés sont conservés.",
+    "importedHelp": "Adresse gérée par la synchronisation Prowlarr.",
+    "fields": {
+      "name": "Nom",
+      "url": "URL Torznab",
+      "urlHelp": "URL du flux Torznab (Jackett : « Copy Torznab Feed »). Le chemin /api est ajouté automatiquement.",
+      "apiKey": "Clé API",
+      "apiKeyStored": "•••••• (enregistrée, laisser vide pour la conserver)",
+      "categories": "Catégories",
+      "categoriesHelp": "Séparées par des virgules. 4050 = PC/Jeux.",
+      "priority": "Priorité",
+      "priorityHelp": "De 1 (la plus haute) à 50.",
+      "trusted": "Indexeur de confiance",
+      "trustedHelp": "Les publications très récentes de cet indexeur ne sont pas signalées comme risquées.",
+      "enabled": "Activé"
+    }
+  },
+  "prowlarr": {
+    "title": "Synchronisation Prowlarr",
+    "description": "Importe tous les indexeurs torrent activés de votre instance Prowlarr. Une nouvelle synchronisation ajoute, met à jour ou retire les indexeurs importés.",
+    "url": "URL de Prowlarr",
+    "apiKey": "Clé API Prowlarr",
+    "apiKeyHelp": "Prowlarr → Settings → General → Security → API Key.",
+    "sync": "Synchroniser Prowlarr",
+    "testOk": "Connexion réussie (Prowlarr {version}).",
+    "synced": "Synchronisation terminée : {added} ajouté(s), {updated} mis à jour, {removed} retiré(s)."
   }
 }

@@ -69,6 +69,18 @@ pub fn run() {
             commands::services::igdb_test,
             commands::services::igdb_save,
             commands::services::igdb_clear,
+            commands::indexers::indexers_list,
+            commands::indexers::indexers_add,
+            commands::indexers::indexers_update,
+            commands::indexers::indexers_set_enabled,
+            commands::indexers::indexers_delete,
+            commands::indexers::indexers_test,
+            commands::indexers::indexers_test_form,
+            commands::indexers::prowlarr_status,
+            commands::indexers::prowlarr_test,
+            commands::indexers::prowlarr_sync,
+            commands::search::search_releases,
+            commands::search::releases_for_game,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {
