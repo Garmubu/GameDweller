@@ -1,0 +1,32 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / SvelteKit
+node_modules/
+/build/
+/.svelte-kit/
+/package/
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Tauri
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/src-tauri/resources/*
+!/src-tauri/resources/README.md
+
+# Local databases and logs
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+.env
+.env.*

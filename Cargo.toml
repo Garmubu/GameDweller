@@ -1,0 +1,86 @@
+[workspace]
+resolver = "3"
+members = ["src-tauri", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "GPL-3.0-only"
+repository = "https://github.com/Garmubu/GameDweller"
+authors = ["GameDweller contributors"]
+
+[workspace.dependencies]
+# Internal crates
+gd-core = { path = "crates/gd-core" }
+gd-metadata = { path = "crates/gd-metadata" }
+gd-indexers = { path = "crates/gd-indexers" }
+gd-clients = { path = "crates/gd-clients" }
+gd-security = { path = "crates/gd-security" }
+gd-sandbox = { path = "crates/gd-sandbox" }
+gd-monitor = { path = "crates/gd-monitor" }
+gd-install = { path = "crates/gd-install" }
+
+# Async runtime and utilities
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "process", "io-util"] }
+futures = "0.3"
+async-trait = "0.1"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Errors
+thiserror = "2"
+anyhow = "1"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+
+# Storage
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+keyring = { version = "3", features = ["windows-native"] }
+
+# Network and formats
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "multipart", "cookies"] }
+url = "2"
+quick-xml = "0.37"
+lava_torrent = "0.9"
+goblin = "0.10"
+zip = "4"
+sevenz-rust2 = "0.27"
+unrar = "0.5"
+sha1 = "0.10"
+sha2 = "0.10"
+
+# Windows
+windows = "0.61"
+ferrisetw = "1.1"
+
+# Desktop application
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

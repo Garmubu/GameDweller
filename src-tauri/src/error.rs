@@ -1,0 +1,59 @@
+//! Errors returned to the user interface.
+
+use gd_core::CoreError;
+use serde::Serialize;
+
+/// Error sent to the frontend: a stable code (translated by the interface) and a
+/// human-readable message.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandError {
+    pub code: String,
+    pub message: String,
+}
+
+impl CommandError {
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new("internal", message)
+    }
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.message, self.code)
+    }
+}
+
+impl From<CoreError> for CommandError {
+    fn from(error: CoreError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+impl From<tauri::Error> for CommandError {
+    fn from(error: tauri::Error) -> Self {
+        Self::internal(error.to_string())
+    }
+}
+
+pub type CommandResult<T> = Result<T, CommandError>;
+
+/// Errors that prevent the application from starting.
+#[derive(Debug, thiserror::Error)]
+pub enum StartupError {
+    #[error("cannot resolve application folders: {0}")]
+    Paths(#[from] tauri::Error),
+    #[error("cannot initialise logging: {0}")]
+    Logging(String),
+    #[error("cannot open the database: {0}")]
+    Database(#[from] CoreError),
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+}

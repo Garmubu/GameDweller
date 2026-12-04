@@ -1,0 +1,65 @@
+# Development helper: the maintainers' cloud workspace cannot reach crates.io or npm, so
+# lockfiles are refreshed here whenever a manifest changes on a feature branch.
+name: Lockfiles
+
+on:
+  push:
+    branches: ['feature/**']
+    paths:
+      - '**/Cargo.toml'
+      - 'package.json'
+      - '.github/workflows/lockfiles.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Update pnpm-lock.yaml
+        run: pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+
+      - name: Update Cargo.lock
+        run: |
+          if [ -f Cargo.lock ]; then cargo update --workspace; else cargo generate-lockfile; fi
+
+      - name: Report resolved versions
+        continue-on-error: true
+        run: |
+          for crate in tauri tauri-build sqlx reqwest windows ferrisetw goblin zip sevenz-rust2 unrar keyring quick-xml lava_torrent tokio; do
+            v=$(awk -v n="$crate" '$0=="name = \""n"\""{getline; print $3}' Cargo.lock | tr -d '"' | tr '\n' ' ')
+            echo "::notice title=crate ${crate}::${v}"
+          done
+          node -e "const l=require('fs').readFileSync('pnpm-lock.yaml','utf8'); for (const p of ['svelte','@sveltejs/kit','vite','tailwindcss','vitest','eslint','typescript','@tauri-apps/api','@tauri-apps/cli','eslint-plugin-svelte']) { const m=l.match(new RegExp('\\n  '+p.replace('/','\\\\/')+'@([0-9][^:(]*)')); console.log('::notice title=npm '+p+'::'+(m?m[1]:'?')); }"
+
+      - name: Report Sandboxie Classic release assets
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/sandboxie-plus/Sandboxie/releases/latest --jq '.tag_name' | while read -r tag; do echo "::notice title=sandboxie tag::$tag"; done
+          gh api repos/sandboxie-plus/Sandboxie/releases/latest --jq '.assets[] | select(.name | test("Classic")) | .name + " " + (.digest // "no-digest") + " " + .browser_download_url' | while read -r line; do echo "::notice title=sandboxie asset::$line"; done
+          url=$(gh api repos/sandboxie-plus/Sandboxie/releases/latest --jq '[.assets[] | select(.name | test("Classic-x64"))][0].browser_download_url')
+          curl -fsSL -o classic.exe "$url"
+          echo "::notice title=sandboxie sha256::$(sha256sum classic.exe | cut -d' ' -f1) $(stat -c%s classic.exe)"
+
+      - name: Commit lockfiles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock pnpm-lock.yaml
+          git commit -m "chore: update lockfiles" || echo "nothing to commit"
+          git push

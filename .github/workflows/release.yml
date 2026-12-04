@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: 1.97.0
+
+jobs:
+  prepare:
+    name: Validate version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Extract the version from the branch name and validate it
+        id: version
+        run: python3 scripts/check_release_version.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Check that release notes exist
+        run: python3 scripts/release_notes.py "${{ steps.version.outputs.version }}" > /dev/null
+
+      - name: Check that the tag does not exist yet
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v${{ steps.version.outputs.version }}"; then
+            echo "::error::Tag v${{ steps.version.outputs.version }} already exists."
+            exit 1
+          fi
+
+      - name: Check that the update signing key is configured
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_SIGNING_KEY" != "true" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing (see docs/releasing.md)."
+            exit 1
+          fi
+
+  ci:
+    name: CI
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and publish
+    needs: [prepare, ci]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the sandbox probe
+        run: cargo build --release --locked -p gd-probe
+
+      - name: Bundle the probe and the Sandboxie Classic installer
+        shell: pwsh
+        run: |
+          Copy-Item target/release/gd-probe.exe src-tauri/resources/gd-probe.exe
+          ./scripts/fetch-sandboxie.ps1 -Destination src-tauri/resources
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo 'body<<GD_RELEASE_NOTES'
+            python scripts/release_notes.py "$VERSION"
+            echo 'GD_RELEASE_NOTES'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build installers and publish the GitHub release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: pnpm tauri
+          tagName: v${{ env.VERSION }}
+          releaseName: GameDweller ${{ env.VERSION }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseCommitish: ${{ github.sha }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

@@ -1,0 +1,79 @@
+{
+  "app": {
+    "name": "GameDweller",
+    "tagline": "Your PC game library"
+  },
+  "nav": {
+    "discover": "Discover",
+    "library": "Library",
+    "downloads": "Downloads",
+    "indexers": "Indexers",
+    "activity": "Activity",
+    "settings": "Settings"
+  },
+  "common": {
+    "save": "Save",
+    "saved": "Saved",
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "test": "Test",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "browse": "Browse…",
+    "default": "Default",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "yes": "Yes",
+    "no": "No",
+    "unknown": "Unknown",
+    "comingSoon": "This section will be available in a later development step."
+  },
+  "errors": {
+    "generic": "Something went wrong.",
+    "unavailable": "Service currently unavailable."
+  },
+  "settings": {
+    "title": "Settings",
+    "tabs": {
+      "general": "General",
+      "client": "Torrent client",
+      "services": "Services",
+      "security": "Security",
+      "about": "About"
+    },
+    "general": {
+      "libraryDir": "Library folder",
+      "libraryDirHelp": "Root of installations. Each game is installed in a sub-folder named after its title.",
+      "language": "Language",
+      "theme": "Theme",
+      "themes": {
+        "dark": "Dark",
+        "light": "Light",
+        "system": "System"
+      },
+      "languages": {
+        "fr": "Français",
+        "en": "English"
+      }
+    },
+    "about": {
+      "version": "Version {version}",
+      "checkUpdates": "Check for updates",
+      "checkOnStartup": "Check for updates at startup",
+      "upToDate": "GameDweller is up to date.",
+      "updateAvailable": "Version {version} is available.",
+      "install": "Install and restart",
+      "installing": "Installing the update…",
+      "checkFailed": "Could not check for updates: {error}",
+      "dataDir": "Data folder",
+      "logDir": "Logs",
+      "openLogs": "Open the log folder",
+      "license": "Free software released under the GPL-3.0 licence.",
+      "disclaimer": "GameDweller is a generic tool: no indexer is provided. You are responsible for the content you download and for complying with applicable law.",
+      "source": "Source code"
+    }
+  }
+}

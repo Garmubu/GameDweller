@@ -1,0 +1,16 @@
+//! GameDweller core library.
+//!
+//! This crate owns the domain models, the SQLite database (schema migrations and
+//! repositories), the activity log, the persisted settings and the access to secrets
+//! stored in the Windows Credential Manager. It has no dependency on Tauri so that all
+//! business rules can be tested in isolation.
+
+pub mod activity;
+pub mod db;
+pub mod error;
+pub mod secrets;
+pub mod settings;
+pub mod time;
+
+pub use db::Database;
+pub use error::{CoreError, CoreResult};
