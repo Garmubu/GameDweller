@@ -19,8 +19,9 @@ const DATABASE_FILE: &str = "gamedweller.db";
 pub struct AppState {
     pub app: AppHandle,
     pub db: Database,
-    #[allow(dead_code)] // Used by the indexer and torrent client commands.
     pub secrets: SharedSecretStore,
+    /// HTTP client for indexers and torrent clients.
+    pub http: gd_indexers::reqwest::Client,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
@@ -45,10 +46,12 @@ impl AppState {
         let secrets: SharedSecretStore = Arc::new(KeyringStore);
         let metadata = MetadataService::new(db.clone(), secrets.clone())
             .map_err(|e| StartupError::Service(e.to_string()))?;
+        let http = gd_indexers::http_client().map_err(|e| StartupError::Service(e.to_string()))?;
         Ok(Self {
             app,
             db,
             secrets,
+            http,
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),
