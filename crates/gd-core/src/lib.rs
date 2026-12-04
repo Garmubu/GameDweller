@@ -7,6 +7,8 @@
 
 pub mod activity;
 pub mod db;
+pub mod download_clients;
+pub mod downloads;
 pub mod error;
 pub mod games;
 pub mod indexers;

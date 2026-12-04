@@ -8,6 +8,8 @@ mod error;
 mod events;
 mod logging;
 mod state;
+mod torrent;
+mod workers;
 
 use tauri::Manager;
 
@@ -29,6 +31,7 @@ fn setup(app: &mut tauri::App) -> Result<(), StartupError> {
         &log_dir,
     ))?;
     app.manage(state);
+    workers::start(app.handle());
     Ok(())
 }
 
@@ -81,6 +84,13 @@ pub fn run() {
             commands::indexers::prowlarr_sync,
             commands::search::search_releases,
             commands::search::releases_for_game,
+            commands::client::client_get,
+            commands::client::client_test,
+            commands::client::client_save,
+            commands::downloads::download_release,
+            commands::downloads::downloads_list,
+            commands::downloads::downloads_for_game,
+            commands::downloads::download_remove,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {

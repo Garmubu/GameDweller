@@ -43,6 +43,18 @@ impl From<gd_metadata::MetadataError> for CommandError {
     }
 }
 
+impl From<gd_clients::ClientError> for CommandError {
+    fn from(error: gd_clients::ClientError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+impl From<gd_indexers::IndexerError> for CommandError {
+    fn from(error: gd_indexers::IndexerError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
 impl From<tauri::Error> for CommandError {
     fn from(error: tauri::Error) -> Self {
         Self::internal(error.to_string())

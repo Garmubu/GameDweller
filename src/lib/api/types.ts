@@ -268,3 +268,65 @@ export interface ReleaseSearchResponse {
   releases: Release[];
   indexers: IndexerOutcome[];
 }
+
+// ----- Torrent client and downloads -----
+
+export interface ClientSettings {
+  url: string | null;
+  username: string | null;
+  hasPassword: boolean;
+  category: string;
+}
+
+export interface ClientInfo {
+  name: string;
+  version: string;
+  apiVersion: string;
+}
+
+export type DownloadState =
+  | 'preparing'
+  | 'metadata'
+  | 'queued'
+  | 'checking'
+  | 'downloading'
+  | 'stalled'
+  | 'paused'
+  | 'completed'
+  | 'blocked'
+  | 'error'
+  | 'missing';
+
+export interface Download {
+  id: number;
+  releaseId: number;
+  releaseTitle: string;
+  gameId: number;
+  gameTitle: string;
+  gameCover: string | null;
+  clientId: number | null;
+  clientHash: string | null;
+  savePath: string | null;
+  contentPath: string | null;
+  state: DownloadState;
+  progress: number;
+  downloadSpeed: number;
+  etaSeconds: number | null;
+  totalSize: number | null;
+  excludedFiles: string[];
+  fileFindings: RiskFlag[];
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export const ACTIVE_DOWNLOAD_STATES: DownloadState[] = [
+  'preparing',
+  'metadata',
+  'queued',
+  'checking',
+  'downloading',
+  'stalled',
+  'paused',
+];

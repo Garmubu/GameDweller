@@ -3,6 +3,7 @@
 //! No indexer is bundled with GameDweller: the user configures their own Torznab endpoints
 //! (Jackett, Prowlarr, or any compatible service).
 
+pub mod download;
 pub mod error;
 pub mod links;
 pub mod prowlarr;

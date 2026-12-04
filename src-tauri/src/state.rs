@@ -20,8 +20,12 @@ pub struct AppState {
     pub app: AppHandle,
     pub db: Database,
     pub secrets: SharedSecretStore,
-    /// HTTP client for indexers and torrent clients.
+    /// HTTP client for indexers.
     pub http: gd_indexers::reqwest::Client,
+    /// HTTP client for `.torrent` downloads (redirects followed by hand).
+    pub download_http: gd_indexers::reqwest::Client,
+    /// Connected torrent client.
+    pub clients: crate::torrent::ClientCache,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
@@ -47,11 +51,15 @@ impl AppState {
         let metadata = MetadataService::new(db.clone(), secrets.clone())
             .map_err(|e| StartupError::Service(e.to_string()))?;
         let http = gd_indexers::http_client().map_err(|e| StartupError::Service(e.to_string()))?;
+        let download_http = gd_indexers::download::no_redirect_client()
+            .map_err(|e| StartupError::Service(e.to_string()))?;
         Ok(Self {
             app,
             db,
             secrets,
             http,
+            download_http,
+            clients: crate::torrent::ClientCache::default(),
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),

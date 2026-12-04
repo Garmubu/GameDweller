@@ -35,3 +35,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   relevance score hiding unrelated results.
 - Risk indicators before download: no seeders, size inconsistent with the other results,
   very recent upload on an untrusted indexer.
+- qBittorrent connector (Web API v2, qBittorrent 4 and 5): connection test, category
+  `gamedweller`, torrents added stopped (or stopped once their metadata is received).
+- File list rules before the transfer starts: dangerous extensions and double extensions
+  are excluded (priority 0), password-protected archive baits and releases without game
+  content are flagged.
+- Downloads tab with live progress, speed and remaining time; the game moves to
+  "To analyse" when its download completes.

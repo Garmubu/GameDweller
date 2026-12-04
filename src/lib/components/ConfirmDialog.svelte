@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import { t } from '$lib/i18n/index.svelte';
 
   import Modal from './Modal.svelte';
@@ -13,6 +15,8 @@
     busy?: boolean;
     onconfirm: () => void;
     oncancel: () => void;
+    /** Extra content (options) shown under the message. */
+    children?: Snippet;
   }
 
   let {
@@ -24,11 +28,15 @@
     busy = false,
     onconfirm,
     oncancel,
+    children,
   }: Props = $props();
 </script>
 
 <Modal {open} {title} onclose={oncancel} size="max-w-md">
   <p class="px-5 py-4 text-sm whitespace-pre-line text-muted">{message}</p>
+  {#if children}
+    <div class="px-5 pb-4">{@render children()}</div>
+  {/if}
   {#snippet footer()}
     <button class="btn" onclick={oncancel} disabled={busy}>{t('common.cancel')}</button>
     <button class={['btn', danger ? 'btn-danger' : 'btn-primary']} onclick={onconfirm} disabled={busy}>

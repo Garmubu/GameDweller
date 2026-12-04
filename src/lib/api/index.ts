@@ -2,6 +2,9 @@ import { call } from './core';
 import type {
   AppInfo,
   AppSettings,
+  ClientInfo,
+  ClientSettings,
+  Download,
   DlcInfo,
   FeaturedResponse,
   Game,
@@ -21,7 +24,7 @@ import type {
 
 export { ApiError, call, toApiError } from './core';
 export type * from './types';
-export { GAME_STATUSES } from './types';
+export { ACTIVE_DOWNLOAD_STATES, GAME_STATUSES } from './types';
 
 export const appApi = {
   info: () => call<AppInfo>('app_info'),
@@ -78,4 +81,20 @@ export const prowlarrApi = {
 export const searchApi = {
   search: (gameId: number) => call<ReleaseSearchResponse>('search_releases', { gameId }),
   previous: (gameId: number) => call<Release[]>('releases_for_game', { gameId }),
+};
+
+export const clientApi = {
+  get: () => call<ClientSettings>('client_get'),
+  test: (url: string, username: string | null, password: string | null) =>
+    call<ClientInfo>('client_test', { url, username, password }),
+  save: (url: string, username: string | null, password: string | null) =>
+    call<ClientSettings>('client_save', { url, username, password }),
+};
+
+export const downloadsApi = {
+  start: (releaseId: number) => call<Download>('download_release', { releaseId }),
+  list: () => call<Download[]>('downloads_list'),
+  forGame: (gameId: number) => call<Download[]>('downloads_for_game', { gameId }),
+  remove: (id: number, removeFromClient: boolean, deleteFiles: boolean) =>
+    call<void>('download_remove', { id, removeFromClient, deleteFiles }),
 };

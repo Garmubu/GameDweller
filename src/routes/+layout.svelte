@@ -3,6 +3,8 @@
 
   import { onMount, type Snippet } from 'svelte';
 
+  import { listen } from '@tauri-apps/api/event';
+
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import Sidebar from '$lib/components/Sidebar.svelte';
@@ -12,6 +14,7 @@
   import { appState, loadAppState } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { requestSearchFocus } from '$lib/stores/ui.svelte';
+  import { ACTIVE_DOWNLOAD_STATES, type Download, downloadsApi } from '$lib/api';
   import { checkForUpdate } from '$lib/utils/updates';
 
   interface Props {
@@ -20,6 +23,11 @@
 
   let { children }: Props = $props();
   let startupError = $state<string | null>(null);
+  let activeDownloads = $state(0);
+
+  function countActive(list: Download[]) {
+    activeDownloads = list.filter((download) => ACTIVE_DOWNLOAD_STATES.includes(download.state)).length;
+  }
 
   /** Ctrl+K opens the game search from anywhere. */
   function onKeydown(event: KeyboardEvent) {
@@ -33,6 +41,13 @@
   }
 
   onMount(() => {
+    const unlisten = listen<Download[] | null>('downloads-changed', (event) => {
+      if (Array.isArray(event.payload)) {
+        countActive(event.payload);
+      } else {
+        void downloadsApi.list().then(countActive).catch(() => {});
+      }
+    });
     loadAppState()
       .then(async () => {
         if (appState.settings.checkUpdatesOnStartup) {
@@ -51,13 +66,17 @@
       .catch((error: unknown) => {
         startupError = error instanceof Error ? error.message : String(error);
       });
+    void downloadsApi.list().then(countActive).catch(() => {});
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
   });
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
 <div class="flex h-screen w-screen overflow-hidden bg-bg text-fg">
-  <Sidebar />
+  <Sidebar {activeDownloads} />
   <main class="relative min-w-0 flex-1 overflow-y-auto">
     {#if startupError}
       <div class="flex h-full items-center justify-center p-8">
