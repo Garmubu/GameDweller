@@ -5,6 +5,7 @@
 
 mod commands;
 mod error;
+mod events;
 mod logging;
 mod state;
 
@@ -54,6 +55,20 @@ pub fn run() {
             commands::app::open_log_folder,
             commands::settings::get_settings,
             commands::settings::update_settings,
+            commands::discover::discover_search,
+            commands::discover::discover_featured,
+            commands::discover::game_details,
+            commands::discover::game_dlcs,
+            commands::library::library_add,
+            commands::library::library_list,
+            commands::library::library_get,
+            commands::library::library_genres,
+            commands::library::library_remove,
+            commands::library::library_refresh_metadata,
+            commands::services::igdb_status,
+            commands::services::igdb_test,
+            commands::services::igdb_save,
+            commands::services::igdb_clear,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {

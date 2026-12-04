@@ -1,0 +1,704 @@
+//! Games of the library.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use sqlx::{QueryBuilder, Sqlite};
+
+use crate::db::Database;
+use crate::error::{CoreError, CoreResult};
+use crate::time::now_ms;
+
+/// Life cycle of a game in the library.
+///
+/// `Wanted → Searching → Downloading → ToAnalyze → Tested → Installed`, with `Error`
+/// possible at every step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameStatus {
+    Wanted,
+    Searching,
+    Downloading,
+    ToAnalyze,
+    Tested,
+    Installed,
+    Error,
+}
+
+impl GameStatus {
+    pub const ALL: [GameStatus; 7] = [
+        GameStatus::Wanted,
+        GameStatus::Searching,
+        GameStatus::Downloading,
+        GameStatus::ToAnalyze,
+        GameStatus::Tested,
+        GameStatus::Installed,
+        GameStatus::Error,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GameStatus::Wanted => "wanted",
+            GameStatus::Searching => "searching",
+            GameStatus::Downloading => "downloading",
+            GameStatus::ToAnalyze => "to_analyze",
+            GameStatus::Tested => "tested",
+            GameStatus::Installed => "installed",
+            GameStatus::Error => "error",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|status| status.as_str() == value)
+    }
+
+    /// Position in the life cycle, used to sort by status.
+    pub fn rank(self) -> u8 {
+        match self {
+            GameStatus::Wanted => 0,
+            GameStatus::Searching => 1,
+            GameStatus::Downloading => 2,
+            GameStatus::ToAnalyze => 3,
+            GameStatus::Tested => 4,
+            GameStatus::Installed => 5,
+            GameStatus::Error => 6,
+        }
+    }
+}
+
+/// A screenshot (thumbnail and full size URLs).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Screenshot {
+    pub thumbnail: String,
+    pub full: String,
+}
+
+/// Artwork URLs of a game. Every image is optional: the interface falls back gracefully.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameImages {
+    /// Vertical cover (Steam library style, 600×900).
+    pub cover: Option<String>,
+    /// Image used when the cover is missing (usually a horizontal capsule).
+    pub cover_fallback: Option<String>,
+    /// Large background banner.
+    pub hero: Option<String>,
+    /// Transparent logo drawn over the hero banner.
+    pub logo: Option<String>,
+    /// Horizontal header image.
+    pub header: Option<String>,
+    pub screenshots: Vec<Screenshot>,
+}
+
+/// A game of the library.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: i64,
+    pub steam_appid: Option<i64>,
+    pub igdb_id: Option<i64>,
+    pub title: String,
+    pub slug: String,
+    pub description: Option<String>,
+    /// ISO date (YYYY-MM-DD) when known.
+    pub release_date: Option<String>,
+    /// Release date as displayed by the metadata source.
+    pub release_date_label: Option<String>,
+    pub genres: Vec<String>,
+    pub images: GameImages,
+    pub status: GameStatus,
+    pub status_detail: Option<String>,
+    pub added_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct GameRow {
+    id: i64,
+    steam_appid: Option<i64>,
+    igdb_id: Option<i64>,
+    title: String,
+    slug: String,
+    description: Option<String>,
+    release_date: Option<String>,
+    release_date_label: Option<String>,
+    genres: String,
+    images: String,
+    status: String,
+    status_detail: Option<String>,
+    added_at: i64,
+    updated_at: i64,
+}
+
+impl From<GameRow> for Game {
+    fn from(row: GameRow) -> Self {
+        Self {
+            id: row.id,
+            steam_appid: row.steam_appid,
+            igdb_id: row.igdb_id,
+            title: row.title,
+            slug: row.slug,
+            description: row.description,
+            release_date: row.release_date,
+            release_date_label: row.release_date_label,
+            genres: serde_json::from_str(&row.genres).unwrap_or_default(),
+            images: serde_json::from_str(&row.images).unwrap_or_default(),
+            status: GameStatus::parse(&row.status).unwrap_or(GameStatus::Error),
+            status_detail: row.status_detail,
+            added_at: row.added_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
+const GAME_COLUMNS: &str = "id, steam_appid, igdb_id, title, slug, description, release_date, \
+     release_date_label, genres, images, status, status_detail, added_at, updated_at";
+
+/// Data of a game to add to the library.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NewGame {
+    pub steam_appid: Option<i64>,
+    pub igdb_id: Option<i64>,
+    pub title: String,
+    pub description: Option<String>,
+    pub release_date: Option<String>,
+    pub release_date_label: Option<String>,
+    pub genres: Vec<String>,
+    pub images: GameImages,
+}
+
+/// Sort key of the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SortField {
+    #[default]
+    Title,
+    AddedAt,
+    ReleaseDate,
+    Status,
+}
+
+/// Library query: sort and filters.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LibraryQuery {
+    pub sort: SortField,
+    pub descending: bool,
+    pub status: Option<GameStatus>,
+    pub genre: Option<String>,
+    pub search: Option<String>,
+}
+
+/// URL-friendly identifier derived from a title.
+pub fn slugify(title: &str) -> String {
+    let mut slug = String::with_capacity(title.len());
+    let mut dash = false;
+    for c in title.chars().flat_map(fold_accent) {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+            dash = false;
+        } else if !dash && !slug.is_empty() {
+            slug.push('-');
+            dash = true;
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    if slug.is_empty() {
+        "game".to_owned()
+    } else {
+        slug
+    }
+}
+
+/// Folds common Latin accented letters to ASCII.
+fn fold_accent(c: char) -> impl Iterator<Item = char> {
+    let folded: &str = match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => "A",
+        'ç' => "c",
+        'Ç' => "C",
+        'è' | 'é' | 'ê' | 'ë' => "e",
+        'È' | 'É' | 'Ê' | 'Ë' => "E",
+        'ì' | 'í' | 'î' | 'ï' => "i",
+        'Ì' | 'Í' | 'Î' | 'Ï' => "I",
+        'ñ' => "n",
+        'Ñ' => "N",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => "o",
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => "O",
+        'ù' | 'ú' | 'û' | 'ü' => "u",
+        'Ù' | 'Ú' | 'Û' | 'Ü' => "U",
+        'ý' | 'ÿ' => "y",
+        'Ý' => "Y",
+        'œ' => "oe",
+        'Œ' => "OE",
+        'æ' => "ae",
+        'Æ' => "AE",
+        'ß' => "ss",
+        _ => "",
+    };
+    let single = if folded.is_empty() { Some(c) } else { None };
+    folded.chars().chain(single)
+}
+
+/// Adds a game. Fails with [`CoreError::AlreadyExists`] if the game is already in the library.
+pub async fn insert(db: &Database, game: &NewGame) -> CoreResult<Game> {
+    let title = game.title.trim();
+    if title.is_empty() {
+        return Err(CoreError::Invalid("a game needs a title".into()));
+    }
+    if game.steam_appid.is_none() && game.igdb_id.is_none() {
+        return Err(CoreError::Invalid(
+            "a game needs a Steam or IGDB identifier".into(),
+        ));
+    }
+    if let Some(existing) = find_existing(db, game.steam_appid, game.igdb_id).await? {
+        return Err(CoreError::AlreadyExists(format!(
+            "game #{} ({})",
+            existing.id, existing.title
+        )));
+    }
+    let now = now_ms();
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO games (steam_appid, igdb_id, title, slug, description, release_date, \
+         release_date_label, genres, images, status, added_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'wanted', ?10, ?10) RETURNING id",
+    )
+    .bind(game.steam_appid)
+    .bind(game.igdb_id)
+    .bind(title)
+    .bind(slugify(title))
+    .bind(&game.description)
+    .bind(&game.release_date)
+    .bind(&game.release_date_label)
+    .bind(serde_json::to_string(&game.genres)?)
+    .bind(serde_json::to_string(&game.images)?)
+    .bind(now)
+    .fetch_one(db.pool())
+    .await?;
+    get(db, id).await
+}
+
+async fn find_existing(
+    db: &Database,
+    steam_appid: Option<i64>,
+    igdb_id: Option<i64>,
+) -> CoreResult<Option<Game>> {
+    if let Some(appid) = steam_appid
+        && let Some(game) = find_by_steam_appid(db, appid).await?
+    {
+        return Ok(Some(game));
+    }
+    if let Some(id) = igdb_id {
+        return find_by_igdb_id(db, id).await;
+    }
+    Ok(None)
+}
+
+pub async fn get(db: &Database, id: i64) -> CoreResult<Game> {
+    let row: Option<GameRow> =
+        sqlx::query_as(&format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1"))
+            .bind(id)
+            .fetch_optional(db.pool())
+            .await?;
+    row.map(Game::from)
+        .ok_or_else(|| CoreError::NotFound(format!("game #{id}")))
+}
+
+pub async fn find_by_steam_appid(db: &Database, appid: i64) -> CoreResult<Option<Game>> {
+    let row: Option<GameRow> = sqlx::query_as(&format!(
+        "SELECT {GAME_COLUMNS} FROM games WHERE steam_appid = ?1"
+    ))
+    .bind(appid)
+    .fetch_optional(db.pool())
+    .await?;
+    Ok(row.map(Game::from))
+}
+
+pub async fn find_by_igdb_id(db: &Database, igdb_id: i64) -> CoreResult<Option<Game>> {
+    let row: Option<GameRow> = sqlx::query_as(&format!(
+        "SELECT {GAME_COLUMNS} FROM games WHERE igdb_id = ?1"
+    ))
+    .bind(igdb_id)
+    .fetch_optional(db.pool())
+    .await?;
+    Ok(row.map(Game::from))
+}
+
+/// Lists the library with sort and filters.
+pub async fn list(db: &Database, query: &LibraryQuery) -> CoreResult<Vec<Game>> {
+    let mut sql: QueryBuilder<'_, Sqlite> =
+        QueryBuilder::new(format!("SELECT {GAME_COLUMNS} FROM games WHERE 1 = 1"));
+    if let Some(status) = query.status {
+        sql.push(" AND status = ").push_bind(status.as_str());
+    }
+    if let Some(genre) = query.genre.as_deref().filter(|g| !g.is_empty()) {
+        sql.push(" AND EXISTS (SELECT 1 FROM json_each(games.genres) WHERE json_each.value = ")
+            .push_bind(genre.to_owned())
+            .push(")");
+    }
+    if let Some(search) = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        sql.push(" AND title LIKE ")
+            .push_bind(format!("%{}%", escape_like(search)))
+            .push(" ESCAPE '\\'");
+    }
+    let direction = if query.descending { "DESC" } else { "ASC" };
+    let order = match query.sort {
+        SortField::Title => format!("title COLLATE NOCASE {direction}"),
+        SortField::AddedAt => format!("added_at {direction}"),
+        SortField::ReleaseDate => {
+            format!("release_date IS NULL, release_date {direction}, title COLLATE NOCASE ASC")
+        }
+        SortField::Status => format!(
+            "CASE status WHEN 'wanted' THEN 0 WHEN 'searching' THEN 1 WHEN 'downloading' THEN 2 \
+             WHEN 'to_analyze' THEN 3 WHEN 'tested' THEN 4 WHEN 'installed' THEN 5 ELSE 6 END \
+             {direction}, title COLLATE NOCASE ASC"
+        ),
+    };
+    sql.push(" ORDER BY ").push(order);
+    let rows: Vec<GameRow> = sql.build_query_as().fetch_all(db.pool()).await?;
+    Ok(rows.into_iter().map(Game::from).collect())
+}
+
+fn escape_like(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for c in value.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
+/// Updates the status of a game. `detail` explains an error status.
+pub async fn set_status(
+    db: &Database,
+    id: i64,
+    status: GameStatus,
+    detail: Option<&str>,
+) -> CoreResult<()> {
+    let result = sqlx::query(
+        "UPDATE games SET status = ?1, status_detail = ?2, updated_at = ?3 WHERE id = ?4",
+    )
+    .bind(status.as_str())
+    .bind(detail)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(CoreError::NotFound(format!("game #{id}")));
+    }
+    Ok(())
+}
+
+/// Refreshes the metadata of a game, keeping its status.
+pub async fn update_metadata(db: &Database, id: i64, game: &NewGame) -> CoreResult<Game> {
+    sqlx::query(
+        "UPDATE games SET title = ?1, description = ?2, release_date = ?3, \
+         release_date_label = ?4, genres = ?5, images = ?6, updated_at = ?7 WHERE id = ?8",
+    )
+    .bind(game.title.trim())
+    .bind(&game.description)
+    .bind(&game.release_date)
+    .bind(&game.release_date_label)
+    .bind(serde_json::to_string(&game.genres)?)
+    .bind(serde_json::to_string(&game.images)?)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    get(db, id).await
+}
+
+/// Removes a game and everything attached to it (releases, downloads, reports).
+pub async fn delete(db: &Database, id: i64) -> CoreResult<()> {
+    let result = sqlx::query("DELETE FROM games WHERE id = ?1")
+        .bind(id)
+        .execute(db.pool())
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(CoreError::NotFound(format!("game #{id}")));
+    }
+    Ok(())
+}
+
+/// Distinct genres present in the library, sorted.
+pub async fn genres(db: &Database) -> CoreResult<Vec<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT json_each.value FROM games, json_each(games.genres) \
+         ORDER BY json_each.value COLLATE NOCASE",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    Ok(rows.into_iter().map(|(genre,)| genre).collect())
+}
+
+/// Identifiers of the library, keyed by Steam application id and IGDB id. Used to mark
+/// search results that are already in the library.
+#[derive(Debug, Clone, Default)]
+pub struct LibraryIndex {
+    pub by_steam_appid: HashMap<i64, i64>,
+    pub by_igdb_id: HashMap<i64, i64>,
+}
+
+pub async fn index(db: &Database) -> CoreResult<LibraryIndex> {
+    let rows: Vec<(i64, Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT id, steam_appid, igdb_id FROM games")
+            .fetch_all(db.pool())
+            .await?;
+    let mut index = LibraryIndex::default();
+    for (id, steam_appid, igdb_id) in rows {
+        if let Some(appid) = steam_appid {
+            index.by_steam_appid.insert(appid, id);
+        }
+        if let Some(igdb) = igdb_id {
+            index.by_igdb_id.insert(igdb, id);
+        }
+    }
+    Ok(index)
+}
+
+/// Number of games per status.
+pub async fn count_by_status(db: &Database) -> CoreResult<HashMap<String, i64>> {
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("SELECT status, COUNT(*) FROM games GROUP BY status")
+            .fetch_all(db.pool())
+            .await?;
+    Ok(rows.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn new_game(title: &str, appid: i64, genres: &[&str]) -> NewGame {
+        NewGame {
+            steam_appid: Some(appid),
+            title: title.into(),
+            genres: genres.iter().map(|g| (*g).to_owned()).collect(),
+            ..NewGame::default()
+        }
+    }
+
+    #[test]
+    fn slugify_folds_accents_and_punctuation() {
+        assert_eq!(
+            slugify("Half-Life 2: Episode One"),
+            "half-life-2-episode-one"
+        );
+        assert_eq!(slugify("Pokémon Légendes"), "pokemon-legendes");
+        assert_eq!(slugify("  Œuvre & Co  "), "oeuvre-co");
+        assert_eq!(slugify("!!!"), "game");
+    }
+
+    #[test]
+    fn status_round_trip() {
+        for status in GameStatus::ALL {
+            assert_eq!(GameStatus::parse(status.as_str()), Some(status));
+        }
+        assert_eq!(GameStatus::parse("nope"), None);
+    }
+
+    #[tokio::test]
+    async fn insert_get_and_reject_duplicates() {
+        let db = Database::in_memory().await.unwrap();
+        let game = insert(&db, &new_game("Portal 2", 620, &["Action"]))
+            .await
+            .unwrap();
+        assert_eq!(game.status, GameStatus::Wanted);
+        assert_eq!(game.slug, "portal-2");
+        assert_eq!(get(&db, game.id).await.unwrap(), game);
+        let duplicate = insert(&db, &new_game("Portal 2", 620, &[])).await;
+        assert!(matches!(duplicate, Err(CoreError::AlreadyExists(_))));
+    }
+
+    #[tokio::test]
+    async fn insert_requires_identifier_and_title() {
+        let db = Database::in_memory().await.unwrap();
+        let no_id = NewGame {
+            title: "X".into(),
+            ..NewGame::default()
+        };
+        assert!(matches!(
+            insert(&db, &no_id).await,
+            Err(CoreError::Invalid(_))
+        ));
+        assert!(matches!(
+            insert(&db, &new_game("  ", 1, &[])).await,
+            Err(CoreError::Invalid(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn list_sorts_and_filters() {
+        let db = Database::in_memory().await.unwrap();
+        let b = insert(
+            &db,
+            &new_game("Braid", 26800, &["Indépendant", "Réflexion"]),
+        )
+        .await
+        .unwrap();
+        let a = insert(&db, &new_game("Antichamber", 219890, &["Réflexion"]))
+            .await
+            .unwrap();
+        let c = insert(&db, &new_game("Celeste", 504230, &["Action"]))
+            .await
+            .unwrap();
+        set_status(&db, c.id, GameStatus::Installed, None)
+            .await
+            .unwrap();
+
+        let titles = |games: Vec<Game>| games.into_iter().map(|g| g.title).collect::<Vec<_>>();
+
+        let by_title = list(&db, &LibraryQuery::default()).await.unwrap();
+        assert_eq!(titles(by_title), ["Antichamber", "Braid", "Celeste"]);
+
+        let desc = list(
+            &db,
+            &LibraryQuery {
+                descending: true,
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(titles(desc), ["Celeste", "Braid", "Antichamber"]);
+
+        let puzzle = list(
+            &db,
+            &LibraryQuery {
+                genre: Some("Réflexion".into()),
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(titles(puzzle), ["Antichamber", "Braid"]);
+
+        let installed = list(
+            &db,
+            &LibraryQuery {
+                status: Some(GameStatus::Installed),
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(titles(installed), ["Celeste"]);
+
+        let search = list(
+            &db,
+            &LibraryQuery {
+                search: Some("rai".into()),
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(titles(search), ["Braid"]);
+
+        let by_status = list(
+            &db,
+            &LibraryQuery {
+                sort: SortField::Status,
+                descending: true,
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(by_status[0].id, c.id);
+
+        let by_added = list(
+            &db,
+            &LibraryQuery {
+                sort: SortField::AddedAt,
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(by_added[0].id, b.id);
+        assert_eq!(by_added[1].id, a.id);
+    }
+
+    #[tokio::test]
+    async fn release_date_sort_puts_unknown_last() {
+        let db = Database::in_memory().await.unwrap();
+        let mut old = new_game("Old", 1, &[]);
+        old.release_date = Some("2001-05-01".into());
+        let mut recent = new_game("Recent", 2, &[]);
+        recent.release_date = Some("2024-02-10".into());
+        let unknown = new_game("Unknown", 3, &[]);
+        for game in [&unknown, &recent, &old] {
+            insert(&db, game).await.unwrap();
+        }
+        let games = list(
+            &db,
+            &LibraryQuery {
+                sort: SortField::ReleaseDate,
+                ..LibraryQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+        let titles: Vec<_> = games.into_iter().map(|g| g.title).collect();
+        assert_eq!(titles, ["Old", "Recent", "Unknown"]);
+    }
+
+    #[tokio::test]
+    async fn genres_index_status_and_delete() {
+        let db = Database::in_memory().await.unwrap();
+        let game = insert(&db, &new_game("Braid", 26800, &["Réflexion", "Action"]))
+            .await
+            .unwrap();
+        assert_eq!(genres(&db).await.unwrap(), ["Action", "Réflexion"]);
+        let library_index = index(&db).await.unwrap();
+        assert_eq!(library_index.by_steam_appid.get(&26800), Some(&game.id));
+
+        set_status(&db, game.id, GameStatus::Error, Some("disk full"))
+            .await
+            .unwrap();
+        let updated = get(&db, game.id).await.unwrap();
+        assert_eq!(updated.status, GameStatus::Error);
+        assert_eq!(updated.status_detail.as_deref(), Some("disk full"));
+        assert_eq!(count_by_status(&db).await.unwrap().get("error"), Some(&1));
+
+        delete(&db, game.id).await.unwrap();
+        assert!(matches!(
+            get(&db, game.id).await,
+            Err(CoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            delete(&db, game.id).await,
+            Err(CoreError::NotFound(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn update_metadata_keeps_status() {
+        let db = Database::in_memory().await.unwrap();
+        let game = insert(&db, &new_game("Braid", 26800, &[])).await.unwrap();
+        set_status(&db, game.id, GameStatus::Tested, None)
+            .await
+            .unwrap();
+        let mut refreshed = new_game("Braid (2008)", 26800, &["Indépendant"]);
+        refreshed.description = Some("Puzzle platformer".into());
+        let updated = update_metadata(&db, game.id, &refreshed).await.unwrap();
+        assert_eq!(updated.title, "Braid (2008)");
+        assert_eq!(updated.status, GameStatus::Tested);
+        assert_eq!(updated.genres, ["Indépendant"]);
+    }
+}

@@ -8,6 +8,8 @@
 pub mod activity;
 pub mod db;
 pub mod error;
+pub mod games;
+pub mod metadata_cache;
 pub mod secrets;
 pub mod settings;
 pub mod time;

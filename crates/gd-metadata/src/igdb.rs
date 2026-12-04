@@ -1,0 +1,321 @@
+//! IGDB client (optional). Uses the Twitch application credentials of the user.
+
+use std::time::Duration;
+
+use gd_core::games::{GameImages, Screenshot};
+use serde::Deserialize;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use crate::dates::unix_to_iso_date;
+use crate::error::{MetadataError, MetadataResult};
+use crate::http::check_status;
+use crate::models::{GameDetails, GameSource, GameSummary};
+use crate::rate_limit::RateLimiter;
+use crate::text::plain_text;
+
+const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
+const GAMES_URL: &str = "https://api.igdb.com/v4/games";
+const IMAGE_URL: &str = "https://images.igdb.com/igdb/image/upload";
+
+/// IGDB platform id of "PC (Microsoft Windows)".
+const PLATFORM_WINDOWS: i64 = 6;
+/// IGDB external game source id of Steam.
+const EXTERNAL_STEAM: i64 = 1;
+
+const FIELDS: &str = "name,slug,summary,first_release_date,genres.name,cover.image_id,\
+     screenshots.image_id,artworks.image_id,external_games.uid,external_games.category,\
+     external_games.external_game_source";
+
+/// Application credentials created by the user on the Twitch developer console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgdbCredentials {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+struct Token {
+    value: String,
+    expires_at: Instant,
+}
+
+pub struct IgdbClient {
+    http: reqwest::Client,
+    credentials: IgdbCredentials,
+    token: Mutex<Option<Token>>,
+    limiter: RateLimiter,
+}
+
+/// An IGDB game, with the Steam application id when IGDB knows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IgdbGame {
+    pub details: GameDetails,
+    pub steam_appid: Option<i64>,
+}
+
+impl IgdbClient {
+    pub fn new(http: reqwest::Client, credentials: IgdbCredentials) -> Self {
+        Self {
+            http,
+            credentials,
+            token: Mutex::new(None),
+            // IGDB allows 4 requests per second.
+            limiter: RateLimiter::new(Duration::from_millis(260)),
+        }
+    }
+
+    async fn access_token(&self, force_refresh: bool) -> MetadataResult<String> {
+        let mut token = self.token.lock().await;
+        if !force_refresh
+            && let Some(current) = token.as_ref()
+            && current.expires_at > Instant::now()
+        {
+            return Ok(current.value.clone());
+        }
+        #[derive(Deserialize)]
+        struct TokenResponse {
+            access_token: String,
+            expires_in: u64,
+        }
+        let response = self
+            .http
+            .post(TOKEN_URL)
+            .form(&[
+                ("client_id", self.credentials.client_id.as_str()),
+                ("client_secret", self.credentials.client_secret.as_str()),
+                ("grant_type", "client_credentials"),
+            ])
+            .send()
+            .await?;
+        let status = response.status().as_u16();
+        if matches!(status, 400 | 401 | 403) {
+            return Err(MetadataError::Auth(
+                "Twitch rejected the Client ID or the Client Secret".into(),
+            ));
+        }
+        let parsed: TokenResponse = check_status(response)?.json().await?;
+        let lifetime = Duration::from_secs(parsed.expires_in.saturating_sub(120).max(60));
+        *token = Some(Token {
+            value: parsed.access_token.clone(),
+            expires_at: Instant::now() + lifetime,
+        });
+        Ok(parsed.access_token)
+    }
+
+    async fn query(&self, body: String) -> MetadataResult<Vec<RawGame>> {
+        for attempt in 0..2 {
+            let token = self.access_token(attempt > 0).await?;
+            self.limiter.acquire().await;
+            let response = self
+                .http
+                .post(GAMES_URL)
+                .header("Client-ID", &self.credentials.client_id)
+                .bearer_auth(&token)
+                .body(body.clone())
+                .send()
+                .await?;
+            if response.status().as_u16() == 401 && attempt == 0 {
+                continue;
+            }
+            if response.status().as_u16() == 429 {
+                self.limiter.back_off(Duration::from_secs(2)).await;
+            }
+            return Ok(check_status(response)?.json().await?);
+        }
+        Err(MetadataError::Auth("IGDB rejected the access token".into()))
+    }
+
+    /// Checks the credentials with a token request and a trivial query.
+    pub async fn test(&self) -> MetadataResult<()> {
+        self.access_token(true).await?;
+        self.query("fields name; limit 1;".into()).await.map(|_| ())
+    }
+
+    /// Searches PC games.
+    pub async fn search(&self, term: &str) -> MetadataResult<Vec<IgdbGame>> {
+        let body = format!(
+            "search \"{}\"; fields {FIELDS}; where platforms = ({PLATFORM_WINDOWS}); limit 20;",
+            sanitize(term)
+        );
+        Ok(self.query(body).await?.into_iter().map(convert).collect())
+    }
+
+    /// Details of a game.
+    pub async fn game(&self, id: i64) -> MetadataResult<IgdbGame> {
+        let body = format!("fields {FIELDS}; where id = {id};");
+        self.query(body)
+            .await?
+            .into_iter()
+            .next()
+            .map(convert)
+            .ok_or_else(|| MetadataError::NotFound(format!("IGDB game {id}")))
+    }
+}
+
+/// Removes characters that would break the Apicalypse query string.
+fn sanitize(term: &str) -> String {
+    term.chars()
+        .filter(|c| *c != '"' && *c != '\\' && *c != ';' && !c.is_control())
+        .collect()
+}
+
+pub fn image_url(size: &str, image_id: &str) -> String {
+    format!("{IMAGE_URL}/t_{size}/{image_id}.jpg")
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawGame {
+    id: i64,
+    name: String,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    first_release_date: Option<i64>,
+    #[serde(default)]
+    genres: Vec<RawNamed>,
+    #[serde(default)]
+    cover: Option<RawImage>,
+    #[serde(default)]
+    screenshots: Vec<RawImage>,
+    #[serde(default)]
+    artworks: Vec<RawImage>,
+    #[serde(default)]
+    external_games: Vec<RawExternal>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawNamed {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawImage {
+    image_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawExternal {
+    #[serde(default)]
+    uid: Option<String>,
+    #[serde(default)]
+    category: Option<i64>,
+    #[serde(default)]
+    external_game_source: Option<i64>,
+}
+
+fn convert(raw: RawGame) -> IgdbGame {
+    let steam_appid = raw
+        .external_games
+        .iter()
+        .filter(|ext| {
+            ext.external_game_source == Some(EXTERNAL_STEAM) || ext.category == Some(EXTERNAL_STEAM)
+        })
+        .find_map(|ext| ext.uid.as_deref().and_then(|uid| uid.parse::<i64>().ok()));
+    let cover = raw
+        .cover
+        .as_ref()
+        .map(|image| image_url("cover_big_2x", &image.image_id));
+    let hero = raw
+        .artworks
+        .first()
+        .or(raw.screenshots.first())
+        .map(|image| image_url("1080p", &image.image_id));
+    let release_date = raw.first_release_date.map(unix_to_iso_date);
+    IgdbGame {
+        steam_appid,
+        details: GameDetails {
+            source: GameSource::Igdb,
+            source_id: raw.id,
+            steam_appid: None,
+            igdb_id: Some(raw.id),
+            title: raw.name.trim().to_owned(),
+            description: raw
+                .summary
+                .as_deref()
+                .map(plain_text)
+                .filter(|text| !text.is_empty()),
+            release_date_label: release_date.clone(),
+            release_date,
+            coming_soon: false,
+            genres: raw.genres.into_iter().map(|genre| genre.name).collect(),
+            developers: Vec::new(),
+            publishers: Vec::new(),
+            images: GameImages {
+                cover: cover.clone(),
+                cover_fallback: hero.clone(),
+                hero: hero.clone(),
+                logo: None,
+                header: hero,
+                screenshots: raw
+                    .screenshots
+                    .iter()
+                    .map(|image| Screenshot {
+                        thumbnail: image_url("screenshot_med", &image.image_id),
+                        full: image_url("1080p", &image.image_id),
+                    })
+                    .collect(),
+            },
+            dlc_appids: Vec::new(),
+            library_id: None,
+        },
+    }
+}
+
+impl IgdbGame {
+    pub fn summary(&self) -> GameSummary {
+        GameSummary {
+            source: GameSource::Igdb,
+            source_id: self.details.source_id,
+            title: self.details.title.clone(),
+            cover: self.details.images.cover.clone(),
+            cover_fallback: self.details.images.cover_fallback.clone(),
+            release_date: self.details.release_date.clone(),
+            discount_percent: None,
+            library_id: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn converts_games_and_detects_steam() {
+        let raw: Vec<RawGame> = serde_json::from_value(json!([
+            {
+                "id": 7346,
+                "name": "The Legend of Zelda",
+                "summary": "An &quot;adventure&quot;",
+                "first_release_date": 1583971200,
+                "genres": [{ "id": 31, "name": "Adventure" }],
+                "cover": { "id": 1, "image_id": "co1abc" },
+                "screenshots": [{ "id": 2, "image_id": "sc1" }],
+                "external_games": [{ "id": 3, "uid": "620", "external_game_source": 1 }]
+            },
+            { "id": 9, "name": "Minimal" }
+        ]))
+        .unwrap();
+        let games: Vec<IgdbGame> = raw.into_iter().map(convert).collect();
+        assert_eq!(games[0].steam_appid, Some(620));
+        assert_eq!(games[0].details.release_date.as_deref(), Some("2020-03-12"));
+        assert_eq!(
+            games[0].details.description.as_deref(),
+            Some("An \"adventure\"")
+        );
+        assert_eq!(
+            games[0].details.images.cover.as_deref(),
+            Some("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg")
+        );
+        assert_eq!(games[0].details.genres, ["Adventure"]);
+        assert_eq!(games[1].steam_appid, None);
+        assert_eq!(games[1].details.images.cover, None);
+        assert_eq!(games[1].summary().source, GameSource::Igdb);
+    }
+
+    #[test]
+    fn sanitize_removes_query_breakers() {
+        assert_eq!(sanitize("Zelda\"; fields *;"), "Zelda fields *");
+    }
+}

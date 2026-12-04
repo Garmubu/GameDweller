@@ -11,6 +11,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { appState, loadAppState } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { requestSearchFocus } from '$lib/stores/ui.svelte';
   import { checkForUpdate } from '$lib/utils/updates';
 
   interface Props {
@@ -19,6 +20,17 @@
 
   let { children }: Props = $props();
   let startupError = $state<string | null>(null);
+
+  /** Ctrl+K opens the game search from anywhere. */
+  function onKeydown(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (!window.location.pathname.startsWith('/discover')) {
+        void goto(resolve('/discover'));
+      }
+      requestSearchFocus();
+    }
+  }
 
   onMount(() => {
     loadAppState()
@@ -41,6 +53,8 @@
       });
   });
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="flex h-screen w-screen overflow-hidden bg-bg text-fg">
   <Sidebar />

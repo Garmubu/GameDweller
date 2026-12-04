@@ -6,7 +6,8 @@ use std::sync::Arc;
 use gd_core::Database;
 use gd_core::activity::{self, ActivityKind, NewActivity};
 use gd_core::secrets::{KeyringStore, SharedSecretStore};
-use gd_core::settings::{self, AppSettings};
+use gd_core::settings::{self, AppSettings, Language};
+use gd_metadata::{MetadataLanguage, MetadataService};
 use tauri::AppHandle;
 use tokio::sync::RwLock;
 
@@ -18,11 +19,12 @@ const DATABASE_FILE: &str = "gamedweller.db";
 pub struct AppState {
     pub app: AppHandle,
     pub db: Database,
-    #[allow(dead_code)] // Used by the metadata, indexer and client commands (M1+).
+    #[allow(dead_code)] // Used by the indexer and torrent client commands.
     pub secrets: SharedSecretStore,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
+    pub metadata: MetadataService,
 }
 
 impl AppState {
@@ -40,13 +42,25 @@ impl AppState {
                 .data(serde_json::json!({ "version": app.package_info().version.to_string() })),
         )
         .await;
+        let secrets: SharedSecretStore = Arc::new(KeyringStore);
+        let metadata = MetadataService::new(db.clone(), secrets.clone())
+            .map_err(|e| StartupError::Service(e.to_string()))?;
         Ok(Self {
             app,
             db,
-            secrets: Arc::new(KeyringStore),
+            secrets,
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),
+            metadata,
         })
+    }
+
+    /// Language used for game metadata, following the interface language.
+    pub async fn metadata_language(&self) -> MetadataLanguage {
+        match self.settings.read().await.language {
+            Language::Fr => MetadataLanguage::French,
+            Language::En => MetadataLanguage::English,
+        }
     }
 }
