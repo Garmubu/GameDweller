@@ -32,7 +32,7 @@ pub fn median_size(sizes: &[i64]) -> Option<i64> {
     }
     sizes.sort_unstable();
     let middle = sizes.len() / 2;
-    Some(if sizes.len() % 2 == 0 {
+    Some(if sizes.len().is_multiple_of(2) {
         (sizes[middle - 1] + sizes[middle]) / 2
     } else {
         sizes[middle]
