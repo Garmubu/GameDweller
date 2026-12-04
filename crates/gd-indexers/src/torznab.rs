@@ -58,7 +58,9 @@ pub fn api_url(base: &str) -> IndexerResult<Url> {
     url.set_query(None);
     url.set_fragment(None);
     let path = url.path().trim_end_matches('/').to_owned();
-    if !path.ends_with("/api") {
+    if path.ends_with("/api") {
+        url.set_path(&path);
+    } else {
         url.set_path(&format!("{path}/api"));
     }
     Ok(url)
