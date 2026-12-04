@@ -7,6 +7,7 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
+  import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
@@ -138,6 +139,8 @@
         </div>
       </div>
     </section>
+  {:else if tab === 'services'}
+    <IgdbSettings />
   {:else if tab === 'about'}
     <section class="card space-y-6 p-6">
       <div class="flex items-center gap-4">

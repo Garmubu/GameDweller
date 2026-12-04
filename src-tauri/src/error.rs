@@ -37,6 +37,12 @@ impl From<CoreError> for CommandError {
     }
 }
 
+impl From<gd_metadata::MetadataError> for CommandError {
+    fn from(error: gd_metadata::MetadataError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
 impl From<tauri::Error> for CommandError {
     fn from(error: tauri::Error) -> Self {
         Self::internal(error.to_string())
@@ -52,6 +58,8 @@ pub enum StartupError {
     Paths(#[from] tauri::Error),
     #[error("cannot initialise logging: {0}")]
     Logging(String),
+    #[error("cannot initialise a service: {0}")]
+    Service(String),
     #[error("cannot open the database: {0}")]
     Database(#[from] CoreError),
     #[error("I/O error: {0}")]

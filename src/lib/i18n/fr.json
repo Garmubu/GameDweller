@@ -29,7 +29,8 @@
     "yes": "Oui",
     "no": "Non",
     "unknown": "Inconnu",
-    "comingSoon": "Cette section sera disponible dans une prochaine étape du développement."
+    "comingSoon": "Cette section sera disponible dans une prochaine étape du développement.",
+    "clear": "Effacer"
   },
   "errors": {
     "generic": "Une erreur est survenue.",
@@ -74,6 +75,97 @@
       "license": "Logiciel libre distribué sous licence GPL-3.0.",
       "disclaimer": "GameDweller est un outil générique : aucun indexeur n'est fourni. Vous êtes responsable du contenu que vous téléchargez et du respect du droit applicable.",
       "source": "Code source"
+    }
+  },
+  "status": {
+    "wanted": "Souhaité",
+    "searching": "Recherche",
+    "downloading": "En téléchargement",
+    "to_analyze": "À analyser",
+    "tested": "Testé",
+    "installed": "Installé",
+    "error": "Erreur"
+  },
+  "discover": {
+    "title": "Découvrir",
+    "subtitle": "Trouvez des jeux et ajoutez-les à votre bibliothèque.",
+    "searchPlaceholder": "Rechercher un jeu…",
+    "add": "Ajouter",
+    "addToLibrary": "Ajouter à la bibliothèque",
+    "inLibrary": "Dans la bibliothèque",
+    "openInLibrary": "Ouvrir dans la bibliothèque",
+    "added": "{title} a été ajouté à la bibliothèque.",
+    "noResults": "Aucun résultat pour « {query} »",
+    "steamUnavailable": "Le Steam Store ne répond pas : les résultats peuvent être incomplets.",
+    "igdbUnavailable": "IGDB ne répond pas : seuls les résultats Steam sont affichés.",
+    "igdbHint": "Astuce : configurez IGDB dans Paramètres → Services pour trouver aussi les jeux absents de Steam.",
+    "stale": "Données en cache : la source est momentanément indisponible.",
+    "featuredUnavailable": "Mises en avant indisponibles",
+    "screenshots": "Captures d'écran",
+    "dlcs": "{count, plural, one {# contenu téléchargeable} other {# contenus téléchargeables}}",
+    "sections": {
+      "new_releases": "Nouveautés",
+      "top_sellers": "Populaires",
+      "specials": "Promotions",
+      "coming_soon": "À venir"
+    }
+  },
+  "library": {
+    "title": "Bibliothèque",
+    "count": "{count, plural, =0 {Aucun jeu} one {# jeu} other {# jeux}}",
+    "view": "Affichage",
+    "grid": "Grille",
+    "list": "Liste",
+    "filterPlaceholder": "Filtrer par titre…",
+    "status": "Statut",
+    "genre": "Genre",
+    "allStatuses": "Tous les statuts",
+    "allGenres": "Tous les genres",
+    "sortBy": "Trier par",
+    "ascending": "Ordre croissant",
+    "descending": "Ordre décroissant",
+    "sort": {
+      "title": "Titre",
+      "added_at": "Date d'ajout",
+      "release_date": "Date de sortie",
+      "status": "Statut"
+    },
+    "columns": {
+      "title": "Titre",
+      "status": "Statut",
+      "release": "Sortie",
+      "added": "Ajouté le"
+    },
+    "empty": "Votre bibliothèque est vide",
+    "emptyHint": "Recherchez un jeu dans Découvrir et ajoutez-le à votre bibliothèque.",
+    "noMatch": "Aucun jeu ne correspond aux filtres",
+    "noMatchHint": "Modifiez ou effacez les filtres pour voir plus de jeux."
+  },
+  "game": {
+    "about": "À propos",
+    "addedOn": "Ajouté le {date}",
+    "refreshMetadata": "Actualiser les informations",
+    "refreshed": "Informations du jeu actualisées.",
+    "remove": "Retirer de la bibliothèque",
+    "removeTitle": "Retirer ce jeu ?",
+    "removeMessage": "{title} sera retiré de la bibliothèque avec son historique de recherches et de téléchargements.\nLes fichiers déjà téléchargés ou installés ne sont pas supprimés.",
+    "removed": "{title} a été retiré de la bibliothèque."
+  },
+  "services": {
+    "secretsNote": "Les clés sont enregistrées dans le Gestionnaire d'identification Windows, jamais en clair sur le disque.",
+    "igdb": {
+      "description": "Facultatif. Ajoute les jeux absents de Steam et complète les informations. Sans clé, GameDweller fonctionne normalement avec le Steam Store.",
+      "configured": "Configuré",
+      "notConfigured": "Non configuré",
+      "step1": "Connectez-vous à la console développeur Twitch (un compte Twitch gratuit suffit, avec la double authentification activée).",
+      "step2": "Créez une application (catégorie « Application Integration », URL de redirection http://localhost) :",
+      "step3": "Copiez le Client ID, puis générez un nouveau Client Secret.",
+      "step4": "Collez-les ci-dessous, testez puis enregistrez.",
+      "testOk": "Connexion à IGDB réussie.",
+      "save": "Tester et enregistrer",
+      "saved": "Identifiants IGDB enregistrés.",
+      "clear": "Supprimer les identifiants",
+      "cleared": "Identifiants IGDB supprimés."
     }
   }
 }

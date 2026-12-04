@@ -21,6 +21,9 @@ pub enum CoreError {
     #[error("{0} not found")]
     NotFound(String),
 
+    #[error("{0} already exists")]
+    AlreadyExists(String),
+
     #[error("invalid value: {0}")]
     Invalid(String),
 }
@@ -34,6 +37,7 @@ impl CoreError {
             CoreError::Io(_) => "core.io",
             CoreError::Secret(_) => "core.secret",
             CoreError::NotFound(_) => "core.not_found",
+            CoreError::AlreadyExists(_) => "core.already_exists",
             CoreError::Invalid(_) => "core.invalid",
         }
     }

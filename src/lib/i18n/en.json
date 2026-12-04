@@ -29,7 +29,8 @@
     "yes": "Yes",
     "no": "No",
     "unknown": "Unknown",
-    "comingSoon": "This section will be available in a later development step."
+    "comingSoon": "This section will be available in a later development step.",
+    "clear": "Clear"
   },
   "errors": {
     "generic": "Something went wrong.",
@@ -74,6 +75,97 @@
       "license": "Free software released under the GPL-3.0 licence.",
       "disclaimer": "GameDweller is a generic tool: no indexer is provided. You are responsible for the content you download and for complying with applicable law.",
       "source": "Source code"
+    }
+  },
+  "status": {
+    "wanted": "Wanted",
+    "searching": "Searching",
+    "downloading": "Downloading",
+    "to_analyze": "To analyse",
+    "tested": "Tested",
+    "installed": "Installed",
+    "error": "Error"
+  },
+  "discover": {
+    "title": "Discover",
+    "subtitle": "Find games and add them to your library.",
+    "searchPlaceholder": "Search for a game…",
+    "add": "Add",
+    "addToLibrary": "Add to library",
+    "inLibrary": "In library",
+    "openInLibrary": "Open in library",
+    "added": "{title} was added to the library.",
+    "noResults": "No results for “{query}”",
+    "steamUnavailable": "The Steam Store does not answer: results may be incomplete.",
+    "igdbUnavailable": "IGDB does not answer: only Steam results are shown.",
+    "igdbHint": "Tip: set up IGDB in Settings → Services to also find games that are not on Steam.",
+    "stale": "Cached data: the source is temporarily unavailable.",
+    "featuredUnavailable": "Highlights unavailable",
+    "screenshots": "Screenshots",
+    "dlcs": "{count, plural, one {# downloadable content} other {# downloadable contents}}",
+    "sections": {
+      "new_releases": "New releases",
+      "top_sellers": "Top sellers",
+      "specials": "Specials",
+      "coming_soon": "Coming soon"
+    }
+  },
+  "library": {
+    "title": "Library",
+    "count": "{count, plural, =0 {No games} one {# game} other {# games}}",
+    "view": "View",
+    "grid": "Grid",
+    "list": "List",
+    "filterPlaceholder": "Filter by title…",
+    "status": "Status",
+    "genre": "Genre",
+    "allStatuses": "All statuses",
+    "allGenres": "All genres",
+    "sortBy": "Sort by",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "sort": {
+      "title": "Title",
+      "added_at": "Date added",
+      "release_date": "Release date",
+      "status": "Status"
+    },
+    "columns": {
+      "title": "Title",
+      "status": "Status",
+      "release": "Release",
+      "added": "Added"
+    },
+    "empty": "Your library is empty",
+    "emptyHint": "Search for a game in Discover and add it to your library.",
+    "noMatch": "No game matches the filters",
+    "noMatchHint": "Change or clear the filters to see more games."
+  },
+  "game": {
+    "about": "About",
+    "addedOn": "Added on {date}",
+    "refreshMetadata": "Refresh information",
+    "refreshed": "Game information refreshed.",
+    "remove": "Remove from library",
+    "removeTitle": "Remove this game?",
+    "removeMessage": "{title} will be removed from the library with its search and download history.\nFiles that were already downloaded or installed are not deleted.",
+    "removed": "{title} was removed from the library."
+  },
+  "services": {
+    "secretsNote": "Keys are stored in the Windows Credential Manager, never in plain text on disk.",
+    "igdb": {
+      "description": "Optional. Adds games that are not on Steam and completes their information. Without a key, GameDweller works normally with the Steam Store.",
+      "configured": "Configured",
+      "notConfigured": "Not configured",
+      "step1": "Sign in to the Twitch developer console (a free Twitch account with two-factor authentication is enough).",
+      "step2": "Register an application (category “Application Integration”, redirect URL http://localhost):",
+      "step3": "Copy the Client ID, then generate a new Client Secret.",
+      "step4": "Paste them below, test, then save.",
+      "testOk": "Connected to IGDB.",
+      "save": "Test and save",
+      "saved": "IGDB credentials saved.",
+      "clear": "Remove credentials",
+      "cleared": "IGDB credentials removed."
     }
   }
 }
