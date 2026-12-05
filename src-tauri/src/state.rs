@@ -26,6 +26,8 @@ pub struct AppState {
     pub download_http: gd_indexers::reqwest::Client,
     /// Connected torrent client.
     pub clients: crate::torrent::ClientCache,
+    /// Serialises the static analyses.
+    pub analysis_lock: tokio::sync::Mutex<()>,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
@@ -41,6 +43,10 @@ impl AppState {
         std::fs::create_dir_all(data_dir)?;
         let db = Database::open(&data_dir.join(DATABASE_FILE)).await?;
         let settings = settings::load(&db).await?;
+        let interrupted = gd_core::security_reports::fail_interrupted(&db).await?;
+        if interrupted > 0 {
+            tracing::warn!(interrupted, "analyses interrupted by the previous shutdown");
+        }
         activity::record_quietly(
             &db,
             NewActivity::new(ActivityKind::AppStarted, "GameDweller started")
@@ -60,6 +66,7 @@ impl AppState {
             http,
             download_http,
             clients: crate::torrent::ClientCache::default(),
+            analysis_lock: tokio::sync::Mutex::new(()),
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),

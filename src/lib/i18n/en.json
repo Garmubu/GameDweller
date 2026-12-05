@@ -314,5 +314,82 @@
       "update_only": "This release only contains an update: the base game is required.",
       "dlc_only": "This release only contains a DLC: the base game is required."
     }
+  },
+  "verdict": {
+    "static": {
+      "running": "Analysing…",
+      "malicious": "Threat detected",
+      "suspicious": "Suspicious elements",
+      "nothing_detected": "Nothing suspicious detected",
+      "error": "Analysis failed"
+    },
+    "sandbox": {
+      "running": "Testing…",
+      "malicious": "Malicious behaviour detected",
+      "suspicious": "Suspicious behaviours",
+      "nothing_detected": "Nothing suspicious detected during the test",
+      "error": "Test interrupted"
+    }
+  },
+  "security": {
+    "title": "Security",
+    "runStatic": "Run the static analysis again",
+    "noDetections": "No detection.",
+    "showDetails": "Details",
+    "hideDetails": "Hide details",
+    "kind": {
+      "static": "Static analysis",
+      "sandbox": "Isolated test"
+    },
+    "limits": {
+      "static": "The static analysis runs nothing and does not prove the absence of threats: unknown or well-hidden malware can go unnoticed.",
+      "sandbox": "A test does not prove the absence of threats: malware can detect the sandbox, delay its actions or only trigger after several launches."
+    },
+    "static": {
+      "files": "Files analysed",
+      "size": "Size",
+      "executables": "Executables",
+      "file": "File",
+      "signature": "Signature",
+      "packers": "Packing / protection",
+      "archives": "Archives",
+      "encrypted": "Password protected"
+    },
+    "defender": {
+      "clean": "No threat",
+      "threats": "Threats found",
+      "error": "Scan error",
+      "unavailable": {
+        "default": "Unavailable",
+        "not_found": "Not installed",
+        "inactive": "Inactive (other antivirus)",
+        "disabled": "Not run",
+        "not_windows": "Unavailable"
+      }
+    }
+  },
+  "signature": {
+    "valid": "Valid",
+    "unsigned": "Unsigned",
+    "tampered": "Tampered",
+    "revoked": "Revoked",
+    "untrusted": "Untrusted",
+    "expired": "Expired",
+    "error": "Not verifiable",
+    "not_checked": "Not checked"
+  },
+  "detection": {
+    "disguised_executable": "Program disguised as a document or media file: {path}",
+    "tiny_release": "Tiny content ({size}) for a game, containing an executable.",
+    "size_mismatch": "The downloaded content ({size}) is much smaller than the announced size ({declared}).",
+    "encrypted_archive": "Password-protected archive: its content cannot be analysed ({path}).",
+    "packed_executable": "Packed or protected executable ({packers}): {path}",
+    "high_entropy_code": "Encrypted or compressed executable code (sections {sections}): {path}",
+    "signature_tampered": "Invalid digital signature: the file was modified after being signed ({path}).",
+    "signature_revoked": "Signing certificate revoked or explicitly distrusted ({path}).",
+    "signature_untrusted": "Signed with an untrusted certificate ({path}).",
+    "signature_expired": "Expired signature ({path}).",
+    "unsigned_executable": "Unsigned executable: {path}",
+    "defender_threat": "Microsoft Defender detected: {threats}"
   }
 }

@@ -42,3 +42,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   content are flagged.
 - Downloads tab with live progress, speed and remaining time; the game moves to
   "To analyse" when its download completes.
+- Static analysis started automatically when a download completes, without running
+  anything: Authenticode signatures (`WinVerifyTrust`, signer name), PE analysis (known
+  packers, abnormal entropy of executable code), programs disguised as documents, tiny or
+  truncated content, password-protected archives, and a Microsoft Defender scan
+  (`MpCmdRun`) when Defender is the active antivirus. Verdicts never claim that a download
+  is safe; the report is shown on the game page.

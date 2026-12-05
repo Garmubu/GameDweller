@@ -8,5 +8,6 @@ pub mod downloads;
 pub mod indexers;
 pub mod library;
 pub mod search;
+pub mod security;
 pub mod services;
 pub mod settings;
