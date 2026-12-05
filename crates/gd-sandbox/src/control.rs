@@ -14,6 +14,11 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 /// Maximum duration of the deletion of a box content.
 const DELETE_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Exit code of a program that Sandboxie terminated before it really started
+/// (`DBG_TERMINATE_PROCESS`): it happens when a program is started while the previous
+/// programs of the box are closing. Such a start should be retried.
+pub const TERMINATED_AT_START: i32 = 0x4001_0004;
+
 /// How a program is started in a box.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StartOptions {

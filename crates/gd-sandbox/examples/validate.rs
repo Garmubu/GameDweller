@@ -14,6 +14,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use gd_sandbox::api::SbieApi;
+use gd_sandbox::control::TERMINATED_AT_START;
 use gd_sandbox::install::{self, InstallerPin};
 use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
 
@@ -48,10 +49,6 @@ impl Report {
         self.lines.push(line);
     }
 }
-
-/// Exit code of a program terminated by Sandboxie before it really started
-/// (`DBG_TERMINATE_PROCESS`), seen when a program is started while the box is closing.
-const TERMINATED_AT_START: i32 = 0x4001_0004;
 
 /// Runs a program in the box and returns the exit code reported through `Start.exe`,
 /// starting it again when Sandboxie terminated it at start.

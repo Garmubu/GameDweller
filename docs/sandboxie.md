@@ -51,9 +51,12 @@ startup.
 
 Programs are started with `Start.exe /box:GD_Test_<id> /silent [/wait] [/hide_window]`.
 
-The elevated collector of the probe reads the processes of the box and the Sandboxie
-messages through `SbieDll.dll` (`SbieApi_EnumProcessEx`, `SbieApi_QueryProcess`,
-`SbieApi_GetMessage`, `SbieApi_GetVersion`). The application itself never loads this DLL.
+The elevated collector of the probe lists the processes of the box through `SbieDll.dll`
+(`SbieApi_EnumProcessEx`, `SbieApi_QueryProcess`, `SbieApi_GetVersion`); the application
+itself never loads this DLL. Sandboxie messages are only handed to the session leader
+(Sandboxie Control or SandMan) by `SbieApi_GetMessage`, so the collector asks the service
+to write them to a file for the duration of the test (`LogFile` value of the `SbieSvc`
+service key, restored afterwards), and keeps the lines of the test box.
 
 ## Validation
 
@@ -72,6 +75,18 @@ which creates a box with the configuration above and checks:
 The simulated administrator rights, the integrity level and the messages are reported for
 information. The workflow runs on every change of `gd-sandbox` or of the pinned release
 and can be started manually.
+
+Results with Sandboxie Classic 5.74.1 on `windows-latest` (all required checks pass):
+
+- file and `HKLM` writes are redirected into the box, Internet access is blocked
+  (`SBIE1307` logged), the download is readable and cannot be modified, programs see
+  simulated administrator rights without a high integrity level;
+- the checks use a small GUI program, like the probe: on the runner, console programs
+  started in the box are sometimes terminated at start;
+- a program started while the previous programs of the box are closing can be terminated
+  by Sandboxie before it runs (exit code `0x40010004`): such starts are retried;
+- paths must be given with their long names (`C:\Users\runneradmin`, not
+  `C:\Users\RUNNER~1`), otherwise the box rules do not apply.
 
 ## Limits
 
