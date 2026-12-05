@@ -62,6 +62,7 @@ pub fn run() {
             })
         })
         .invoke_handler(tauri::generate_handler![
+            commands::activity::activity_list,
             commands::app::app_info,
             commands::app::open_log_folder,
             commands::settings::get_settings,

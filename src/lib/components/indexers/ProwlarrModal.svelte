@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { prowlarrApi, type SyncReport, toApiError } from '$lib/api';
+  import { prowlarrApi, type SyncReport } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   interface Props {
     open: boolean;
@@ -41,7 +42,7 @@
       const version = await prowlarrApi.test(url, apiKey.trim() || null);
       message = { ok: true, text: t('prowlarr.testOk', { version }) };
     } catch (err) {
-      message = { ok: false, text: toApiError(err).message };
+      message = { ok: false, text: errorMessage(err) };
     } finally {
       busy = null;
     }
@@ -60,7 +61,7 @@
       };
       onsynced(report);
     } catch (err) {
-      message = { ok: false, text: toApiError(err).message };
+      message = { ok: false, text: errorMessage(err) };
     } finally {
       busy = null;
     }

@@ -8,7 +8,6 @@
     type GameSummary,
     libraryApi,
     type SearchResponse,
-    toApiError,
   } from '$lib/api';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import GameCard from '$lib/components/GameCard.svelte';
@@ -19,6 +18,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { ui } from '$lib/stores/ui.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   const SEARCH_DELAY_MS = 300;
   const SECTION_SIZE = 12;
@@ -50,7 +50,7 @@
       const response = await discoverApi.search(term);
       if (id === searchId) results = response;
     } catch (error) {
-      if (id === searchId) searchError = toApiError(error).message;
+      if (id === searchId) searchError = errorMessage(error);
     } finally {
       if (id === searchId) searching = false;
     }
@@ -79,7 +79,7 @@
     try {
       featured = await discoverApi.featured();
     } catch (error) {
-      featuredError = toApiError(error).message;
+      featuredError = errorMessage(error);
     }
   }
 
@@ -100,7 +100,7 @@
       markAdded(item.source, item.sourceId, game.id);
       notify('success', t('discover.added', { title: game.title }));
     } catch (error) {
-      notify('error', toApiError(error).message);
+      notify('error', errorMessage(error));
     } finally {
       adding = null;
     }

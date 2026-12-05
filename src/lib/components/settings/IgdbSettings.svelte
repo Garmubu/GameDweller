@@ -2,11 +2,12 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { onMount } from 'svelte';
 
-  import { servicesApi, toApiError } from '$lib/api';
+  import { servicesApi } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   const TWITCH_CONSOLE = 'https://dev.twitch.tv/console/apps/create';
 
@@ -33,7 +34,7 @@
       await servicesApi.igdbTest(clientId, clientSecret);
       testResult = { ok: true, message: t('services.igdb.testOk') };
     } catch (error) {
-      testResult = { ok: false, message: toApiError(error).message };
+      testResult = { ok: false, message: errorMessage(error) };
     } finally {
       busy = null;
     }
@@ -48,7 +49,7 @@
       clientSecret = '';
       notify('success', t('services.igdb.saved'));
     } catch (error) {
-      testResult = { ok: false, message: toApiError(error).message };
+      testResult = { ok: false, message: errorMessage(error) };
     } finally {
       busy = null;
     }
@@ -60,7 +61,7 @@
       configured = (await servicesApi.igdbClear()).configured;
       notify('success', t('services.igdb.cleared'));
     } catch (error) {
-      notify('error', toApiError(error).message);
+      notify('error', errorMessage(error));
     } finally {
       busy = null;
     }

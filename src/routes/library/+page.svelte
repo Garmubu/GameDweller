@@ -11,7 +11,6 @@
     libraryApi,
     type LibraryQuery,
     type LibrarySort,
-    toApiError,
   } from '$lib/api';
   import Cover from '$lib/components/Cover.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -23,6 +22,7 @@
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
   import { readPreference, writePreference } from '$lib/utils/preferences';
+  import { errorMessage } from '$lib/utils/errors';
 
   type View = 'grid' | 'list';
   const SORTS: LibrarySort[] = ['title', 'added_at', 'release_date', 'status'];
@@ -61,7 +61,7 @@
       genres = allGenres;
       total = all ? all.length : list.length;
     } catch (err) {
-      if (id === loadId) error = toApiError(err).message;
+      if (id === loadId) error = errorMessage(err);
     }
   }
 

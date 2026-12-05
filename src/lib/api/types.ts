@@ -23,10 +23,33 @@ export interface AppInfo {
   defaultLibraryDir: string;
 }
 
+export type ActivityKind =
+  | 'app_started'
+  | 'game_added'
+  | 'game_removed'
+  | 'search'
+  | 'release_sent'
+  | 'download_completed'
+  | 'download_failed'
+  | 'static_analysis'
+  | 'sandbox_test'
+  | 'installation'
+  | 'game_launched'
+  | 'indexer_changed'
+  | 'settings_changed'
+  | 'error';
+
+export interface ActivityFilter {
+  kinds?: ActivityKind[];
+  gameId?: number | null;
+  beforeId?: number | null;
+  limit?: number;
+}
+
 export interface ActivityEvent {
   id: number;
   timestamp: number;
-  kind: string;
+  kind: ActivityKind;
   level: 'info' | 'success' | 'warning' | 'error';
   gameId: number | null;
   gameTitle: string | null;

@@ -54,6 +54,13 @@ impl AppState {
         let db = Database::open(&data_dir.join(DATABASE_FILE)).await?;
         let settings = settings::load(&db).await?;
         let interrupted = gd_core::security_reports::fail_interrupted(&db).await?;
+        // The activity log keeps the last 180 days.
+        let retention_ms: i64 = 180 * 24 * 3600 * 1000;
+        if let Err(error) =
+            activity::prune_before(&db, gd_core::time::now_ms() - retention_ms).await
+        {
+            tracing::warn!(%error, "could not prune the activity log");
+        }
         if interrupted > 0 {
             tracing::warn!(interrupted, "analyses interrupted by the previous shutdown");
         }

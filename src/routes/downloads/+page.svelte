@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
 
   import { resolve } from '$app/paths';
-  import { ACTIVE_DOWNLOAD_STATES, type Download, downloadsApi, toApiError } from '$lib/api';
+  import { ACTIVE_DOWNLOAD_STATES, type Download, downloadsApi } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import DownloadItem from '$lib/components/DownloadItem.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -12,6 +12,7 @@
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   let downloads = $state<Download[] | null>(null);
   let error = $state<string | null>(null);
@@ -28,7 +29,7 @@
       downloads = await downloadsApi.list();
       error = null;
     } catch (err) {
-      error = toApiError(err).message;
+      error = errorMessage(err);
     }
   }
 
@@ -40,7 +41,7 @@
       toRemove = null;
       await load();
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       removing = false;
     }

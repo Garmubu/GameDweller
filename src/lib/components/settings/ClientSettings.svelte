@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { clientApi, toApiError } from '$lib/api';
+  import { clientApi } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   let url = $state('http://localhost:8080');
   let username = $state('');
@@ -37,7 +38,7 @@
       const info = await clientApi.test(url, username || null, typedPassword());
       result = { ok: true, text: t('client.testOk', { version: info.version, api: info.apiVersion }) };
     } catch (error) {
-      result = { ok: false, text: toApiError(error).message };
+      result = { ok: false, text: errorMessage(error) };
     } finally {
       busy = null;
     }
@@ -52,7 +53,7 @@
       password = '';
       notify('success', t('client.saved'));
     } catch (error) {
-      result = { ok: false, text: toApiError(error).message };
+      result = { ok: false, text: errorMessage(error) };
     } finally {
       busy = null;
     }

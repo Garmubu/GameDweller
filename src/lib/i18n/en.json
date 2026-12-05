@@ -64,7 +64,8 @@
     "launch": {
       "already_running": "This game is already running.",
       "no_executable": "Choose the program that starts the game.",
-      "missing_executable": "The game program cannot be found."
+      "missing_executable": "The game program cannot be found.",
+      "failed": "The game could not be started. Check the program chosen on the game page."
     },
     "sandbox_not_installed": "Sandboxie is not installed.",
     "sandbox_service_stopped": "The Sandboxie service is not running.",
@@ -85,7 +86,66 @@
       "already_queued": "This download is already being tested.",
       "probe_missing": "The test probe is not included in this build.",
       "io": "The test folder could not be prepared."
-    }
+    },
+    "analysis": {
+      "no_files": "The location of the downloaded files is unknown."
+    },
+    "app": {
+      "open_failed": "The folder could not be opened."
+    },
+    "client": {
+      "not_configured": "No torrent client is configured (Settings → Torrent client).",
+      "network": "The torrent client cannot be reached. Check that it runs and that its Web UI is enabled.",
+      "auth": "The torrent client refused the user name or the password.",
+      "forbidden": "The torrent client refused the request (banned IP address or CSRF protection).",
+      "status": "The torrent client answered with an error.",
+      "add_failed": "The torrent client refused to add the torrent.",
+      "parse": "Unexpected answer from the torrent client.",
+      "invalid": "Invalid torrent client configuration."
+    },
+    "download": {
+      "invalid_magnet": "Invalid magnet link.",
+      "invalid_torrent": "The received .torrent file is invalid.",
+      "metadata_timeout": "The magnet metadata was not received in time.",
+      "no_link": "This release has no download link."
+    },
+    "prowlarr": {
+      "missing_key": "Enter the Prowlarr API key."
+    },
+    "search": {
+      "no_indexers": "No enabled indexer: add some in the Indexers tab."
+    },
+    "services": {
+      "missing_credentials": "Enter the Client ID and the Client Secret."
+    },
+    "metadata": {
+      "network": "The metadata service cannot be reached.",
+      "status": "The metadata service answered with an error.",
+      "rate_limited": "Too many requests: try again in a moment.",
+      "parse": "Unexpected answer from the metadata service.",
+      "not_found": "Game not found.",
+      "not_configured": "IGDB is not configured.",
+      "auth": "IGDB credentials refused."
+    },
+    "core": {
+      "database": "Local database error.",
+      "json": "Invalid local data.",
+      "io": "File read or write error.",
+      "secret": "Windows Credential Manager error.",
+      "not_found": "Item not found.",
+      "already_exists": "This item already exists.",
+      "invalid": "Invalid value."
+    },
+    "indexer": {
+      "network": "The indexer cannot be reached.",
+      "timeout": "The indexer did not answer in time.",
+      "unauthorized": "The indexer refused the API key.",
+      "status": "The indexer answered with an error.",
+      "api": "The indexer reported an error.",
+      "parse": "Unexpected answer from the indexer.",
+      "invalid": "Invalid indexer configuration."
+    },
+    "internal": "GameDweller internal error. See the logs (Settings → About)."
   },
   "settings": {
     "title": "Settings",
@@ -602,5 +662,66 @@
     "deleteDownloadMessage": "The torrent is removed from the client and its files are deleted from the disk.",
     "downloadDeleted": "Download deleted.",
     "searchAnother": "Look for another release"
+  },
+  "activity": {
+    "subtitle": "Log of everything GameDweller does.",
+    "refresh": "Refresh",
+    "game": "Game",
+    "allGames": "All games",
+    "emptyTitle": "No activity",
+    "empty": "Searches, downloads, analyses, tests and installations will appear here.",
+    "emptyFiltered": "No event matches these filters.",
+    "openReport": "Report",
+    "report": "Security report",
+    "groups": {
+      "library": "Library",
+      "search": "Searches",
+      "downloads": "Downloads",
+      "analyses": "Analyses",
+      "tests": "Tests",
+      "installations": "Installations and play",
+      "configuration": "Configuration",
+      "errors": "Errors"
+    },
+    "kind": {
+      "app_started": "Start",
+      "game_added": "Added",
+      "game_removed": "Removed",
+      "search": "Search",
+      "release_sent": "Sent",
+      "download_completed": "Download",
+      "download_failed": "Download failure",
+      "static_analysis": "Static analysis",
+      "sandbox_test": "Isolated test",
+      "installation": "Installation",
+      "game_launched": "Play",
+      "indexer_changed": "Indexers",
+      "settings_changed": "Settings",
+      "error": "Error"
+    },
+    "message": {
+      "game_added": "{title} added to the library",
+      "game_removed": "{title} removed from the library",
+      "game_launched": "{title} started",
+      "search": "Search for {title}: {count, plural, =0 {no results} one {# result} other {# results}} ({indexers, plural, one {# indexer} other {# indexers}})",
+      "release_sent": "{release} sent to the torrent client",
+      "download_completed": "{release} downloaded",
+      "download_failed": "Download of {title} failed: {error}",
+      "static_analysis": "Static analysis of {release}: {verdict}",
+      "sandbox_test": "Isolated test of {release}: {verdict}",
+      "sandbox_test_queued": "Isolated test of {release} queued",
+      "sandbox_test_failed": "Isolated test failed: {error}",
+      "installation": "{title} installed",
+      "installation_cancelled": "Installation of {title} cancelled",
+      "installation_failed": "Installation of {title} failed: {error}",
+      "app_started": "GameDweller {version} started",
+      "settings_changed": "Settings changed",
+      "sandboxie_installed": "Sandboxie installed",
+      "files_excluded": "{count, plural, one {# dangerous file excluded} other {# dangerous files excluded}} from {release}",
+      "indexer_added": "Indexer {name} added",
+      "indexer_updated": "Indexer {name} updated",
+      "indexer_deleted": "Indexer {name} deleted",
+      "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed"
+    }
   }
 }
