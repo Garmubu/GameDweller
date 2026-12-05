@@ -33,7 +33,10 @@ def main() -> None:
     if not notes:
         print(f"::error::CHANGELOG.md has no section for version {version}", file=sys.stderr)
         sys.exit(1)
-    print(notes)
+    # The notes contain non-ASCII characters (arrows, accents): always write UTF-8, whatever
+    # the console encoding of the runner (cp1252 on Windows).
+    sys.stdout.buffer.write(notes.encode("utf-8") + b"\n")
+    sys.stdout.flush()
 
 
 if __name__ == "__main__":
