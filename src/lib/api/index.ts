@@ -6,6 +6,7 @@ import type {
   ClientSettings,
   Download,
   DlcInfo,
+  ExeSelection,
   FeaturedResponse,
   Game,
   GameDetails,
@@ -14,6 +15,11 @@ import type {
   Indexer,
   IndexerForm,
   IndexerTestResult,
+  Installation,
+  InstallationView,
+  InstallMode,
+  InstallPreview,
+  InstallStatus,
   LibraryQuery,
   ProwlarrStatus,
   Release,
@@ -104,4 +110,20 @@ export const securityApi = {
   runStatic: (downloadId: number) => call<number>('analysis_static_run', { downloadId }),
   forGame: (gameId: number) => call<SecurityReport[]>('security_reports_for_game', { gameId }),
   get: (id: number) => call<SecurityReport>('security_report_get', { id }),
+};
+
+export const installApi = {
+  preview: (downloadId: number) => call<InstallPreview>('install_preview', { downloadId }),
+  start: (downloadId: number, mode: InstallMode, confirmRisk: boolean) =>
+    call<void>('install_start', { downloadId, mode, confirmRisk }),
+  cancel: (gameId: number) => call<boolean>('install_cancel', { gameId }),
+  status: () => call<InstallStatus[]>('install_status'),
+  get: (gameId: number) => call<InstallationView | null>('installation_get', { gameId }),
+  executables: (gameId: number) => call<ExeSelection>('installation_executables', { gameId }),
+  setExecutable: (gameId: number, executable: string, args: string | null) =>
+    call<Installation>('installation_set_executable', { gameId, executable, arguments: args }),
+  openFolder: (gameId: number) => call<void>('installation_open_folder', { gameId }),
+  forget: (gameId: number) => call<void>('installation_forget', { gameId }),
+  launch: (gameId: number) => call<void>('game_launch', { gameId }),
+  running: () => call<number[]>('games_running'),
 };

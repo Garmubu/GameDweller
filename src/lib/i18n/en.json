@@ -34,7 +34,38 @@
   },
   "errors": {
     "generic": "Something went wrong.",
-    "unavailable": "Service currently unavailable."
+    "unavailable": "Service currently unavailable.",
+    "install_nothing": "No installer, archive, disc image or game files were found.",
+    "install_io": "File read or write error during the installation.",
+    "install_archive": "The archive is unreadable or damaged.",
+    "install_password": "The archive is protected by a password.",
+    "install_unsafe_path": "The archive contains a path leaving the destination folder: extraction refused.",
+    "install_no_space": "Not enough disk space.",
+    "install_too_deep": "Too many nested archives.",
+    "install_launch": "The installer could not be started.",
+    "install_elevation_required": "The installer requires administrator rights.",
+    "install_elevation_refused": "The administrator rights request was refused.",
+    "install_failed": "The installer ended with an error.",
+    "install_timeout": "The installer did not finish in time.",
+    "install_cancelled": "Installation cancelled.",
+    "install_mount": "The disc image could not be mounted.",
+    "install_unsupported": "This operation is only available on Windows.",
+    "install": {
+      "no_files": "The location of the downloaded files is unknown.",
+      "missing_files": "The downloaded files cannot be found.",
+      "not_completed": "The download is not complete.",
+      "analysis_running": "An analysis of this download is running.",
+      "test_required": "Test this download in the isolated environment before installing it.",
+      "confirm_required": "Malicious behaviour was reported: confirm the installation.",
+      "already_running": "This game is already being installed.",
+      "not_installed": "This game is not installed.",
+      "invalid_executable": "This file is not a program."
+    },
+    "launch": {
+      "already_running": "This game is already running.",
+      "no_executable": "Choose the program that starts the game.",
+      "missing_executable": "The game program cannot be found."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -75,6 +106,20 @@
       "license": "Free software released under the GPL-3.0 licence.",
       "disclaimer": "GameDweller is a generic tool: no indexer is provided. You are responsible for the content you download and for complying with applicable law.",
       "source": "Source code"
+    },
+    "security": {
+      "durations": "Isolated test durations",
+      "durationsHelp": "Phases of an installer test in Sandboxie: installation (maximum duration), game execution, then idle observation.",
+      "sandboxInstallTimeoutSecs": "Installation (max.)",
+      "sandboxRunSecs": "Game execution",
+      "sandboxIdleSecs": "Idle observation",
+      "minutes": "min",
+      "allowUntested": "Allow “Install without testing”",
+      "allowUntestedHelp": "Allows installing a download that has not been tested in the isolated environment.",
+      "untestedEnabled": "Untested downloads can be installed: their installer runs directly on your computer.",
+      "allowUntestedTitle": "Allow installing without test?",
+      "allowUntestedWarning": "An untested installer runs directly on your computer, without its behaviour having been observed first. Only the static analysis will have been done.",
+      "allowUntestedConfirm": "Allow"
     }
   },
   "status": {
@@ -391,5 +436,86 @@
     "signature_expired": "Expired signature ({path}).",
     "unsigned_executable": "Unsigned executable: {path}",
     "defender_threat": "Microsoft Defender detected: {threats}"
+  },
+  "install": {
+    "section": "Installation",
+    "title": "Install the game",
+    "install": "Install",
+    "reinstall": "Reinstall",
+    "play": "Play",
+    "running": "Running",
+    "start": "Install",
+    "type": "Detected type",
+    "entry": "Processed file",
+    "target": "Target folder",
+    "notAnalysed": "Not analysed",
+    "notTested": "Not tested",
+    "testRequired": "This download has not been tested in the isolated environment. Test it before installing it, or allow installing without test in the security settings.",
+    "openSecuritySettings": "Security settings",
+    "untestedWarning": "This download has not been tested: the installer will run directly on your computer.",
+    "riskyTitle": "Malicious behaviour reported",
+    "riskyMessage": "The analysis reported malicious behaviour. Installing this content may compromise your computer. Deleting this download and looking for another release is recommended.",
+    "acceptRisk": "I understand the risk and want to install anyway",
+    "targetNotEmpty": "The target folder already contains files: they may be replaced.",
+    "mode": "Installation mode",
+    "modes": {
+      "silent": "Silent (recommended)",
+      "silentHelp": "The installer runs without a window into the target folder. If it fails, its window opens.",
+      "interactive": "Interactive",
+      "interactiveHelp": "The installer window opens with the target folder already filled in."
+    },
+    "adminRights": "This installer asks for administrator rights: Windows will show an authorisation prompt (UAC).",
+    "phase": {
+      "preparing": "Preparing…",
+      "extracting": "Extracting the archive…",
+      "mounting": "Mounting the disc image…",
+      "installing": "Silent installation in progress…",
+      "installing_interactive": "Installation in progress in the installer window…",
+      "waiting_elevation": "Waiting for the administrator authorisation…",
+      "copying": "Copying the game files…",
+      "detecting": "Looking for the main executable…"
+    },
+    "phaseHelp": {
+      "installing": "If Windows asks for administrator rights, the request comes from the installer.",
+      "waiting_elevation": "Accept the Windows prompt to continue, or refuse it to cancel.",
+      "installing_interactive": "Complete the installation in the installer window."
+    },
+    "cancelling": "Cancelling…",
+    "finished": "{title} is installed.",
+    "finishedChoose": "{title} is installed. Choose the program that starts the game.",
+    "cancelled": "Installation of {title} cancelled.",
+    "failed": "Installation of {title} failed: {error}",
+    "folder": "Folder",
+    "openFolder": "Open",
+    "folderMissing": "Folder not found",
+    "executable": "Executable",
+    "noExecutable": "No executable chosen",
+    "chooseExecutable": "Program that starts the game",
+    "ambiguous": "Several programs may start the game: choose the right one.",
+    "noExecutables": "No program was found in the installation folder. Use “Browse…”.",
+    "recommended": "Recommended",
+    "programs": "Programs",
+    "arguments": "Arguments",
+    "argumentsHelp": "Optional: options passed to the game when it starts.",
+    "executableSaved": "Executable saved.",
+    "playtime": "Play time",
+    "neverPlayed": "Never played",
+    "lastPlayed": "last session on {date}",
+    "installedOn": "Installed on",
+    "forget": "Forget the installation",
+    "forgetTitle": "Forget the installation?",
+    "forgetMessage": "GameDweller will no longer follow this installation. The files in {path} are not deleted.",
+    "forgotten": "Installation forgotten."
+  },
+  "installerKind": {
+    "inno_setup": "Inno Setup installer",
+    "nsis": "NSIS installer",
+    "msi": "MSI package",
+    "other_installer": "Other installer",
+    "zip": "ZIP archive",
+    "seven_zip": "7z archive",
+    "rar": "RAR archive",
+    "iso": "ISO image",
+    "portable": "Ready-to-play game (copy)"
   }
 }

@@ -68,7 +68,8 @@ impl InstallOutcome {
 pub struct InstallPreview {
     pub kind: InstallerKind,
     pub entry: PathBuf,
-    /// Silent installation available for this kind.
+    /// A silent installation can be attempted (unknown installers are always run
+    /// with their window).
     pub silent: bool,
     /// The installer asks for administrator rights in its manifest (when known).
     pub requires_administrator: Option<bool>,
@@ -84,10 +85,7 @@ pub fn preview(source: &Path, excluded: &[PathBuf]) -> Option<InstallPreview> {
         _ => None,
     };
     Some(InstallPreview {
-        silent: matches!(
-            detected.kind,
-            InstallerKind::InnoSetup | InstallerKind::Nsis | InstallerKind::Msi
-        ),
+        silent: detected.kind != InstallerKind::OtherInstaller,
         kind: detected.kind,
         entry: detected.entry,
         requires_administrator,

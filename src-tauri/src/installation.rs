@@ -54,6 +54,7 @@ pub struct InstallStatus {
 #[serde(rename_all = "camelCase")]
 pub struct InstallFinished {
     pub game_id: i64,
+    pub title: String,
     pub ok: bool,
     pub cancelled: bool,
     pub code: Option<String>,
@@ -383,6 +384,7 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                     .await;
                     InstallFinished {
                         game_id,
+                        title: download.game_title.clone(),
                         ok: true,
                         cancelled: false,
                         code: None,
@@ -407,6 +409,7 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
             .await;
             InstallFinished {
                 game_id,
+                title: download.game_title.clone(),
                 ok: false,
                 cancelled: true,
                 code: Some(InstallError::Cancelled.code().to_owned()),
@@ -453,6 +456,7 @@ async fn failure(
     .await;
     InstallFinished {
         game_id: download.game_id,
+        title: download.game_title.clone(),
         ok: false,
         cancelled: false,
         code: Some(code.to_owned()),

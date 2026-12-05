@@ -392,3 +392,108 @@ export interface SecurityReport {
   detections: Detection[];
   report: Record<string, unknown> | null;
 }
+
+// ----- Installation and launch -----
+
+export type InstallerKind =
+  | 'inno_setup'
+  | 'nsis'
+  | 'msi'
+  | 'other_installer'
+  | 'zip'
+  | 'seven_zip'
+  | 'rar'
+  | 'iso'
+  | 'portable';
+
+export type InstallMode = 'silent' | 'interactive';
+
+export type InstallPhase =
+  | 'preparing'
+  | 'extracting'
+  | 'mounting'
+  | 'installing'
+  | 'installing_interactive'
+  | 'waiting_elevation'
+  | 'copying'
+  | 'detecting';
+
+export interface InstallProgress {
+  phase: InstallPhase;
+  done: number;
+  total: number;
+  detail: string | null;
+}
+
+export interface InstallStatus {
+  gameId: number;
+  downloadId: number;
+  progress: InstallProgress | null;
+}
+
+export interface InstallFinished {
+  gameId: number;
+  title: string;
+  ok: boolean;
+  cancelled: boolean;
+  code: string | null;
+  message: string | null;
+  needsExecutable: boolean;
+}
+
+export interface InstallCheck {
+  staticVerdict: Verdict | null;
+  sandboxVerdict: Verdict | null;
+  analysisRunning: boolean;
+  testRequired: boolean;
+  risky: boolean;
+}
+
+export interface InstallPreview {
+  downloadId: number;
+  kind: InstallerKind | null;
+  entry: string | null;
+  silent: boolean;
+  requiresAdministrator: boolean | null;
+  target: string;
+  targetNotEmpty: boolean;
+  check: InstallCheck;
+}
+
+export interface Installation {
+  id: number;
+  gameId: number;
+  downloadId: number | null;
+  path: string;
+  executable: string | null;
+  arguments: string | null;
+  installerKind: string | null;
+  installedAt: number;
+  playtimeSeconds: number;
+  lastPlayedAt: number | null;
+}
+
+export interface InstallationView extends Installation {
+  executablePath: string | null;
+  executableExists: boolean;
+  folderExists: boolean;
+  running: boolean;
+}
+
+export interface ExeCandidate {
+  path: string;
+  relative: string;
+  size: number;
+  hasIcon: boolean | null;
+  score: number;
+}
+
+export interface ExeSelection {
+  candidates: ExeCandidate[];
+  ambiguous: boolean;
+}
+
+export interface GameRunning {
+  gameId: number;
+  running: boolean;
+}
