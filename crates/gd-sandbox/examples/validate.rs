@@ -130,6 +130,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(&download)?;
     std::fs::write(download.join("data.txt"), b"downloaded data")?;
 
+    // Sandboxie messages written to a file by the service (read for each message).
+    let service_key = r"HKLM\SYSTEM\CurrentControlSet\Services\SbieSvc";
+    let message_log = work.join("sandboxie.log");
+    let log_value = format!(
+        "2;{}",
+        gd_sandbox::control::long_path(&work)
+            .join("sandboxie.log")
+            .display()
+    );
+    let log_enabled = run_host(
+        "reg.exe",
+        &[
+            "add",
+            service_key,
+            "/v",
+            "LogFile",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &log_value,
+            "/f",
+        ],
+    ) == 0;
+
     let config = BoxConfig {
         root: boxes.clone(),
         read_only: vec![download.clone()],
@@ -306,6 +330,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             error.to_string(),
         ),
     }
+
+    let logged = std::fs::read_to_string(&message_log).unwrap_or_default();
+    let box_lines: Vec<&str> = logged
+        .lines()
+        .filter(|line| line.contains(BOX_NAME))
+        .collect();
+    report.check(
+        Level::Info,
+        "Sandboxie messages written to the service log file",
+        log_enabled && !box_lines.is_empty(),
+        format!("{} lines: {box_lines:?}", logged.lines().count()),
+    );
+    let _ = run_host("reg.exe", &["delete", service_key, "/v", "LogFile", "/f"]);
 
     sandboxie.terminate(BOX_NAME)?;
     let stopped = (0..20).any(|_| {

@@ -61,3 +61,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the play time is accumulated.
 - Settings → Security: durations of the isolated test phases and the option to allow
   installing without test (disabled by default, with a warning).
+- Sandboxie integration (`gd-sandbox`): detection of Sandboxie Classic or Plus (folder,
+  edition, version, service state), installation of the bundled Sandboxie Classic
+  installer (checksum verified, silent, UAC prompt) from Settings → Security, disposable
+  test boxes configured with `SbieIni.exe` (Internet access blocked, simulated but
+  dropped administrator rights, read-only download, box content under a GameDweller
+  folder) and driven with `Start.exe`, cleanup of boxes left by an interrupted session.
+- Sandboxie validation workflow checking the box settings on a real Windows runner
+  (see `docs/sandboxie.md`).

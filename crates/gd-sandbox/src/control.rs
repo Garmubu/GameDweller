@@ -150,8 +150,22 @@ impl Sandboxie {
     }
 
     /// Creates (or recreates) a box with the given configuration.
+    ///
+    /// Folders are given to Sandboxie with their long names: the driver matches paths
+    /// with their long form, so a short name (`RUNNER~1`) would break the box.
     pub fn create_box(&self, name: &str, config: &BoxConfig) -> Result<()> {
         Self::check_name(name)?;
+        std::fs::create_dir_all(&config.root)
+            .map_err(|error| SandboxError::io(&config.root, error))?;
+        let config = BoxConfig {
+            root: long_path(&config.root),
+            read_only: config
+                .read_only
+                .iter()
+                .map(|path| long_path(path))
+                .collect(),
+            block_internet: config.block_internet,
+        };
         // Start from an empty section.
         let _ = self.sbieini(&["set", name, "*", ""]);
         let mut written: Vec<&str> = Vec::new();
@@ -276,6 +290,22 @@ impl Sandboxie {
             .filter(|name| is_gamedweller_box(name))
             .map(str::to_owned)
             .collect())
+    }
+}
+
+/// Full path with long folder names, without the `\\?\` prefix added by
+/// `canonicalize` (the path is returned unchanged when it does not exist).
+pub fn long_path(path: &Path) -> PathBuf {
+    let Ok(canonical) = std::fs::canonicalize(path) else {
+        return path.to_path_buf();
+    };
+    let text = canonical.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        canonical
     }
 }
 
