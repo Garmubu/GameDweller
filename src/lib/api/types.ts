@@ -497,3 +497,29 @@ export interface GameRunning {
   gameId: number;
   running: boolean;
 }
+
+// ----- Sandboxie -----
+
+export type SandboxieEdition = 'classic' | 'plus';
+export type SandboxieService = 'running' | 'starting' | 'stopped' | 'missing' | 'unknown';
+
+export interface SandboxieStatus {
+  installed: boolean;
+  root: string | null;
+  edition: SandboxieEdition | null;
+  version: string | null;
+  service: SandboxieService;
+}
+
+export interface BundledInstaller {
+  edition: string;
+  version: string;
+  fileName: string;
+  license: string;
+}
+
+export interface SandboxieView {
+  status: SandboxieStatus;
+  bundled: BundledInstaller | null;
+  installing: boolean;
+}

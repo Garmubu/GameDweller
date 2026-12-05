@@ -8,6 +8,7 @@ pub mod downloads;
 pub mod indexers;
 pub mod install;
 pub mod library;
+pub mod sandbox;
 pub mod search;
 pub mod security;
 pub mod services;

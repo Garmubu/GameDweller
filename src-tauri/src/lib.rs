@@ -10,6 +10,7 @@ mod events;
 mod installation;
 mod launcher;
 mod logging;
+mod sandbox;
 mod state;
 mod torrent;
 mod workers;
@@ -35,6 +36,7 @@ fn setup(app: &mut tauri::App) -> Result<(), StartupError> {
     ))?;
     app.manage(state);
     workers::start(app.handle());
+    sandbox::cleanup_leftovers(app.handle());
     Ok(())
 }
 
@@ -108,6 +110,8 @@ pub fn run() {
             commands::install::installation_forget,
             commands::install::game_launch,
             commands::install::games_running,
+            commands::sandbox::sandboxie_status,
+            commands::sandbox::sandboxie_install,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {
