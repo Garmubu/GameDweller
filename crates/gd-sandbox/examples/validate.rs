@@ -49,8 +49,31 @@ impl Report {
     }
 }
 
-/// Runs a program in the box and returns the exit code reported through `Start.exe`.
+/// Exit code of a program terminated by Sandboxie before it really started
+/// (`DBG_TERMINATE_PROCESS`), seen when a program is started while the box is closing.
+const TERMINATED_AT_START: i32 = 0x4001_0004;
+
+/// Runs a program in the box and returns the exit code reported through `Start.exe`,
+/// starting it again when Sandboxie terminated it at start.
 fn run_boxed(
+    sandboxie: &Sandboxie,
+    program: &str,
+    arguments: &[&str],
+) -> Result<i32, Box<dyn Error>> {
+    let mut code = -1;
+    for _ in 0..3 {
+        let started = Instant::now();
+        code = run_boxed_once(sandboxie, program, arguments)?;
+        if code != TERMINATED_AT_START || started.elapsed() > Duration::from_secs(10) {
+            return Ok(code);
+        }
+        println!("{program} was terminated at start, retrying");
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    Ok(code)
+}
+
+fn run_boxed_once(
     sandboxie: &Sandboxie,
     program: &str,
     arguments: &[&str],
@@ -62,8 +85,6 @@ fn run_boxed(
         &arguments,
         StartOptions {
             wait: true,
-            // Console programs started with /hide_window are terminated
-            // (0x40010004): the probe is a GUI program instead.
             hide_window: false,
         },
     )?;
@@ -144,7 +165,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .to_string();
     let sandboxie = Sandboxie::new(&root);
 
-    let work = std::env::temp_dir().join("gd-sandbox-validation");
+    // Long folder names: Sandboxie does not resolve short (8.3) names.
+    let work = gd_sandbox::control::long_path(&std::env::temp_dir()).join("gd-sandbox-validation");
     let _ = std::fs::remove_dir_all(&work);
     let boxes = work.join("boxes");
     let download = work.join("download");
