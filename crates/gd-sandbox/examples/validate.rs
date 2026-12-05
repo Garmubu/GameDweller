@@ -327,18 +327,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Read-only access to the download.
     let read = run_boxed(
         &sandboxie,
-        "cmd.exe",
+        &helper,
         &[
-            "/c",
-            &format!("type \"{}\"", download.join("data.txt").display()),
+            "read-file",
+            &download.join("data.txt").display().to_string(),
         ],
     )?;
     let write = run_boxed(
         &sandboxie,
-        "cmd.exe",
+        &helper,
         &[
-            "/c",
-            &format!("echo x> \"{}\"", download.join("new.txt").display()),
+            "write-file",
+            &download.join("new.txt").display().to_string(),
         ],
     )?;
     report.check(
