@@ -368,16 +368,35 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
 
     // Processes of the box.
-    let _sleeper = sandboxie.start_in_box(
-        BOX_NAME,
-        Path::new(&helper),
-        &["sleep".to_owned(), "60".to_owned()],
-        StartOptions {
-            wait: false,
-            hide_window: false,
-        },
-    )?;
-    std::thread::sleep(Duration::from_secs(3));
+    // Started with /wait so that a start terminated by Sandboxie can be noticed and
+    // retried; the helper sleeps for a minute.
+    let mut sleeper = None;
+    for _ in 0..3 {
+        let mut child = sandboxie.start_in_box(
+            BOX_NAME,
+            Path::new(&helper),
+            &["sleep".to_owned(), "60".to_owned()],
+            StartOptions {
+                wait: true,
+                hide_window: false,
+            },
+        )?;
+        std::thread::sleep(Duration::from_secs(3));
+        match child.try_wait()? {
+            None => {
+                sleeper = Some(child);
+                break;
+            }
+            Some(status) => {
+                println!(
+                    "the sleeping helper exited with {:?}, retrying",
+                    status.code()
+                );
+                std::thread::sleep(Duration::from_secs(3));
+            }
+        }
+    }
+    let _sleeper = sleeper;
     let pids = sandboxie.list_pids(BOX_NAME)?;
     report.check(
         Level::Required,
