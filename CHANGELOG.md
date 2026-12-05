@@ -48,3 +48,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   truncated content, password-protected archives, and a Microsoft Defender scan
   (`MpCmdRun`) when Defender is the active antivirus. Verdicts never claim that a download
   is safe; the report is shown on the game page.
+- Installation of a completed download into `<library folder>\<game title>`: Inno Setup,
+  NSIS and MSI installers run silently (interactive window as a fallback, or on request),
+  ZIP, 7z and RAR archives (including split volumes) are extracted by GameDweller itself
+  with path traversal protection, ISO images are mounted with the Windows API, and
+  ready-to-play games are copied. Administrator rights are only requested when the
+  installer requires them. Installation progress and cancellation on the game page.
+- Main executable detection (helpers such as uninstallers, redistributables and crash
+  reporters are excluded; candidates ranked by title similarity, location, size and
+  icon), with a chooser when the result is ambiguous and editable arguments.
+- Play button: the game runs in its folder, its process tree is followed with a Job object
+  and the play time is accumulated.
+- Settings → Security: durations of the isolated test phases and the option to allow
+  installing without test (disabled by default, with a warning).

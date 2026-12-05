@@ -55,6 +55,12 @@ impl From<gd_indexers::IndexerError> for CommandError {
     }
 }
 
+impl From<gd_install::InstallError> for CommandError {
+    fn from(error: gd_install::InstallError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
 impl From<tauri::Error> for CommandError {
     fn from(error: tauri::Error) -> Self {
         Self::internal(error.to_string())

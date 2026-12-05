@@ -4,11 +4,11 @@
   import type { Update } from '@tauri-apps/plugin-updater';
 
   import { appApi, type Language, type Theme, toApiError } from '$lib/api';
-  import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
   import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
+  import SecuritySettings from '$lib/components/settings/SecuritySettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
@@ -144,7 +144,9 @@
     <ClientSettings />
   {:else if tab === 'services'}
     <IgdbSettings />
-  {:else if tab === 'about'}
+  {:else if tab === 'security'}
+    <SecuritySettings />
+  {:else}
     <section class="card space-y-6 p-6">
       <div class="flex items-center gap-4">
         <img src="/favicon.png" alt="" class="h-14 w-14" />
@@ -204,7 +206,5 @@
         </button>
       </div>
     </section>
-  {:else}
-    <EmptyState icon="settings" title={t(`settings.tabs.${tab}`)} description={t('common.comingSoon')} />
   {/if}
 </div>

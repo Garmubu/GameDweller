@@ -8,3 +8,12 @@ pub const DOWNLOADS_CHANGED: &str = "downloads-changed";
 
 /// A security report was created or finished. Payload: game id.
 pub const SECURITY_CHANGED: &str = "security-changed";
+
+/// Progress of an installation. Payload: [`crate::installation::InstallStatus`].
+pub const INSTALL_PROGRESS: &str = "install-progress";
+
+/// An installation ended. Payload: [`crate::installation::InstallFinished`].
+pub const INSTALL_FINISHED: &str = "install-finished";
+
+/// A game started or stopped. Payload: [`crate::launcher::GameRunning`].
+pub const GAME_RUNNING: &str = "game-running";

@@ -34,7 +34,38 @@
   },
   "errors": {
     "generic": "Une erreur est survenue.",
-    "unavailable": "Service indisponible pour le moment."
+    "unavailable": "Service indisponible pour le moment.",
+    "install_nothing": "Aucun installeur, archive, image disque ou fichier de jeu n'a été trouvé.",
+    "install_io": "Erreur de lecture ou d'écriture de fichier pendant l'installation.",
+    "install_archive": "L'archive est illisible ou endommagée.",
+    "install_password": "L'archive est protégée par un mot de passe.",
+    "install_unsafe_path": "L'archive contient un chemin qui sort du dossier de destination : extraction refusée.",
+    "install_no_space": "Espace disque insuffisant.",
+    "install_too_deep": "Trop d'archives imbriquées.",
+    "install_launch": "L'installeur n'a pas pu être démarré.",
+    "install_elevation_required": "L'installeur exige des droits administrateur.",
+    "install_elevation_refused": "La demande de droits administrateur a été refusée.",
+    "install_failed": "L'installeur s'est terminé avec une erreur.",
+    "install_timeout": "L'installeur ne s'est pas terminé dans le délai prévu.",
+    "install_cancelled": "Installation annulée.",
+    "install_mount": "L'image disque n'a pas pu être montée.",
+    "install_unsupported": "Opération disponible uniquement sous Windows.",
+    "install": {
+      "no_files": "L'emplacement des fichiers téléchargés est inconnu.",
+      "missing_files": "Les fichiers téléchargés sont introuvables.",
+      "not_completed": "Le téléchargement n'est pas terminé.",
+      "analysis_running": "Une analyse de ce téléchargement est en cours.",
+      "test_required": "Testez ce téléchargement en environnement isolé avant de l'installer.",
+      "confirm_required": "Un comportement malveillant a été signalé : confirmez l'installation.",
+      "already_running": "Ce jeu est déjà en cours d'installation.",
+      "not_installed": "Ce jeu n'est pas installé.",
+      "invalid_executable": "Ce fichier n'est pas un programme."
+    },
+    "launch": {
+      "already_running": "Ce jeu est déjà en cours d'exécution.",
+      "no_executable": "Choisissez le programme qui lance le jeu.",
+      "missing_executable": "Le programme du jeu est introuvable."
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -75,6 +106,20 @@
       "license": "Logiciel libre distribué sous licence GPL-3.0.",
       "disclaimer": "GameDweller est un outil générique : aucun indexeur n'est fourni. Vous êtes responsable du contenu que vous téléchargez et du respect du droit applicable.",
       "source": "Code source"
+    },
+    "security": {
+      "durations": "Durées du test isolé",
+      "durationsHelp": "Phases du test d'un installeur dans Sandboxie : installation (délai maximal), exécution du jeu, puis observation au repos.",
+      "sandboxInstallTimeoutSecs": "Installation (délai max.)",
+      "sandboxRunSecs": "Exécution du jeu",
+      "sandboxIdleSecs": "Observation au repos",
+      "minutes": "min",
+      "allowUntested": "Autoriser « Installer sans tester »",
+      "allowUntestedHelp": "Permet d'installer un téléchargement qui n'a pas été testé en environnement isolé.",
+      "untestedEnabled": "Les téléchargements non testés peuvent être installés : leur installeur s'exécute directement sur votre machine.",
+      "allowUntestedTitle": "Autoriser l'installation sans test ?",
+      "allowUntestedWarning": "Un installeur non testé s'exécute directement sur votre machine, sans observation préalable de son comportement. Seule l'analyse statique aura été faite.",
+      "allowUntestedConfirm": "Autoriser"
     }
   },
   "status": {
@@ -391,5 +436,86 @@
     "signature_expired": "Signature expirée ({path}).",
     "unsigned_executable": "Exécutable non signé : {path}",
     "defender_threat": "Microsoft Defender a détecté : {threats}"
+  },
+  "install": {
+    "section": "Installation",
+    "title": "Installer le jeu",
+    "install": "Installer",
+    "reinstall": "Réinstaller",
+    "play": "Jouer",
+    "running": "En cours",
+    "start": "Installer",
+    "type": "Type détecté",
+    "entry": "Fichier traité",
+    "target": "Dossier cible",
+    "notAnalysed": "Non analysé",
+    "notTested": "Non testé",
+    "testRequired": "Ce téléchargement n'a pas été testé en environnement isolé. Testez-le avant de l'installer, ou autorisez l'installation sans test dans les paramètres de sécurité.",
+    "openSecuritySettings": "Paramètres de sécurité",
+    "untestedWarning": "Ce téléchargement n'a pas été testé : l'installeur s'exécutera directement sur votre machine.",
+    "riskyTitle": "Comportement malveillant signalé",
+    "riskyMessage": "L'analyse a signalé un comportement malveillant. Installer ce contenu peut compromettre votre ordinateur. Il est recommandé de supprimer ce téléchargement et de chercher une autre release.",
+    "acceptRisk": "Je comprends le risque et je veux installer quand même",
+    "targetNotEmpty": "Le dossier cible contient déjà des fichiers : ils peuvent être remplacés.",
+    "mode": "Mode d'installation",
+    "modes": {
+      "silent": "Silencieux (recommandé)",
+      "silentHelp": "L'installeur s'exécute sans fenêtre dans le dossier cible. En cas d'échec, sa fenêtre s'ouvre.",
+      "interactive": "Interactif",
+      "interactiveHelp": "La fenêtre de l'installeur s'ouvre, avec le dossier cible déjà proposé."
+    },
+    "adminRights": "Cet installeur demande des droits administrateur : Windows affichera une demande d'autorisation (UAC).",
+    "phase": {
+      "preparing": "Préparation…",
+      "extracting": "Extraction de l'archive…",
+      "mounting": "Montage de l'image disque…",
+      "installing": "Installation silencieuse en cours…",
+      "installing_interactive": "Installation en cours dans la fenêtre de l'installeur…",
+      "waiting_elevation": "En attente de l'autorisation administrateur…",
+      "copying": "Copie des fichiers du jeu…",
+      "detecting": "Recherche de l'exécutable principal…"
+    },
+    "phaseHelp": {
+      "installing": "Si Windows demande une autorisation administrateur, elle provient de l'installeur.",
+      "waiting_elevation": "Acceptez la demande de Windows pour continuer, ou refusez-la pour annuler.",
+      "installing_interactive": "Terminez l'installation dans la fenêtre de l'installeur."
+    },
+    "cancelling": "Annulation…",
+    "finished": "{title} est installé.",
+    "finishedChoose": "{title} est installé. Choisissez le programme qui lance le jeu.",
+    "cancelled": "Installation de {title} annulée.",
+    "failed": "L'installation de {title} a échoué : {error}",
+    "folder": "Dossier",
+    "openFolder": "Ouvrir",
+    "folderMissing": "Dossier introuvable",
+    "executable": "Exécutable",
+    "noExecutable": "Aucun exécutable choisi",
+    "chooseExecutable": "Programme qui lance le jeu",
+    "ambiguous": "Plusieurs programmes peuvent lancer le jeu : choisissez le bon.",
+    "noExecutables": "Aucun programme trouvé dans le dossier d'installation. Utilisez « Parcourir… ».",
+    "recommended": "Recommandé",
+    "programs": "Programmes",
+    "arguments": "Arguments",
+    "argumentsHelp": "Facultatif : options passées au jeu à son lancement.",
+    "executableSaved": "Exécutable enregistré.",
+    "playtime": "Temps de jeu",
+    "neverPlayed": "Jamais lancé",
+    "lastPlayed": "dernière session le {date}",
+    "installedOn": "Installé le",
+    "forget": "Oublier l'installation",
+    "forgetTitle": "Oublier l'installation ?",
+    "forgetMessage": "GameDweller ne suivra plus cette installation. Les fichiers du dossier {path} ne sont pas supprimés.",
+    "forgotten": "Installation oubliée."
+  },
+  "installerKind": {
+    "inno_setup": "Installeur Inno Setup",
+    "nsis": "Installeur NSIS",
+    "msi": "Paquet MSI",
+    "other_installer": "Autre installeur",
+    "zip": "Archive ZIP",
+    "seven_zip": "Archive 7z",
+    "rar": "Archive RAR",
+    "iso": "Image ISO",
+    "portable": "Jeu prêt à l'emploi (copie)"
   }
 }

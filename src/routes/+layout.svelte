@@ -11,6 +11,7 @@
   import Spinner from '$lib/components/Spinner.svelte';
   import Toasts from '$lib/components/Toasts.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { trackInstallations } from '$lib/stores/installs.svelte';
   import { appState, loadAppState } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { requestSearchFocus } from '$lib/stores/ui.svelte';
@@ -67,8 +68,10 @@
         startupError = error instanceof Error ? error.message : String(error);
       });
     void downloadsApi.list().then(countActive).catch(() => {});
+    const stopTracking = trackInstallations();
     return () => {
       void unlisten.then((stop) => stop());
+      stopTracking();
     };
   });
 </script>

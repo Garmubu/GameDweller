@@ -9,6 +9,9 @@
     type Download,
     downloadsApi,
     type Game,
+    type InstallationView,
+    installApi,
+    type InstallFinished,
     libraryApi,
     type Release,
     securityApi,
@@ -20,13 +23,18 @@
   import DownloadItem from '$lib/components/DownloadItem.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import InstallationPanel from '$lib/components/install/InstallationPanel.svelte';
+  import InstallDialog from '$lib/components/install/InstallDialog.svelte';
+  import InstallProgress from '$lib/components/install/InstallProgress.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
+  import { installOf, isRunning } from '$lib/stores/installs.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
 
   const gameId = $derived(Number(page.params.id));
@@ -40,8 +48,38 @@
   let downloads = $state<Download[]>([]);
   let reports = $state<SecurityReport[]>([]);
   let analysing = $state(false);
+  let installation = $state<InstallationView | null>(null);
+  let installDownloadId = $state<number | null>(null);
+  let launching = $state(false);
+  let chooseExecutable = $state(false);
 
   const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
+  const installing = $derived(installOf(gameId));
+  const running = $derived(isRunning(gameId));
+
+  async function loadInstallation(id: number) {
+    try {
+      installation = await installApi.get(id);
+    } catch {
+      installation = null;
+    }
+  }
+
+  async function play() {
+    if (!game) return;
+    if (installation && !installation.executable) {
+      chooseExecutable = true;
+      return;
+    }
+    launching = true;
+    try {
+      await installApi.launch(game.id);
+    } catch (err) {
+      notify('error', errorMessage(err));
+    } finally {
+      launching = false;
+    }
+  }
 
   async function loadReports(id: number) {
     try {
@@ -103,15 +141,25 @@
       if (game) void loadDownloads(game.id);
     });
     const unlistenLibrary = listen<number>('library-changed', (event) => {
-      if (game && event.payload === game.id) void load(game.id);
+      if (game && event.payload === game.id) {
+        void load(game.id);
+        void loadInstallation(game.id);
+      }
     });
     const unlistenSecurity = listen<number>('security-changed', (event) => {
       if (game && event.payload === game.id) void loadReports(game.id);
+    });
+    const unlistenInstall = listen<InstallFinished>('install-finished', (event) => {
+      if (game && event.payload.gameId === game.id) {
+        void loadInstallation(game.id);
+        if (event.payload.ok && event.payload.needsExecutable) chooseExecutable = true;
+      }
     });
     return () => {
       void unlisten.then((stop) => stop());
       void unlistenLibrary.then((stop) => stop());
       void unlistenSecurity.then((stop) => stop());
+      void unlistenInstall.then((stop) => stop());
     };
   });
 
@@ -128,9 +176,12 @@
     game = null;
     downloads = [];
     reports = [];
+    installation = null;
+    chooseExecutable = false;
     void load(gameId);
     void loadDownloads(gameId);
     void loadReports(gameId);
+    void loadInstallation(gameId);
   });
 
   async function refresh() {
@@ -232,6 +283,28 @@
         {/if}
 
         <div class="mt-6 flex flex-wrap gap-2">
+          {#if installation}
+            {#if running}
+              <span class="btn btn-primary pointer-events-none opacity-80">
+                <Icon name="play" size={16} />
+                {t('install.running')}
+              </span>
+            {:else}
+              <button class="btn btn-primary" onclick={play} disabled={launching || installing !== null}>
+                {#if launching}<Spinner size={15} class="text-accent-fg" />{:else}<Icon name="play" size={16} />{/if}
+                {t('install.play')}
+              </button>
+            {/if}
+          {/if}
+          {#if completedDownload && !installing}
+            <button
+              class={['btn', installation ? '' : 'btn-primary']}
+              onclick={() => (installDownloadId = completedDownload?.id ?? null)}
+            >
+              <Icon name="package" size={16} />
+              {installation ? t('install.reinstall') : t('install.install')}
+            </button>
+          {/if}
           <button class="btn" onclick={refresh} disabled={refreshing}>
             {#if refreshing}<Spinner size={15} />{:else}<Icon name="refresh" size={16} />{/if}
             {t('game.refreshMetadata')}
@@ -245,6 +318,22 @@
     </div>
 
     <div class="mt-10 space-y-8">
+      {#if installing || installation}
+        <section>
+          <h2 class="label">{t('install.section')}</h2>
+          {#if installing}
+            <InstallProgress status={installing} />
+          {:else if installation}
+            <InstallationPanel
+              {installation}
+              {running}
+              bind:choosing={chooseExecutable}
+              onchanged={() => game && loadInstallation(game.id)}
+            />
+          {/if}
+        </section>
+      {/if}
+
       {#if downloads.length > 0}
         <section>
           <h2 class="label">{t('downloads.forGame')}</h2>
@@ -336,6 +425,12 @@
       <RiskBadges flags={riskyRelease.riskFlags} detailed />
     {/if}
   </ConfirmDialog>
+
+  <InstallDialog
+    open={installDownloadId !== null}
+    downloadId={installDownloadId}
+    onclose={() => (installDownloadId = null)}
+  />
 
   <ConfirmDialog
     open={confirmRemove}

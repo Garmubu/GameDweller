@@ -7,6 +7,8 @@ mod analysis;
 mod commands;
 mod error;
 mod events;
+mod installation;
+mod launcher;
 mod logging;
 mod state;
 mod torrent;
@@ -95,6 +97,17 @@ pub fn run() {
             commands::security::analysis_static_run,
             commands::security::security_reports_for_game,
             commands::security::security_report_get,
+            commands::install::install_preview,
+            commands::install::install_start,
+            commands::install::install_cancel,
+            commands::install::install_status,
+            commands::install::installation_get,
+            commands::install::installation_executables,
+            commands::install::installation_set_executable,
+            commands::install::installation_open_folder,
+            commands::install::installation_forget,
+            commands::install::game_launch,
+            commands::install::games_running,
         ]);
 
     if let Err(error) = builder.run(tauri::generate_context!()) {

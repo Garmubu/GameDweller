@@ -17,6 +17,7 @@ tracing.workspace = true
 zip.workspace = true
 sevenz-rust2.workspace = true
 unrar.workspace = true
+goblin.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
@@ -25,6 +26,7 @@ windows = { workspace = true, features = [
     "Win32_Storage_Vhd",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
