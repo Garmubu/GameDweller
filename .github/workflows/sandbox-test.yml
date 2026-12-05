@@ -1,0 +1,52 @@
+name: Isolated test end to end
+
+# Runs the whole isolated test on a Windows runner: Sandboxie box, probe installing and
+# starting a harmless program imitating malware, elevated collector (ETW), analysis of
+# the box and rules. The verdict must be "malicious" with the expected detections.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'crates/gd-monitor/**'
+      - 'crates/gd-probe/**'
+      - 'crates/gd-install/**'
+      - 'crates/gd-sandbox/**'
+      - '.github/workflows/sandbox-test.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Test of a program imitating malware
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Download the pinned Sandboxie Classic installer
+        shell: pwsh
+        run: ./scripts/fetch-sandboxie.ps1 -Destination "$env:RUNNER_TEMP\sandboxie"
+
+      - name: Build the probe
+        run: cargo build --locked -p gd-probe --bins --examples
+
+      - name: Run the isolated test
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe
