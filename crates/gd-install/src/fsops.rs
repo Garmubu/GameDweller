@@ -188,7 +188,11 @@ pub fn total_size(files: &[(PathBuf, u64)]) -> u64 {
 
 /// Moves the content of `source` into `target` (renaming when possible, copying
 /// otherwise).
-pub(crate) fn move_tree(source: &Path, target: &Path, progress: &mut ByteProgress<'_>) -> Result<()> {
+pub(crate) fn move_tree(
+    source: &Path,
+    target: &Path,
+    progress: &mut ByteProgress<'_>,
+) -> Result<()> {
     fs::create_dir_all(target).map_err(|error| InstallError::io(target, error))?;
     let entries = fs::read_dir(source).map_err(|error| InstallError::io(source, error))?;
     for entry in entries.flatten() {
