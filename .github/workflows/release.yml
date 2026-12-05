@@ -89,6 +89,8 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         id: notes
         shell: bash
+        env:
+          PYTHONUTF8: '1'
         run: |
           {
             echo 'body<<GD_RELEASE_NOTES'
