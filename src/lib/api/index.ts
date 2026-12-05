@@ -28,6 +28,7 @@ import type {
   SearchResponse,
   SecurityReport,
   SyncReport,
+  TestStatus,
 } from './types';
 
 export { ApiError, call, toApiError } from './core';
@@ -132,4 +133,10 @@ export const installApi = {
 export const sandboxApi = {
   status: () => call<SandboxieView>('sandboxie_status'),
   install: () => call<SandboxieView>('sandboxie_install'),
+};
+
+export const testsApi = {
+  start: (downloadId: number) => call<number>('test_start', { downloadId }),
+  cancel: (reportId: number) => call<boolean>('test_cancel', { reportId }),
+  status: () => call<TestStatus[]>('tests_status'),
 };

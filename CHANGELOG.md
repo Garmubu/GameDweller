@@ -69,3 +69,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   folder) and driven with `Start.exe`, cleanup of boxes left by an interrupted session.
 - Sandboxie validation workflow checking the box settings on a real Windows runner
   (see `docs/sandboxie.md`).
+- Isolated test ("Test" button): the download is installed in a disposable Sandboxie box
+  by the probe (`gd-probe install`, same `gd-install` procedure as the real
+  installation), the main executable runs for the execution phase, then the box is
+  observed at rest. An elevated collector (`gd-probe monitor`) records with ETW the
+  processes of the box and their command lines, DNS queries and accesses to processes
+  outside of the box, samples processor and memory usage, and gathers the Sandboxie
+  messages. Tests are queued and run one at a time, with progress and cancellation.
+- Behaviour analysis (`gd-monitor`): files written in the box mapped back to the real
+  paths, box registry hive loaded offline and compared with the machine registry, 46
+  rules in `rules.toml` (Defender tampering, persistence, system changes, suspicious
+  programs and command lines, system folder writes, network attempts, injection, hidden
+  processor usage) with French and English descriptions, documented in
+  `docs/security-rules.md`.
+- Test report on the game page: verdict (malicious / suspicious / nothing detected, never
+  "safe"), detections with evidence, installation outcome in the box, durations,
+  resources, network attempts, blocked actions, launched processes, limits; then
+  *Install*, *Delete the download* or *Look for another release*.

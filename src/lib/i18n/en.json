@@ -79,6 +79,12 @@
     "sandbox_unsupported": "This operation is only available on Windows.",
     "sandbox": {
       "installing": "Sandboxie is already being installed."
+    },
+    "test": {
+      "not_completed": "The download is not complete.",
+      "already_queued": "This download is already being tested.",
+      "probe_missing": "The test probe is not included in this build.",
+      "io": "The test folder could not be prepared."
     }
   },
   "settings": {
@@ -555,5 +561,46 @@
     "rar": "RAR archive",
     "iso": "ISO image",
     "portable": "Ready-to-play game (copy)"
+  },
+  "test": {
+    "start": "Test",
+    "inProgress": "Test in progress",
+    "queued": "Test added to the queue.",
+    "phase": {
+      "queued": "queued",
+      "preparing": "preparing the box",
+      "elevation": "collector authorisation",
+      "installing": "installation",
+      "running": "game execution",
+      "idle": "idle observation",
+      "analysing": "analysis",
+      "cleaning_up": "cleaning up"
+    },
+    "remaining": "{duration} left at most",
+    "elevationHelp": "Windows asks for administrator rights for the event collector (ETW). Without them, the test goes on with a reduced observation (box content and Sandboxie messages only).",
+    "installingHelp": "The installer runs in the Sandboxie box (yellow border): nothing is written to your computer.",
+    "stats": {
+      "processes": "Processes",
+      "files": "Files written",
+      "executables": "Programs written",
+      "registry": "Registry changes",
+      "network": "Network attempts"
+    },
+    "installation": "Installation in the box",
+    "launched": "Program started",
+    "durations": "Durations",
+    "resources": "Resources",
+    "resourcesValue": "processor up to {cpu} %, memory up to {memory} MB, {idle} % idle without window",
+    "collector": "Collector",
+    "collectorMissing": "Event collection unavailable: processes, command lines and network accesses were not observed.",
+    "networkAttempts": "Network access attempts",
+    "messages": "Actions blocked by Sandboxie",
+    "processes": "Started processes ({count})",
+    "errors": "Incidents during the test",
+    "deleteDownload": "Delete the download",
+    "deleteDownloadTitle": "Delete this download?",
+    "deleteDownloadMessage": "The torrent is removed from the client and its files are deleted from the disk.",
+    "downloadDeleted": "Download deleted.",
+    "searchAnother": "Look for another release"
   }
 }

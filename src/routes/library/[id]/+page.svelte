@@ -16,6 +16,7 @@
     type Release,
     securityApi,
     type SecurityReport,
+    testsApi,
     toApiError,
   } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -29,10 +30,12 @@
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
+  import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { installOf, isRunning } from '$lib/stores/installs.svelte';
+  import { testsOf } from '$lib/stores/tests.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
@@ -54,6 +57,51 @@
   let chooseExecutable = $state(false);
 
   const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
+  const gameTests = $derived(testsOf(gameId));
+  const testInProgress = $derived(
+    completedDownload !== null && gameTests.some((test) => test.downloadId === completedDownload?.id),
+  );
+  const latestTest = $derived(
+    reports.find((report) => report.kind === 'sandbox' && report.downloadId === completedDownload?.id) ?? null,
+  );
+  const tested = $derived(
+    latestTest !== null && latestTest.verdict !== 'running' && latestTest.verdict !== 'error',
+  );
+  let startingTest = $state(false);
+  let confirmDeleteDownload = $state(false);
+  let deletingDownload = $state(false);
+
+  async function startTest() {
+    if (!completedDownload) return;
+    startingTest = true;
+    try {
+      await testsApi.start(completedDownload.id);
+      notify('info', t('test.queued'));
+    } catch (err) {
+      notify('error', errorMessage(err));
+    } finally {
+      startingTest = false;
+    }
+  }
+
+  async function deleteDownload() {
+    if (!completedDownload || !game) return;
+    deletingDownload = true;
+    try {
+      await downloadsApi.remove(completedDownload.id, true, true);
+      notify('success', t('test.downloadDeleted'));
+      await loadDownloads(game.id);
+    } catch (err) {
+      notify('error', errorMessage(err));
+    } finally {
+      deletingDownload = false;
+      confirmDeleteDownload = false;
+    }
+  }
+
+  function searchAnotherRelease() {
+    document.getElementById('manual-search')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const installing = $derived(installOf(gameId));
   const running = $derived(isRunning(gameId));
 
@@ -298,7 +346,15 @@
           {/if}
           {#if completedDownload && !installing}
             <button
-              class={['btn', installation ? '' : 'btn-primary']}
+              class={['btn', !installation && !tested ? 'btn-primary' : '']}
+              onclick={startTest}
+              disabled={startingTest || testInProgress}
+            >
+              {#if startingTest}<Spinner size={15} />{:else}<Icon name="flask" size={16} />{/if}
+              {testInProgress ? t('test.inProgress') : t('test.start')}
+            </button>
+            <button
+              class={['btn', !installation && tested ? 'btn-primary' : '']}
               onclick={() => (installDownloadId = completedDownload?.id ?? null)}
             >
               <Icon name="package" size={16} />
@@ -357,14 +413,37 @@
             {/if}
           </div>
           <div class="space-y-3">
+            {#each gameTests as test (test.reportId)}
+              <TestProgress status={test} />
+            {/each}
             {#each reports as report (report.id)}
-              <SecurityReportCard {report} />
+              {#if report.verdict !== 'running' || report.kind === 'static'}
+                <SecurityReportCard {report}>
+                  {#snippet actions()}
+                    {#if report.id === latestTest?.id && tested && completedDownload && !installation}
+                      <button class="btn btn-sm btn-primary" onclick={() => (installDownloadId = completedDownload?.id ?? null)}>
+                        <Icon name="package" size={14} />
+                        {t('install.install')}
+                      </button>
+                      <button class="btn btn-sm" onclick={() => (confirmDeleteDownload = true)}>
+                        <Icon name="trash" size={14} />
+                        {t('test.deleteDownload')}
+                      </button>
+                      <button class="btn btn-sm" onclick={searchAnotherRelease}>
+                        <Icon name="search" size={14} />
+                        {t('test.searchAnother')}
+                      </button>
+                    {/if}
+                  {/snippet}
+                </SecurityReportCard>
+              {/if}
             {/each}
           </div>
         </section>
       {/if}
 
       {#key game.id}
+        <div id="manual-search" class="scroll-mt-6"></div>
         <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)}>
           {#snippet actions(release: Release)}
             <button
@@ -425,6 +504,17 @@
       <RiskBadges flags={riskyRelease.riskFlags} detailed />
     {/if}
   </ConfirmDialog>
+
+  <ConfirmDialog
+    open={confirmDeleteDownload}
+    title={t('test.deleteDownloadTitle')}
+    message={t('test.deleteDownloadMessage')}
+    confirmLabel={t('test.deleteDownload')}
+    danger
+    busy={deletingDownload}
+    onconfirm={deleteDownload}
+    oncancel={() => (confirmDeleteDownload = false)}
+  />
 
   <InstallDialog
     open={installDownloadId !== null}

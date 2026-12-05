@@ -1,0 +1,565 @@
+//! Analysis of a finished test: box content, box registry, collected events and
+//! Sandboxie messages are turned into observations, matched against the rules, and the
+//! report is produced.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use gd_security::verdict::{Detection, Verdict};
+use serde::Serialize;
+use serde_json::json;
+
+use crate::boxfs::{self, LoggedMessage, PathMapping};
+use crate::hive::RegistryEntry;
+use crate::model::{MonitorEvent, MonitorOutput, ProbeResult};
+use crate::rules::{self, Description, Observation, Rule, Source};
+
+/// Programs of Sandboxie or GameDweller that run in every box.
+pub const HELPER_IMAGES: [&str; 9] = [
+    "gd-probe.exe",
+    "start.exe",
+    "sandboxierpcss.exe",
+    "sandboxiedcomlaunch.exe",
+    "sandboxiecrypto.exe",
+    "sandboxiebits.exe",
+    "sandboxiewuau.exe",
+    "conhost.exe",
+    "werfault.exe",
+];
+
+/// Timeline of a test (milliseconds since the Unix epoch).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Phases {
+    pub install_timeout_secs: u64,
+    pub run_secs: u64,
+    pub idle_secs: u64,
+    pub started_at: i64,
+    pub install_started_at: Option<i64>,
+    pub install_finished_at: Option<i64>,
+    pub run_started_at: Option<i64>,
+    pub run_finished_at: Option<i64>,
+    pub idle_started_at: Option<i64>,
+    pub idle_finished_at: Option<i64>,
+    pub finished_at: i64,
+}
+
+/// Everything gathered during a test.
+#[derive(Debug, Clone, Default)]
+pub struct AnalysisInput {
+    pub box_name: String,
+    pub box_folder: PathBuf,
+    pub mapping: PathMapping,
+    /// Real paths written by GameDweller itself in the box (probe result…).
+    pub ignored_paths: Vec<String>,
+    pub monitor: Option<MonitorOutput>,
+    pub monitor_error: Option<String>,
+    pub probe: Option<ProbeResult>,
+    pub probe_error: Option<String>,
+    pub messages: Vec<LoggedMessage>,
+    pub registry: Vec<RegistryEntry>,
+    pub registry_error: Option<String>,
+    pub phases: Phases,
+    pub sandboxie_version: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessSummary {
+    pub pid: u32,
+    pub parent_pid: u32,
+    pub image: String,
+    pub command_line: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceSummary {
+    /// Highest processor usage of a process, in percent of one logical processor.
+    pub peak_cpu_percent: f64,
+    pub peak_memory_mb: f64,
+    /// Highest average processor usage during the idle observation by a process without
+    /// a visible window.
+    pub idle_cpu_without_window: f64,
+    pub idle_cpu_process: Option<String>,
+}
+
+/// Report of an isolated test, stored as JSON with the security report.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxReport {
+    pub box_name: String,
+    pub sandboxie_version: Option<String>,
+    pub phases: Phases,
+    pub probe: Option<ProbeResult>,
+    pub errors: Vec<String>,
+    /// The ETW collection worked.
+    pub collected: bool,
+    pub processes: Vec<ProcessSummary>,
+    pub process_count: usize,
+    pub files_written: usize,
+    pub executables_written: usize,
+    pub registry_changes: usize,
+    pub network_attempts: Vec<String>,
+    pub messages: Vec<LoggedMessage>,
+    pub resources: ResourceSummary,
+    pub detections: Vec<Detection>,
+    pub rules: BTreeMap<String, Description>,
+    pub omitted: BTreeMap<String, usize>,
+    pub verdict: Verdict,
+}
+
+/// Most processes listed in the report.
+const MAX_PROCESSES: usize = 100;
+
+fn is_helper(image: &str) -> bool {
+    let lower = image.to_lowercase();
+    let name = lower.rsplit(['\\', '/']).next().unwrap_or(&lower);
+    HELPER_IMAGES.contains(&name)
+}
+
+/// Full path of the program of a command line when it is given (`"C:\x\a.exe" -s`).
+pub fn program_path(command_line: &str, image: &str) -> String {
+    let trimmed = command_line.trim();
+    let first = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next().unwrap_or("")
+    } else {
+        trimmed.split_whitespace().next().unwrap_or("")
+    };
+    if first.contains('\\') {
+        first.to_owned()
+    } else {
+        image.to_owned()
+    }
+}
+
+/// Resource usage from the samples.
+pub fn resources(monitor: &MonitorOutput, phases: &Phases) -> ResourceSummary {
+    let mut by_pid: HashMap<u32, Vec<&crate::model::ResourceSample>> = HashMap::new();
+    for sample in &monitor.samples {
+        by_pid.entry(sample.pid).or_default().push(sample);
+    }
+    let mut summary = ResourceSummary::default();
+    for samples in by_pid.values_mut() {
+        samples.sort_by_key(|sample| sample.time);
+        for sample in samples.iter() {
+            summary.peak_memory_mb = summary
+                .peak_memory_mb
+                .max(sample.working_set as f64 / 1_048_576.0);
+        }
+        for pair in samples.windows(2) {
+            let elapsed = (pair[1].time - pair[0].time) as f64;
+            if elapsed > 0.0 {
+                let used = pair[1].cpu_ms.saturating_sub(pair[0].cpu_ms) as f64;
+                summary.peak_cpu_percent = summary.peak_cpu_percent.max(used / elapsed * 100.0);
+            }
+        }
+        let (Some(idle_start), Some(idle_end)) = (phases.idle_started_at, phases.idle_finished_at)
+        else {
+            continue;
+        };
+        let idle: Vec<_> = samples
+            .iter()
+            .filter(|sample| sample.time >= idle_start && sample.time <= idle_end)
+            .collect();
+        if idle.len() < 3 || idle.iter().any(|sample| sample.has_window) {
+            continue;
+        }
+        let (Some(first), Some(last)) = (idle.first(), idle.last()) else {
+            continue;
+        };
+        let elapsed = (last.time - first.time) as f64;
+        // Sustained usage only: at least a minute of observation.
+        if elapsed < 60_000.0 {
+            continue;
+        }
+        let average = last.cpu_ms.saturating_sub(first.cpu_ms) as f64 / elapsed * 100.0;
+        if average > summary.idle_cpu_without_window {
+            summary.idle_cpu_without_window = average;
+            summary.idle_cpu_process = Some(first.image.clone());
+        }
+    }
+    summary
+}
+
+/// Analyses a test and produces the report.
+pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
+    let mut errors = Vec::new();
+    if let Some(error) = &input.monitor_error {
+        errors.push(format!("monitor: {error}"));
+    }
+    if let Some(error) = input
+        .monitor
+        .as_ref()
+        .and_then(|monitor| monitor.etw_error.clone())
+    {
+        errors.push(format!("etw: {error}"));
+    }
+    if let Some(error) = &input.probe_error {
+        errors.push(format!("probe: {error}"));
+    }
+    if let Some(error) = &input.registry_error {
+        errors.push(format!("registry: {error}"));
+    }
+
+    let mut observations = Vec::new();
+    let mut processes = Vec::new();
+    let mut process_count = 0;
+    let mut network_attempts = Vec::new();
+    let mut images: HashMap<u32, String> = HashMap::new();
+    if let Some(monitor) = &input.monitor {
+        for event in &monitor.events {
+            if let MonitorEvent::ProcessStart { pid, image, .. } = event {
+                images.insert(*pid, image.clone());
+            }
+        }
+        for event in &monitor.events {
+            match event {
+                MonitorEvent::ProcessStart {
+                    pid,
+                    parent_pid,
+                    image,
+                    command_line,
+                    ..
+                } => {
+                    if is_helper(image) {
+                        continue;
+                    }
+                    process_count += 1;
+                    let parent = images.get(parent_pid).cloned().unwrap_or_default();
+                    if processes.len() < MAX_PROCESSES {
+                        processes.push(ProcessSummary {
+                            pid: *pid,
+                            parent_pid: *parent_pid,
+                            image: image.clone(),
+                            command_line: command_line.clone(),
+                        });
+                    }
+                    observations.push(Observation::process(
+                        &program_path(command_line, image),
+                        command_line,
+                        json!({ "pid": pid, "image": image, "commandLine": command_line, "parent": parent }),
+                    ));
+                }
+                MonitorEvent::DnsQuery { pid, name, .. } => {
+                    network_attempts.push(name.clone());
+                    let mut observation = Observation::new(
+                        Source::Dns,
+                        json!({ "name": name, "image": images.get(pid).cloned().unwrap_or_default() }),
+                    );
+                    observation.path = name.to_lowercase();
+                    observations.push(observation);
+                }
+                MonitorEvent::NetworkConnect {
+                    pid, address, port, ..
+                } => {
+                    network_attempts.push(format!("{address}:{port}"));
+                    let mut observation = Observation::new(
+                        Source::Network,
+                        json!({ "address": address, "port": port, "image": images.get(pid).cloned().unwrap_or_default() }),
+                    );
+                    observation.path = address.to_lowercase();
+                    observations.push(observation);
+                }
+                MonitorEvent::ProcessAccess {
+                    pid,
+                    target_pid,
+                    target_image,
+                    access,
+                    ..
+                } => {
+                    let mut observation = Observation::new(
+                        Source::ProcessAccess,
+                        json!({
+                            "image": images.get(pid).cloned().unwrap_or_default(),
+                            "targetPid": target_pid,
+                            "target": target_image,
+                            "access": format!("0x{access:x}"),
+                        }),
+                    );
+                    observation.path = target_image.to_lowercase();
+                    observations.push(observation);
+                }
+                MonitorEvent::ProcessEnd { .. } => {}
+            }
+        }
+    }
+    network_attempts.sort();
+    network_attempts.dedup();
+
+    let files = boxfs::list_box_files(&input.box_folder, &input.mapping, &input.ignored_paths);
+    let executables_written = files
+        .iter()
+        .filter(|file| {
+            let lower = file.path.to_lowercase();
+            [".exe", ".dll", ".sys", ".scr"]
+                .iter()
+                .any(|ext| lower.ends_with(ext))
+        })
+        .count();
+    for file in &files {
+        observations.push(Observation::file(
+            &file.path,
+            json!({ "path": file.path, "size": file.size }),
+        ));
+    }
+
+    let mut registry_changes = 0;
+    for entry in input.registry.iter().filter(|entry| entry.changed) {
+        registry_changes += 1;
+        match &entry.value {
+            Some(value) => observations.push(Observation::registry(
+                &entry.key,
+                value,
+                &entry.data,
+                json!({ "key": entry.key, "value": value, "data": entry.data }),
+            )),
+            None => {
+                let mut observation =
+                    Observation::new(Source::RegistryKey, json!({ "key": entry.key }));
+                observation.path = entry.key.to_lowercase();
+                observations.push(observation);
+            }
+        }
+    }
+
+    for message in &input.messages {
+        let mut observation = Observation::new(
+            Source::Message,
+            json!({ "code": message.code, "text": message.text }),
+        );
+        observation.code = Some(message.code);
+        observation.data = message.text.to_lowercase();
+        observations.push(observation);
+    }
+
+    let resource_summary = input
+        .monitor
+        .as_ref()
+        .map(|monitor| resources(monitor, &input.phases))
+        .unwrap_or_default();
+    observations.push(rules::metric(
+        "idle_cpu_without_window",
+        resource_summary.idle_cpu_without_window,
+        resource_summary.idle_cpu_process.as_deref().unwrap_or(""),
+    ));
+    observations.push(rules::metric(
+        "peak_memory_mb",
+        resource_summary.peak_memory_mb,
+        "",
+    ));
+
+    let evaluation = rules::evaluate(rules, &observations);
+    let nothing_ran = input.probe.is_none() && process_count == 0 && files.is_empty();
+    let verdict = if nothing_ran {
+        Verdict::Error
+    } else {
+        Verdict::from_detections(&evaluation.detections)
+    };
+    SandboxReport {
+        box_name: input.box_name.clone(),
+        sandboxie_version: input.sandboxie_version.clone(),
+        phases: input.phases.clone(),
+        probe: input.probe.clone(),
+        errors,
+        collected: input.monitor.as_ref().is_some_and(|monitor| monitor.etw),
+        processes,
+        process_count,
+        files_written: files.len(),
+        executables_written,
+        registry_changes,
+        network_attempts,
+        messages: input.messages.clone(),
+        resources: resource_summary,
+        detections: evaluation.detections,
+        rules: evaluation.descriptions,
+        omitted: evaluation.omitted,
+        verdict,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::ResourceSample;
+    use crate::rules::embedded_rules;
+    use gd_security::severity::Severity;
+
+    fn temp_box(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gd-report-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn sample(time: i64, pid: u32, cpu_ms: u64, has_window: bool) -> ResourceSample {
+        ResourceSample {
+            time,
+            pid,
+            image: r"C:\Users\A\AppData\Roaming\svc.exe".into(),
+            cpu_ms,
+            working_set: 50 * 1_048_576,
+            has_window,
+        }
+    }
+
+    #[test]
+    fn program_paths() {
+        assert_eq!(
+            program_path(r#""C:\Program Files\x\a.exe" -s"#, "a.exe"),
+            r"C:\Program Files\x\a.exe"
+        );
+        assert_eq!(program_path(r"C:\Temp\b.exe /q", "b.exe"), r"C:\Temp\b.exe");
+        assert_eq!(program_path("cmd /c dir", "cmd.exe"), "cmd.exe");
+        assert_eq!(program_path("", "x.exe"), "x.exe");
+    }
+
+    #[test]
+    fn detects_hidden_processor_usage() {
+        let monitor = MonitorOutput {
+            samples: (0..40)
+                .map(|i| sample(i * 2_000, 42, (i as u64) * 1_800, false))
+                .collect(),
+            ..MonitorOutput::default()
+        };
+        let phases = Phases {
+            idle_started_at: Some(0),
+            idle_finished_at: Some(80_000),
+            ..Phases::default()
+        };
+        let summary = resources(&monitor, &phases);
+        assert!((summary.idle_cpu_without_window - 90.0).abs() < 1.0);
+        assert!(summary.peak_cpu_percent >= 89.0);
+        assert!((summary.peak_memory_mb - 50.0).abs() < 0.1);
+
+        let visible = MonitorOutput {
+            samples: (0..40)
+                .map(|i| sample(i * 2_000, 42, (i as u64) * 1_800, true))
+                .collect(),
+            ..MonitorOutput::default()
+        };
+        assert_eq!(resources(&visible, &phases).idle_cpu_without_window, 0.0);
+    }
+
+    #[test]
+    fn analyses_a_malicious_installer() {
+        let folder = temp_box("malicious");
+        let tasks = folder
+            .join("drive")
+            .join("C")
+            .join("Windows")
+            .join("System32")
+            .join("Tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        std::fs::write(tasks.join("Updater"), b"<Task/>").unwrap();
+        let input = AnalysisInput {
+            box_name: "GD_Test_7".into(),
+            box_folder: folder.clone(),
+            mapping: PathMapping::default(),
+            monitor: Some(MonitorOutput {
+                etw: true,
+                events: vec![
+                    MonitorEvent::ProcessStart {
+                        time: 1,
+                        pid: 10,
+                        parent_pid: 4,
+                        image: "gd-probe.exe".into(),
+                        command_line: "gd-probe.exe install".into(),
+                    },
+                    MonitorEvent::ProcessStart {
+                        time: 2,
+                        pid: 11,
+                        parent_pid: 10,
+                        image: "setup.exe".into(),
+                        command_line: r#""D:\dl\setup.exe" /VERYSILENT"#.into(),
+                    },
+                    MonitorEvent::ProcessStart {
+                        time: 3,
+                        pid: 12,
+                        parent_pid: 11,
+                        image: "powershell.exe".into(),
+                        command_line: "powershell -c Add-MpPreference -ExclusionPath C:\\".into(),
+                    },
+                    MonitorEvent::DnsQuery {
+                        time: 4,
+                        pid: 12,
+                        name: "evil.example".into(),
+                    },
+                ],
+                ..MonitorOutput::default()
+            }),
+            probe: Some(ProbeResult::default()),
+            registry: vec![RegistryEntry {
+                key: r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".into(),
+                value: Some("Updater".into()),
+                data: r"C:\Users\A\AppData\Roaming\svc.exe".into(),
+                changed: true,
+            }],
+            messages: vec![LoggedMessage {
+                code: 1307,
+                text: "SBIE1307 … powershell.exe [GD_Test_7]".into(),
+            }],
+            ..AnalysisInput::default()
+        };
+        let report = analyze(&input, &embedded_rules().unwrap());
+        let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
+        assert_eq!(report.verdict, Verdict::Malicious);
+        assert_eq!(report.detections[0].severity, Severity::Critical);
+        for expected in [
+            "defender_exclusion_command",
+            "powershell",
+            "dns_query",
+            "run_key",
+            "scheduled_task_file",
+            "internet_blocked",
+        ] {
+            assert!(
+                rules.contains(&expected),
+                "{expected} missing from {rules:?}"
+            );
+        }
+        assert_eq!(report.process_count, 2);
+        assert_eq!(report.network_attempts, vec!["evil.example"]);
+        assert!(report.rules.contains_key("run_key"));
+        assert!(report.collected);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn quiet_installer_has_nothing_detected() {
+        let folder = temp_box("quiet");
+        let game = folder.join("drive").join("D").join("Games").join("Hades");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Hades.exe"), b"MZ").unwrap();
+        let input = AnalysisInput {
+            box_folder: folder.clone(),
+            probe: Some(ProbeResult::default()),
+            registry: vec![RegistryEntry {
+                key: r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run".into(),
+                value: Some("SecurityHealth".into()),
+                data: "x".into(),
+                changed: false,
+            }],
+            ..AnalysisInput::default()
+        };
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        assert_eq!(report.files_written, 1);
+        assert_eq!(report.executables_written, 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn nothing_collected_is_an_error() {
+        let folder = temp_box("empty");
+        let input = AnalysisInput {
+            box_folder: folder.clone(),
+            probe_error: Some("the probe did not start".into()),
+            ..AnalysisInput::default()
+        };
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.verdict, Verdict::Error);
+        assert_eq!(report.errors.len(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

@@ -49,7 +49,7 @@ pub fn box_root(state: &AppState) -> PathBuf {
     state.data_dir.join("sandbox")
 }
 
-fn resource(app: &AppHandle, name: &str) -> Option<PathBuf> {
+pub(crate) fn resource(app: &AppHandle, name: &str) -> Option<PathBuf> {
     app.path()
         .resolve(format!("resources/{name}"), BaseDirectory::Resource)
         .ok()
