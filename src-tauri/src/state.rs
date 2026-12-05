@@ -34,6 +34,8 @@ pub struct AppState {
     pub install_lock: tokio::sync::Mutex<()>,
     /// Games started from GameDweller and still running.
     pub running: crate::launcher::RunningGames,
+    /// The bundled Sandboxie installer is running.
+    pub sandboxie_installing: std::sync::atomic::AtomicBool,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
@@ -76,6 +78,7 @@ impl AppState {
             installs: crate::installation::InstallJobs::default(),
             install_lock: tokio::sync::Mutex::new(()),
             running: crate::launcher::RunningGames::default(),
+            sandboxie_installing: std::sync::atomic::AtomicBool::new(false),
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),

@@ -1,0 +1,49 @@
+name: Sandboxie validation
+
+# Installs the pinned Sandboxie Classic release on a Windows runner and checks the box
+# settings used by GameDweller (redirection, Internet blocking, read-only download,
+# simulated administrator rights, process listing, removal). See docs/sandboxie.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'crates/gd-sandbox/**'
+      - 'scripts/sandboxie.json'
+      - 'scripts/fetch-sandboxie.ps1'
+      - '.github/workflows/sandboxie.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandboxie-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Sandboxie Classic settings
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Download the pinned Sandboxie Classic installer
+        shell: pwsh
+        run: ./scripts/fetch-sandboxie.ps1 -Destination "$env:RUNNER_TEMP\sandboxie"
+
+      - name: Validate the box settings
+        shell: pwsh
+        run: |
+          cargo build --locked -p gd-sandbox --example box_helper
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          cargo run --locked -p gd-sandbox --example validate -- "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json

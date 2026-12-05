@@ -24,6 +24,7 @@ import type {
   ProwlarrStatus,
   Release,
   ReleaseSearchResponse,
+  SandboxieView,
   SearchResponse,
   SecurityReport,
   SyncReport,
@@ -126,4 +127,9 @@ export const installApi = {
   forget: (gameId: number) => call<void>('installation_forget', { gameId }),
   launch: (gameId: number) => call<void>('game_launch', { gameId }),
   running: () => call<number[]>('games_running'),
+};
+
+export const sandboxApi = {
+  status: () => call<SandboxieView>('sandboxie_status'),
+  install: () => call<SandboxieView>('sandboxie_install'),
 };

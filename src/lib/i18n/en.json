@@ -65,6 +65,20 @@
       "already_running": "This game is already running.",
       "no_executable": "Choose the program that starts the game.",
       "missing_executable": "The game program cannot be found."
+    },
+    "sandbox_not_installed": "Sandboxie is not installed.",
+    "sandbox_service_stopped": "The Sandboxie service is not running.",
+    "sandbox_installer_missing": "The Sandboxie installer is not included in this build.",
+    "sandbox_installer_checksum": "The Sandboxie installer does not match its checksum: installation refused.",
+    "sandbox_install_failed": "The Sandboxie installation failed or was refused.",
+    "sandbox_invalid_box": "Invalid Sandboxie box name.",
+    "sandbox_command": "A Sandboxie command failed.",
+    "sandbox_io": "File error related to Sandboxie.",
+    "sandbox_timeout": "Sandboxie did not answer in time.",
+    "sandbox_api": "The Sandboxie interface could not be loaded.",
+    "sandbox_unsupported": "This operation is only available on Windows.",
+    "sandbox": {
+      "installing": "Sandboxie is already being installed."
     }
   },
   "settings": {
@@ -119,7 +133,31 @@
       "untestedEnabled": "Untested downloads can be installed: their installer runs directly on your computer.",
       "allowUntestedTitle": "Allow installing without test?",
       "allowUntestedWarning": "An untested installer runs directly on your computer, without its behaviour having been observed first. Only the static analysis will have been done.",
-      "allowUntestedConfirm": "Allow"
+      "allowUntestedConfirm": "Allow",
+      "sandboxie": {
+        "title": "Sandboxie",
+        "description": "Isolated environment used by the “Test” button: the installer runs in a disposable box and everything it changes is gathered there to be analysed.",
+        "state": "State",
+        "edition": "Edition",
+        "folder": "Folder",
+        "service": {
+          "running": "Ready",
+          "starting": "Service starting…",
+          "stopped": "Service stopped",
+          "missing": "Service missing",
+          "unknown": "Unknown service state"
+        },
+        "serviceHelp": "The Sandboxie service (SbieSvc) is not running. Restart the computer or start the service from the Windows Services.",
+        "notInstalled": "Sandboxie is not installed: isolated tests are unavailable.",
+        "installHelp": "GameDweller bundles the official Sandboxie Classic {version} installer, free software under the GPL-3.0 licence. It is installed once, in the background, after an administrator authorisation (a driver is installed). Nothing is downloaded.",
+        "install": "Install Sandboxie Classic {version}",
+        "installing": "Installing Sandboxie…",
+        "installed": "Sandboxie is installed.",
+        "bundledMissing": "The Sandboxie installer is not included in this GameDweller build (development build). Install Sandboxie Classic or Sandboxie-Plus manually.",
+        "limitsTitle": "Limits",
+        "limitVm": "Sandboxie is not a virtual machine: it relies on a driver and interceptions on the real computer. A flaw in Sandboxie or Windows would allow escaping it.",
+        "limitDetection": "Sandboxie can be detected: advanced malware may stay inactive during the test."
+      }
     }
   },
   "status": {

@@ -7,6 +7,8 @@
   import { notify } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
+  import SandboxieCard from './SandboxieCard.svelte';
+
   let confirmUntested = $state(false);
 
   async function save(patch: Partial<AppSettings>) {
@@ -44,6 +46,8 @@
 </script>
 
 <div class="space-y-6">
+  <SandboxieCard />
+
   <section class="card space-y-4 p-6">
     <h2 class="font-semibold">{t('settings.security.durations')}</h2>
     <p class="text-sm text-muted">{t('settings.security.durationsHelp')}</p>
