@@ -315,13 +315,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
 
     // Internet access.
-    let connect = "try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('1.1.1.1', 443); $c.Close(); exit 0 } catch { exit 3 }";
-    let host = run_host("powershell.exe", &["-NoProfile", "-Command", connect]);
-    let code = run_boxed(
-        &sandboxie,
-        "powershell.exe",
-        &["-NoProfile", "-Command", connect],
-    )?;
+    let host = run_host(&helper, &["connect", "1.1.1.1:443"]);
+    let code = run_boxed(&sandboxie, &helper, &["connect", "1.1.1.1:443"])?;
     report.check(
         Level::Required,
         "Internet access is blocked in the box",
