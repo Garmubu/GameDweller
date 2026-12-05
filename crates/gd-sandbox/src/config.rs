@@ -1,0 +1,150 @@
+//! Configuration of the disposable test boxes.
+
+use std::path::{Path, PathBuf};
+
+/// Prefix of the boxes created by GameDweller.
+pub const BOX_PREFIX: &str = "GD_Test_";
+
+/// Longest box name accepted by Sandboxie.
+const MAX_BOX_NAME: usize = 32;
+
+/// Name of the box of a test (`GD_Test_42`).
+pub fn box_name(test_id: i64) -> String {
+    format!("{BOX_PREFIX}{test_id}")
+}
+
+/// Whether a name is a valid Sandboxie box name (letters, digits and underscores).
+pub fn is_valid_box_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_BOX_NAME
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Whether a box was created by GameDweller.
+pub fn is_gamedweller_box(name: &str) -> bool {
+    name.starts_with(BOX_PREFIX) && is_valid_box_name(name)
+}
+
+/// Settings of a test box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoxConfig {
+    /// Folder under which the content of the box is stored (one sub-folder per box).
+    pub root: PathBuf,
+    /// Folders the sandboxed programs may read but never modify (the download).
+    pub read_only: Vec<PathBuf>,
+    /// Block every Internet access from the box.
+    pub block_internet: bool,
+}
+
+/// One `Sandboxie.ini` line: `setting=value`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    pub name: &'static str,
+    pub value: String,
+}
+
+fn setting(name: &'static str, value: impl Into<String>) -> Setting {
+    Setting {
+        name,
+        value: value.into(),
+    }
+}
+
+fn windows_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_owned()
+}
+
+impl BoxConfig {
+    /// `Sandboxie.ini` settings of the box, in order. Settings that appear several times
+    /// (such as `ReadFilePath`) are appended.
+    ///
+    /// Only features of the free Sandboxie core are used.
+    pub fn settings(&self) -> Vec<Setting> {
+        let mut settings = vec![
+            setting("Enabled", "y"),
+            // Mark the box as configured so that Sandboxie Control does not add its
+            // default templates and recovery folders.
+            setting("ConfigLevel", "10"),
+            setting(
+                "FileRootPath",
+                format!("{}\\%SANDBOX%", windows_path(&self.root)),
+            ),
+            // Installers believe they are administrators and do not ask for elevation,
+            // while the real administrator rights are removed.
+            setting("FakeAdminRights", "y"),
+            setting("DropAdminRights", "y"),
+            setting("BlockNetworkFiles", "y"),
+            setting("AutoRecover", "n"),
+            setting("AutoDelete", "n"),
+            setting("NeverDelete", "n"),
+            setting("NotifyInternetAccessDenied", "y"),
+            setting("NotifyStartRunAccessDenied", "y"),
+        ];
+        if self.block_internet {
+            // Sandboxie Classic: deny access to the network devices.
+            settings.push(setting("ClosedFilePath", "InternetAccessDevices"));
+            // Sandboxie Plus with the Windows Filtering Platform enabled.
+            settings.push(setting("AllowNetworkAccess", "n"));
+        }
+        for path in &self.read_only {
+            settings.push(setting("ReadFilePath", windows_path(path)));
+        }
+        settings
+    }
+
+    /// Folder holding the content of a box.
+    pub fn box_folder(&self, box_name: &str) -> PathBuf {
+        self.root.join(box_name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn box_names() {
+        assert_eq!(box_name(42), "GD_Test_42");
+        assert!(is_gamedweller_box("GD_Test_42"));
+        assert!(!is_gamedweller_box("DefaultBox"));
+        assert!(!is_valid_box_name("GD Test"));
+        assert!(!is_valid_box_name(""));
+        assert!(!is_valid_box_name(&"a".repeat(33)));
+    }
+
+    #[test]
+    fn settings_of_a_test_box() {
+        let config = BoxConfig {
+            root: PathBuf::from("C:/Users/me/AppData/Roaming/gamedweller/sandbox/"),
+            read_only: vec![PathBuf::from(r"D:\Downloads\Game-GROUP")],
+            block_internet: true,
+        };
+        let settings = config.settings();
+        let get = |name: &str| -> Vec<&str> {
+            settings
+                .iter()
+                .filter(|s| s.name == name)
+                .map(|s| s.value.as_str())
+                .collect()
+        };
+        assert_eq!(settings[0].name, "Enabled");
+        assert_eq!(
+            get("FileRootPath"),
+            vec![r"C:\Users\me\AppData\Roaming\gamedweller\sandbox\%SANDBOX%"]
+        );
+        assert_eq!(get("FakeAdminRights"), vec!["y"]);
+        assert_eq!(get("DropAdminRights"), vec!["y"]);
+        assert_eq!(get("ClosedFilePath"), vec!["InternetAccessDevices"]);
+        assert_eq!(get("AllowNetworkAccess"), vec!["n"]);
+        assert_eq!(get("ReadFilePath"), vec![r"D:\Downloads\Game-GROUP"]);
+
+        let open = BoxConfig {
+            block_internet: false,
+            ..config
+        };
+        assert!(open.settings().iter().all(|s| s.name != "ClosedFilePath"));
+    }
+}

@@ -1,0 +1,364 @@
+//! Validation of the Sandboxie Classic settings used by GameDweller, on a real Windows
+//! machine (run by the `sandboxie` workflow on GitHub Actions).
+//!
+//! Usage: `cargo run -p gd-sandbox --example validate -- <installer.exe> <sandboxie.json>`
+//!
+//! Installs Sandboxie if needed, creates a test box with the GameDweller configuration,
+//! checks file and registry redirection, Internet blocking, read-only access to the
+//! download, simulated administrator rights, process listing and box removal, then
+//! writes a report (also to the GitHub step summary when available).
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use gd_sandbox::api::SbieApi;
+use gd_sandbox::install::{self, InstallerPin};
+use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+
+const BOX_NAME: &str = "GD_Test_900";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Level {
+    /// The check must pass.
+    Required,
+    /// The result is reported for information.
+    Info,
+}
+
+struct Report {
+    lines: Vec<String>,
+    failures: usize,
+}
+
+impl Report {
+    fn check(&mut self, level: Level, name: &str, ok: bool, detail: impl Into<String>) {
+        let detail = detail.into();
+        let mark = match (ok, level) {
+            (true, _) => "PASS",
+            (false, Level::Required) => "FAIL",
+            (false, Level::Info) => "INFO",
+        };
+        if !ok && level == Level::Required {
+            self.failures += 1;
+        }
+        let line = format!("| {mark} | {name} | {detail} |");
+        println!("{line}");
+        self.lines.push(line);
+    }
+}
+
+/// Runs a program in the box and returns the exit code reported through `Start.exe`.
+fn run_boxed(
+    sandboxie: &Sandboxie,
+    program: &str,
+    arguments: &[&str],
+) -> Result<i32, Box<dyn Error>> {
+    let arguments: Vec<String> = arguments.iter().map(|value| (*value).to_owned()).collect();
+    let mut child = sandboxie.start_in_box(
+        BOX_NAME,
+        Path::new(program),
+        &arguments,
+        StartOptions {
+            wait: true,
+            hide_window: true,
+        },
+    )?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status.code().unwrap_or(-1));
+        }
+        if started.elapsed() > Duration::from_secs(120) {
+            let _ = child.kill();
+            return Err("the boxed program did not finish in time".into());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn run_host(program: &str, arguments: &[&str]) -> i32 {
+    Command::new(program)
+        .args(arguments)
+        .output()
+        .map(|output| output.status.code().unwrap_or(-1))
+        .unwrap_or(-1)
+}
+
+fn system_root() -> PathBuf {
+    std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args().skip(1);
+    let installer = PathBuf::from(args.next().ok_or("missing installer path")?);
+    let pin: InstallerPin = install::read_pin(Path::new(&args.next().ok_or("missing pin path")?))?;
+    let mut report = Report {
+        lines: Vec::new(),
+        failures: 0,
+    };
+
+    let mut status = install::detect();
+    if !status.installed {
+        println!("Installing Sandboxie Classic {}", pin.version);
+        status = install::install(&installer, &pin, Duration::from_secs(600))?;
+    }
+    report.check(
+        Level::Required,
+        "Sandboxie installed and service running",
+        status.is_ready(),
+        format!(
+            "{:?} {} in {}",
+            status.edition,
+            status.version.clone().unwrap_or_default(),
+            status
+                .root
+                .as_ref()
+                .map(|root| root.display().to_string())
+                .unwrap_or_default()
+        ),
+    );
+    let root = status.root.clone().ok_or("Sandboxie folder not found")?;
+    let sandboxie = Sandboxie::new(&root);
+
+    let work = std::env::temp_dir().join("gd-sandbox-validation");
+    let _ = std::fs::remove_dir_all(&work);
+    let boxes = work.join("boxes");
+    let download = work.join("download");
+    std::fs::create_dir_all(&boxes)?;
+    std::fs::create_dir_all(&download)?;
+    std::fs::write(download.join("data.txt"), b"downloaded data")?;
+
+    let config = BoxConfig {
+        root: boxes.clone(),
+        read_only: vec![download.clone()],
+        block_internet: true,
+    };
+    sandboxie.create_box(BOX_NAME, &config)?;
+    let box_folder = config.box_folder(BOX_NAME);
+    report.check(
+        Level::Required,
+        "Box created with SbieIni.exe",
+        true,
+        BOX_NAME,
+    );
+
+    // File redirection.
+    let marker = system_root().join("gd_validation.txt");
+    let code = run_boxed(
+        &sandboxie,
+        "cmd.exe",
+        &["/c", &format!("echo boxed> \"{}\"", marker.display())],
+    )?;
+    let redirected = box_folder
+        .join("drive")
+        .join("C")
+        .join("Windows")
+        .join("gd_validation.txt");
+    report.check(
+        Level::Required,
+        "Write to the Windows folder is redirected into the box",
+        code == 0 && !marker.exists() && redirected.is_file(),
+        format!(
+            "exit {code}, real file {}, boxed copy {}",
+            marker.exists(),
+            redirected.is_file()
+        ),
+    );
+
+    // Registry redirection (HKLM, possible thanks to the simulated administrator rights).
+    let key = r"HKLM\SOFTWARE\GameDwellerValidation";
+    let code = run_boxed(
+        &sandboxie,
+        "reg.exe",
+        &["add", key, "/v", "Run", "/d", "1", "/f"],
+    )?;
+    let real_key = run_host("reg.exe", &["query", key]) == 0;
+    report.check(
+        Level::Required,
+        "HKLM write is redirected into the box hive",
+        code == 0 && !real_key && box_folder.join("RegHive").is_file(),
+        format!(
+            "exit {code}, real key {real_key}, RegHive {}",
+            box_folder.join("RegHive").is_file()
+        ),
+    );
+
+    // Simulated administrator rights.
+    let code = run_boxed(
+        &sandboxie,
+        "powershell.exe",
+        &[
+            "-NoProfile",
+            "-Command",
+            "if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 0 } else { exit 7 }",
+        ],
+    )?;
+    report.check(
+        Level::Info,
+        "Programs see administrator rights (FakeAdminRights)",
+        code == 0,
+        format!("exit {code}"),
+    );
+    let code = run_boxed(
+        &sandboxie,
+        "cmd.exe",
+        &["/c", "whoami /groups | find \"S-1-16-12288\""],
+    )?;
+    report.check(
+        Level::Info,
+        "No high integrity level in the box (DropAdminRights)",
+        code != 0,
+        format!("find exit {code}"),
+    );
+
+    // Internet access.
+    let connect = "try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('1.1.1.1', 443); $c.Close(); exit 0 } catch { exit 3 }";
+    let host = run_host("powershell.exe", &["-NoProfile", "-Command", connect]);
+    let code = run_boxed(
+        &sandboxie,
+        "powershell.exe",
+        &["-NoProfile", "-Command", connect],
+    )?;
+    report.check(
+        Level::Required,
+        "Internet access is blocked in the box",
+        host == 0 && code != 0,
+        format!("host exit {host}, box exit {code}"),
+    );
+
+    // Read-only access to the download.
+    let read = run_boxed(
+        &sandboxie,
+        "cmd.exe",
+        &[
+            "/c",
+            &format!("type \"{}\"", download.join("data.txt").display()),
+        ],
+    )?;
+    let write = run_boxed(
+        &sandboxie,
+        "cmd.exe",
+        &[
+            "/c",
+            &format!("echo x> \"{}\"", download.join("new.txt").display()),
+        ],
+    )?;
+    report.check(
+        Level::Required,
+        "The download is readable but cannot be modified",
+        read == 0 && !download.join("new.txt").exists(),
+        format!("read exit {read}, write exit {write}"),
+    );
+
+    // Processes of the box.
+    let _sleeper = sandboxie.start_in_box(
+        BOX_NAME,
+        Path::new("ping.exe"),
+        &["-n".to_owned(), "60".to_owned(), "127.0.0.1".to_owned()],
+        StartOptions {
+            wait: false,
+            hide_window: true,
+        },
+    )?;
+    std::thread::sleep(Duration::from_secs(3));
+    let pids = sandboxie.list_pids(BOX_NAME)?;
+    report.check(
+        Level::Required,
+        "Start.exe /listpids lists the box programs",
+        !pids.is_empty(),
+        format!("{pids:?}"),
+    );
+    match SbieApi::load(&root) {
+        Ok(api) => {
+            let listed = api.box_processes(BOX_NAME);
+            let owner = listed.first().and_then(|pid| api.process_box(*pid));
+            report.check(
+                Level::Required,
+                "SbieDll API: processes and box of a process",
+                !listed.is_empty() && owner.as_deref() == Some(BOX_NAME),
+                format!("{listed:?}, box {owner:?}, driver {:?}", api.version()),
+            );
+            let mut cursor = 0u32;
+            let mut messages = Vec::new();
+            while let Some(message) = api.next_message(&mut cursor) {
+                messages.push(format!("SBIE{} {}", message.code, message.text));
+                if messages.len() > 200 {
+                    break;
+                }
+            }
+            let box_messages: Vec<&String> = messages
+                .iter()
+                .filter(|text| text.contains(BOX_NAME))
+                .collect();
+            report.check(
+                Level::Info,
+                "Sandboxie messages about the box",
+                !box_messages.is_empty(),
+                format!("{} messages, {box_messages:?}", messages.len()),
+            );
+        }
+        Err(error) => report.check(
+            Level::Required,
+            "SbieDll API loaded",
+            false,
+            error.to_string(),
+        ),
+    }
+
+    sandboxie.terminate(BOX_NAME)?;
+    let stopped = (0..20).any(|_| {
+        std::thread::sleep(Duration::from_millis(250));
+        sandboxie
+            .list_pids(BOX_NAME)
+            .is_ok_and(|pids| pids.is_empty())
+    });
+    report.check(
+        Level::Required,
+        "Start.exe /terminate stops the box",
+        stopped,
+        "",
+    );
+
+    // Removal.
+    sandboxie.remove_box(BOX_NAME, &boxes)?;
+    let removed_config = sandboxie
+        .query(BOX_NAME, "Enabled")
+        .map(|value| value.trim().is_empty())
+        .unwrap_or(true);
+    std::thread::sleep(Duration::from_secs(2));
+    report.check(
+        Level::Required,
+        "Box content and configuration removed",
+        removed_config && !box_folder.exists(),
+        format!(
+            "config removed {removed_config}, folder exists {}",
+            box_folder.exists()
+        ),
+    );
+    let leftovers = sandboxie.leftover_boxes()?;
+    report.check(
+        Level::Info,
+        "No GameDweller box left",
+        leftovers.is_empty(),
+        format!("{leftovers:?}"),
+    );
+
+    if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        let mut text = format!(
+            "## Sandboxie Classic validation\n\nSandboxie {} ({:?})\n\n| Result | Check | Detail |\n|---|---|---|\n",
+            status.version.unwrap_or_default(),
+            status.edition
+        );
+        text.push_str(&report.lines.join("\n"));
+        text.push('\n');
+        std::fs::write(summary, text)?;
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    if report.failures > 0 {
+        return Err(format!("{} required checks failed", report.failures).into());
+    }
+    println!("All required checks passed");
+    Ok(())
+}
