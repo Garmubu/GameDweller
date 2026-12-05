@@ -53,6 +53,35 @@ commands, owns the application state and relays events to the interface.
 - **Interface**: long operations are asynchronous and show progress or a loading state.
   Every user-facing text goes through the `fr`/`en` translation files.
 
+## Main flows
+
+**Download.** The release metadata is checked (risk indicators), the `.torrent` is
+fetched with the indexer key restored, added *stopped* to qBittorrent, its file list is
+checked (dangerous files excluded with priority 0), then the transfer starts. A worker
+polls the client; when the download completes, the game moves to *To analyse* and the
+static analysis starts.
+
+**Isolated test.** Tests are queued and run one at a time (`src-tauri/src/testing.rs`):
+
+1. a disposable box `GD_Test_<report id>` is configured with `SbieIni.exe`
+   (see [sandboxie.md](sandboxie.md));
+2. `gd-probe monitor` is started with the UAC prompt: it opens the ETW sessions, lists
+   the box processes through `SbieDll.dll`, samples their resources and asks the
+   Sandboxie service to log its messages to the test folder;
+3. `gd-probe install` is started in the box with `Start.exe`: it runs the real
+   installation (`gd-install`), writes its result inside the box, then runs the main
+   executable for the execution phase;
+4. after the idle observation, the box is terminated, the collector stopped, and
+   `gd-monitor` analyses the box files, the box registry hive (loaded offline and
+   compared with the machine registry), the events and the messages against
+   `rules.toml` ([security-rules.md](security-rules.md));
+5. the report is stored with the download, the box and the test folder are deleted.
+
+**Installation.** `gd-install` detects the release type, extracts archives with its own
+libraries, mounts ISO images, runs installers silently (interactive fallback) and ranks
+the executables. The game is launched in a Job object to follow its process tree and
+count the play time.
+
 ## Data locations
 
 | Data | Location |
@@ -60,5 +89,6 @@ commands, owns the application state and relays events to the interface.
 | Database | `%APPDATA%\io.github.garmubu.gamedweller\gamedweller.db` |
 | Logs (daily rotation, 14 files) | `%LOCALAPPDATA%\io.github.garmubu.gamedweller\logs\` |
 | Secrets | Windows Credential Manager, service `GameDweller` |
-| Sandbox boxes | `%LOCALAPPDATA%\io.github.garmubu.gamedweller\sandbox\` |
+| Sandbox boxes (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\sandbox\` |
+| Test working files (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\tests\<report id>\` |
 | Games | Library folder chosen in Settings (default `%USERPROFILE%\Games\GameDweller`) |

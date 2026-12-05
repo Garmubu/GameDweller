@@ -1,5 +1,7 @@
 import { call } from './core';
 import type {
+  ActivityEvent,
+  ActivityFilter,
   AppInfo,
   AppSettings,
   ClientInfo,
@@ -34,6 +36,10 @@ import type {
 export { ApiError, call, toApiError } from './core';
 export type * from './types';
 export { ACTIVE_DOWNLOAD_STATES, GAME_STATUSES } from './types';
+
+export const activityApi = {
+  list: (filter: ActivityFilter) => call<ActivityEvent[]>('activity_list', { filter }),
+};
 
 export const appApi = {
   info: () => call<AppInfo>('app_info'),

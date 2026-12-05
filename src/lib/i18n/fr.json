@@ -64,7 +64,8 @@
     "launch": {
       "already_running": "Ce jeu est déjà en cours d'exécution.",
       "no_executable": "Choisissez le programme qui lance le jeu.",
-      "missing_executable": "Le programme du jeu est introuvable."
+      "missing_executable": "Le programme du jeu est introuvable.",
+      "failed": "Impossible de lancer le jeu. Vérifiez le programme choisi dans la fiche du jeu."
     },
     "sandbox_not_installed": "Sandboxie n'est pas installé.",
     "sandbox_service_stopped": "Le service Sandboxie ne fonctionne pas.",
@@ -85,7 +86,66 @@
       "already_queued": "Ce téléchargement est déjà en cours de test.",
       "probe_missing": "La sonde de test n'est pas incluse dans cette version.",
       "io": "Impossible de préparer le dossier du test."
-    }
+    },
+    "analysis": {
+      "no_files": "L'emplacement des fichiers téléchargés est inconnu."
+    },
+    "app": {
+      "open_failed": "Impossible d'ouvrir le dossier."
+    },
+    "client": {
+      "not_configured": "Aucun client torrent n'est configuré (Paramètres → Client torrent).",
+      "network": "Impossible de joindre le client torrent. Vérifiez qu'il est lancé et que son interface Web est activée.",
+      "auth": "Le client torrent a refusé l'identifiant ou le mot de passe.",
+      "forbidden": "Le client torrent a refusé la requête (adresse IP bannie ou protection CSRF).",
+      "status": "Le client torrent a répondu avec une erreur.",
+      "add_failed": "Le client torrent a refusé d'ajouter le torrent.",
+      "parse": "Réponse inattendue du client torrent.",
+      "invalid": "Configuration du client torrent invalide."
+    },
+    "download": {
+      "invalid_magnet": "Lien magnet invalide.",
+      "invalid_torrent": "Le fichier .torrent reçu est invalide.",
+      "metadata_timeout": "Les métadonnées du magnet n'ont pas été reçues à temps.",
+      "no_link": "Cette release n'a pas de lien de téléchargement."
+    },
+    "prowlarr": {
+      "missing_key": "Indiquez la clé API de Prowlarr."
+    },
+    "search": {
+      "no_indexers": "Aucun indexeur actif : ajoutez-en dans l'onglet Indexeurs."
+    },
+    "services": {
+      "missing_credentials": "Indiquez le Client ID et le Client Secret."
+    },
+    "metadata": {
+      "network": "Impossible de joindre le service de métadonnées.",
+      "status": "Le service de métadonnées a répondu avec une erreur.",
+      "rate_limited": "Trop de requêtes : réessayez dans un instant.",
+      "parse": "Réponse inattendue du service de métadonnées.",
+      "not_found": "Jeu introuvable.",
+      "not_configured": "IGDB n'est pas configuré.",
+      "auth": "Identifiants IGDB refusés."
+    },
+    "core": {
+      "database": "Erreur de la base de données locale.",
+      "json": "Données locales invalides.",
+      "io": "Erreur de lecture ou d'écriture de fichier.",
+      "secret": "Erreur du Gestionnaire d'identification Windows.",
+      "not_found": "Élément introuvable.",
+      "already_exists": "Cet élément existe déjà.",
+      "invalid": "Valeur invalide."
+    },
+    "indexer": {
+      "network": "Impossible de joindre l'indexeur.",
+      "timeout": "L'indexeur n'a pas répondu à temps.",
+      "unauthorized": "L'indexeur a refusé la clé API.",
+      "status": "L'indexeur a répondu avec une erreur.",
+      "api": "L'indexeur a signalé une erreur.",
+      "parse": "Réponse inattendue de l'indexeur.",
+      "invalid": "Configuration de l'indexeur invalide."
+    },
+    "internal": "Erreur interne de GameDweller. Consultez les journaux (Paramètres → À propos)."
   },
   "settings": {
     "title": "Paramètres",
@@ -602,5 +662,66 @@
     "deleteDownloadMessage": "Le torrent est retiré du client et ses fichiers sont supprimés du disque.",
     "downloadDeleted": "Téléchargement supprimé.",
     "searchAnother": "Chercher une autre release"
+  },
+  "activity": {
+    "subtitle": "Journal de tout ce que fait GameDweller.",
+    "refresh": "Actualiser",
+    "game": "Jeu",
+    "allGames": "Tous les jeux",
+    "emptyTitle": "Aucune activité",
+    "empty": "Les recherches, téléchargements, analyses, tests et installations apparaîtront ici.",
+    "emptyFiltered": "Aucun événement ne correspond à ces filtres.",
+    "openReport": "Rapport",
+    "report": "Rapport de sécurité",
+    "groups": {
+      "library": "Bibliothèque",
+      "search": "Recherches",
+      "downloads": "Téléchargements",
+      "analyses": "Analyses",
+      "tests": "Tests",
+      "installations": "Installations et parties",
+      "configuration": "Configuration",
+      "errors": "Erreurs"
+    },
+    "kind": {
+      "app_started": "Démarrage",
+      "game_added": "Ajout",
+      "game_removed": "Retrait",
+      "search": "Recherche",
+      "release_sent": "Envoi",
+      "download_completed": "Téléchargement",
+      "download_failed": "Échec du téléchargement",
+      "static_analysis": "Analyse statique",
+      "sandbox_test": "Test isolé",
+      "installation": "Installation",
+      "game_launched": "Partie",
+      "indexer_changed": "Indexeurs",
+      "settings_changed": "Paramètres",
+      "error": "Erreur"
+    },
+    "message": {
+      "game_added": "{title} ajouté à la bibliothèque",
+      "game_removed": "{title} retiré de la bibliothèque",
+      "game_launched": "{title} lancé",
+      "search": "Recherche pour {title} : {count, plural, =0 {aucun résultat} one {# résultat} other {# résultats}} ({indexers, plural, one {# indexeur} other {# indexeurs}})",
+      "release_sent": "{release} envoyé au client torrent",
+      "download_completed": "{release} téléchargé",
+      "download_failed": "Échec du téléchargement de {title} : {error}",
+      "static_analysis": "Analyse statique de {release} : {verdict}",
+      "sandbox_test": "Test isolé de {release} : {verdict}",
+      "sandbox_test_queued": "Test isolé de {release} ajouté à la file",
+      "sandbox_test_failed": "Échec du test isolé : {error}",
+      "installation": "{title} installé",
+      "installation_cancelled": "Installation de {title} annulée",
+      "installation_failed": "Échec de l'installation de {title} : {error}",
+      "app_started": "GameDweller {version} démarré",
+      "settings_changed": "Paramètres modifiés",
+      "sandboxie_installed": "Sandboxie installé",
+      "files_excluded": "{count, plural, one {# fichier dangereux exclu} other {# fichiers dangereux exclus}} de {release}",
+      "indexer_added": "Indexeur {name} ajouté",
+      "indexer_updated": "Indexeur {name} modifié",
+      "indexer_deleted": "Indexeur {name} supprimé",
+      "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)"
+    }
   }
 }

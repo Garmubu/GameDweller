@@ -3,7 +3,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { Update } from '@tauri-apps/plugin-updater';
 
-  import { appApi, type Language, type Theme, toApiError } from '$lib/api';
+  import { appApi, type Language, type Theme } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
@@ -14,6 +14,7 @@
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { checkForUpdate, installUpdate } from '$lib/utils/updates';
+  import { errorMessage } from '$lib/utils/errors';
 
   type Tab = 'general' | 'client' | 'services' | 'security' | 'about';
   const tabs: Tab[] = ['general', 'client', 'services', 'security', 'about'];
@@ -30,7 +31,7 @@
       await saveSettings(patch);
       notify('success', t('common.saved'));
     } catch (error) {
-      notify('error', toApiError(error).message);
+      notify('error', errorMessage(error));
     }
   }
 
@@ -54,7 +55,7 @@
         ? t('settings.about.updateAvailable', { version: update.version })
         : t('settings.about.upToDate');
     } catch (error) {
-      updateMessage = t('settings.about.checkFailed', { error: toApiError(error).message });
+      updateMessage = t('settings.about.checkFailed', { error: errorMessage(error) });
     } finally {
       checking = false;
     }
@@ -67,7 +68,7 @@
       await installUpdate(update);
     } catch (error) {
       installing = false;
-      notify('error', toApiError(error).message);
+      notify('error', errorMessage(error));
     }
   }
 </script>

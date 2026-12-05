@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { type Indexer, type IndexerForm, indexersApi, type IndexerTestResult, toApiError } from '$lib/api';
+  import { type Indexer, type IndexerForm, indexersApi, type IndexerTestResult } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   interface Props {
     open: boolean;
@@ -67,7 +68,7 @@
     try {
       testResult = await indexersApi.testForm(indexer?.id ?? null, url, apiKey.trim() || null);
     } catch (err) {
-      testResult = { ok: false, message: toApiError(err).message, serverTitle: null };
+      testResult = { ok: false, message: errorMessage(err), serverTitle: null };
     } finally {
       testing = false;
     }
@@ -80,7 +81,7 @@
       const saved = indexer ? await indexersApi.update(indexer.id, form()) : await indexersApi.add(form());
       onsaved(saved);
     } catch (err) {
-      error = toApiError(err).message;
+      error = errorMessage(err);
     } finally {
       saving = false;
     }

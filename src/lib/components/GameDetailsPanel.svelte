@@ -1,10 +1,11 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { type DlcInfo, discoverApi, type GameDetails, type GameSource, libraryApi, toApiError } from '$lib/api';
+  import { type DlcInfo, discoverApi, type GameDetails, type GameSource, libraryApi } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { formatReleaseDate } from '$lib/utils/format';
+  import { errorMessage } from '$lib/utils/errors';
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
@@ -49,12 +50,12 @@
               if (id === requestId) dlcs = list;
             })
             .catch((err: unknown) => {
-              if (id === requestId) dlcError = toApiError(err).message;
+              if (id === requestId) dlcError = errorMessage(err);
             });
         }
       })
       .catch((err: unknown) => {
-        if (id === requestId) error = toApiError(err).message;
+        if (id === requestId) error = errorMessage(err);
       });
   });
 
@@ -67,7 +68,7 @@
       notify('success', t('discover.added', { title: game.title }));
       onadded?.(game.id);
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       adding = false;
     }

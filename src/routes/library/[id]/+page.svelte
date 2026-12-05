@@ -17,7 +17,6 @@
     securityApi,
     type SecurityReport,
     testsApi,
-    toApiError,
   } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Cover from '$lib/components/Cover.svelte';
@@ -144,7 +143,7 @@
       await securityApi.runStatic(completedDownload.id);
       await loadReports(game.id);
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       analysing = false;
     }
@@ -178,7 +177,7 @@
         await Promise.all([load(game.id), loadDownloads(game.id)]);
       }
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       sending = null;
     }
@@ -216,7 +215,7 @@
     try {
       game = await libraryApi.get(id);
     } catch (err) {
-      error = toApiError(err).message;
+      error = errorMessage(err);
     }
   }
 
@@ -239,7 +238,7 @@
       game = await libraryApi.refreshMetadata(game.id);
       notify('success', t('game.refreshed'));
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       refreshing = false;
     }
@@ -253,7 +252,7 @@
       notify('success', t('game.removed', { title: game.title }));
       await goto(resolve('/library'));
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       removing = false;
       confirmRemove = false;

@@ -1,0 +1,100 @@
+import type { ActivityEvent, ActivityKind } from '$lib/api';
+
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+export type TranslateOr = (key: string, fallback: string, params?: Record<string, string | number>) => string;
+
+/** Groups of event kinds offered as filters in the Activity tab. */
+export const ACTIVITY_GROUPS: { id: string; kinds: ActivityKind[] }[] = [
+  { id: 'library', kinds: ['game_added', 'game_removed'] },
+  { id: 'search', kinds: ['search'] },
+  { id: 'downloads', kinds: ['release_sent', 'download_completed', 'download_failed'] },
+  { id: 'analyses', kinds: ['static_analysis'] },
+  { id: 'tests', kinds: ['sandbox_test'] },
+  { id: 'installations', kinds: ['installation', 'game_launched'] },
+  { id: 'configuration', kinds: ['indexer_changed', 'settings_changed', 'app_started'] },
+  { id: 'errors', kinds: ['error'] },
+];
+
+function text(data: Record<string, unknown> | null, key: string): string | null {
+  const value = data?.[key];
+  if (typeof value === 'string' && value !== '') return value;
+  if (typeof value === 'number') return String(value);
+  return null;
+}
+
+/** Translated sentence of an activity event, built from its kind and data. */
+export function describeActivity(event: ActivityEvent, t: Translate, tOr: TranslateOr): string {
+  const data = event.data;
+  const title = text(data, 'title') ?? event.gameTitle ?? '';
+  const release = text(data, 'release') ?? title;
+  const error = text(data, 'error');
+  const code = text(data, 'code');
+  const verdict = text(data, 'verdict');
+  switch (event.kind) {
+    case 'game_added':
+    case 'game_removed':
+    case 'game_launched':
+      return title ? t(`activity.message.${event.kind}`, { title }) : event.message;
+    case 'search': {
+      const count = text(data, 'count');
+      return count !== null
+        ? t('activity.message.search', { title, count: Number(count), indexers: Number(text(data, 'indexers') ?? 0) })
+        : event.message;
+    }
+    case 'release_sent':
+      if (Array.isArray(data?.excluded)) {
+        return t('activity.message.files_excluded', { release, count: data.excluded.length });
+      }
+      return t('activity.message.release_sent', { release });
+    case 'download_completed':
+      return t('activity.message.download_completed', { release });
+    case 'download_failed':
+      return t('activity.message.download_failed', { title, error: error ?? event.message });
+    case 'static_analysis':
+      return verdict
+        ? t('activity.message.static_analysis', { release, verdict: t(`verdict.static.${verdict}`) })
+        : event.message;
+    case 'sandbox_test':
+      if (verdict) {
+        return t('activity.message.sandbox_test', { release, verdict: t(`verdict.sandbox.${verdict}`) });
+      }
+      if (error) return t('activity.message.sandbox_test_failed', { error });
+      return t('activity.message.sandbox_test_queued', { release });
+    case 'installation':
+      if (data?.cancelled === true) return t('activity.message.installation_cancelled', { title });
+      if (error) {
+        const reason = code ? tOr(`errors.${code}`, error) : error;
+        return t('activity.message.installation_failed', { title, error: reason });
+      }
+      return t('activity.message.installation', { title });
+    case 'app_started':
+      return t('activity.message.app_started', { version: text(data, 'version') ?? '' });
+    case 'settings_changed':
+      return data && 'sandboxie' in data ? t('activity.message.sandboxie_installed') : t('activity.message.settings_changed');
+    case 'indexer_changed': {
+      const action = text(data, 'action');
+      if (action === 'prowlarr_sync') {
+        return t('activity.message.prowlarr_sync', {
+          added: Number(text(data, 'added') ?? 0),
+          updated: Number(text(data, 'updated') ?? 0),
+          removed: Number(text(data, 'removed') ?? 0),
+        });
+      }
+      const name = text(data, 'name');
+      if (name && (action === 'added' || action === 'updated' || action === 'deleted')) {
+        return t(`activity.message.indexer_${action}`, { name });
+      }
+      return event.message;
+    }
+    case 'error':
+      return code ? tOr(`errors.${code}`, event.message) : event.message;
+    default:
+      return event.message;
+  }
+}
+
+/** Identifier of the security report attached to an event, if any. */
+export function reportOf(event: ActivityEvent): number | null {
+  const value = event.data?.reportId;
+  return typeof value === 'number' ? value : null;
+}

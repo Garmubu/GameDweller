@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { type Indexer, indexersApi, type IndexerTestResult, toApiError } from '$lib/api';
+  import { type Indexer, indexersApi, type IndexerTestResult } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -12,6 +12,7 @@
   import Toggle from '$lib/components/Toggle.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { errorMessage } from '$lib/utils/errors';
 
   let indexers = $state<Indexer[] | null>(null);
   let error = $state<string | null>(null);
@@ -28,7 +29,7 @@
     try {
       indexers = await indexersApi.list();
     } catch (err) {
-      error = toApiError(err).message;
+      error = errorMessage(err);
     }
   }
 
@@ -46,7 +47,7 @@
       const updated = await indexersApi.setEnabled(indexer.id, enabled);
       indexers = (indexers ?? []).map((item) => (item.id === updated.id ? updated : item));
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     }
   }
 
@@ -55,7 +56,7 @@
     try {
       results = { ...results, [indexer.id]: await indexersApi.test(indexer.id) };
     } catch (err) {
-      results = { ...results, [indexer.id]: { ok: false, message: toApiError(err).message, serverTitle: null } };
+      results = { ...results, [indexer.id]: { ok: false, message: errorMessage(err), serverTitle: null } };
     } finally {
       testing = { ...testing, [indexer.id]: false };
     }
@@ -70,7 +71,7 @@
       toDelete = null;
       await load();
     } catch (err) {
-      notify('error', toApiError(err).message);
+      notify('error', errorMessage(err));
     } finally {
       deleting = false;
     }

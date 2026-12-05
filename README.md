@@ -38,6 +38,9 @@ Download → Test → Install** — with a strong focus on safety:
 6. **Install** the game if you decide to, then **play** it from your library with play-time
    tracking.
 
+Everything GameDweller does is recorded in the **Activity** tab, with direct access to the
+analysis and test reports.
+
 Verdicts are deliberately honest: GameDweller never claims that something is "safe". The
 best possible outcome is *"nothing suspicious detected during the test"*, and every report
 reminds you of the limits of a sandbox test.
@@ -106,7 +109,12 @@ cargo test --workspace
 pnpm check; pnpm lint; pnpm test
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the code organisation and
+To use the **Test** feature from a development build, build the probe as well
+(`cargo build -p gd-probe`): the application looks for `gd-probe.exe` next to itself.
+
+See [docs/architecture.md](docs/architecture.md) for the code organisation,
+[docs/security-rules.md](docs/security-rules.md) for the security checks and rules,
+[docs/sandboxie.md](docs/sandboxie.md) for the Sandboxie integration and
 [docs/contributing.md](docs/contributing.md) for the Git workflow.
 
 ## Roadmap
