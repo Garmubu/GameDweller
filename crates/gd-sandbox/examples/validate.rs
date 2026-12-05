@@ -168,6 +168,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         BOX_NAME,
     );
 
+    // Diagnostics: exit code propagation and window options.
+    let mut plain = sandboxie.start_in_box(
+        BOX_NAME,
+        Path::new("cmd.exe"),
+        &["/c".to_owned(), "exit 5".to_owned()],
+        StartOptions {
+            wait: true,
+            hide_window: false,
+        },
+    )?;
+    let plain_code = plain.wait()?.code().unwrap_or(-1);
+    let hidden_code = run_boxed(&sandboxie, "cmd.exe", &["/c", "exit 5"])?;
+    report.check(
+        Level::Info,
+        "Exit code of a boxed program is returned by Start.exe /wait",
+        plain_code == 5 && hidden_code == 5,
+        format!("visible {plain_code}, hidden {hidden_code}"),
+    );
+
     // File redirection.
     let marker = system_root().join("gd_validation.txt");
     let code = run_boxed(
@@ -190,6 +209,25 @@ fn main() -> Result<(), Box<dyn Error>> {
             redirected.is_file()
         ),
     );
+
+    let mut tree = Vec::new();
+    let mut stack = vec![box_folder.clone()];
+    while let Some(dir) = stack.pop() {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path.clone());
+                }
+                if let Ok(relative) = path.strip_prefix(&box_folder) {
+                    tree.push(relative.display().to_string());
+                }
+            }
+        }
+    }
+    tree.sort();
+    tree.truncate(40);
+    println!("Box folder content: {tree:?}");
 
     // Registry redirection (HKLM, possible thanks to the simulated administrator rights).
     let key = r"HKLM\SOFTWARE\GameDwellerValidation";
@@ -332,6 +370,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let logged = std::fs::read_to_string(&message_log).unwrap_or_default();
+    println!("Sandboxie log:\n{logged}");
     let box_lines: Vec<&str> = logged
         .lines()
         .filter(|line| line.contains(BOX_NAME))
