@@ -138,6 +138,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         ),
     );
     let root = status.root.clone().ok_or("Sandboxie folder not found")?;
+    let helper = std::env::current_exe()?
+        .with_file_name("box_helper.exe")
+        .display()
+        .to_string();
     let sandboxie = Sandboxie::new(&root);
 
     let work = std::env::temp_dir().join("gd-sandbox-validation");
@@ -198,6 +202,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     let plain_code = plain.wait()?.code().unwrap_or(-1);
     let hidden_code = run_boxed(&sandboxie, "cmd.exe", &["/c", "exit 5"])?;
+    let console_write = run_boxed(
+        &sandboxie,
+        "cmd.exe",
+        &[
+            "/c",
+            &format!(
+                "echo boxed> \"{}\"",
+                system_root().join("gd_console.txt").display()
+            ),
+        ],
+    )?;
+    report.check(
+        Level::Info,
+        "Console programs can write in the box",
+        console_write == 0,
+        format!("exit {console_write}"),
+    );
     report.check(
         Level::Info,
         "Exit code of a boxed program is returned by Start.exe /wait",
@@ -209,8 +230,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let marker = system_root().join("gd_validation.txt");
     let code = run_boxed(
         &sandboxie,
-        "cmd.exe",
-        &["/c", &format!("echo boxed> \"{}\"", marker.display())],
+        &helper,
+        &["write-file", &marker.display().to_string()],
     )?;
     let redirected = box_folder
         .join("drive")
@@ -251,8 +272,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let key = r"HKLM\SOFTWARE\GameDwellerValidation";
     let code = run_boxed(
         &sandboxie,
-        "reg.exe",
-        &["add", key, "/v", "Run", "/d", "1", "/f"],
+        &helper,
+        &["write-registry", r"SOFTWARE\GameDwellerValidation"],
     )?;
     let real_key = run_host("reg.exe", &["query", key]) == 0;
     report.check(
@@ -304,7 +325,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     report.check(
         Level::Required,
         "Internet access is blocked in the box",
-        host == 0 && code != 0,
+        host == 0 && code == 1,
         format!("host exit {host}, box exit {code}"),
     );
 
@@ -335,8 +356,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Processes of the box.
     let _sleeper = sandboxie.start_in_box(
         BOX_NAME,
-        Path::new("ping.exe"),
-        &["-n".to_owned(), "60".to_owned(), "127.0.0.1".to_owned()],
+        Path::new(&helper),
+        &["sleep".to_owned(), "60".to_owned()],
         StartOptions {
             wait: false,
             hide_window: false,

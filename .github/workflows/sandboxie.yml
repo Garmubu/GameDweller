@@ -44,5 +44,6 @@ jobs:
       - name: Validate the box settings
         shell: pwsh
         run: |
+          cargo build --locked -p gd-sandbox --example box_helper
           $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
           cargo run --locked -p gd-sandbox --example validate -- "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json
