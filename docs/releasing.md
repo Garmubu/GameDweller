@@ -5,7 +5,10 @@
    - `Cargo.toml` → `[workspace.package] version`
    - `src-tauri/tauri.conf.json` → `version`
    - `package.json` → `version`
-2. Merge that branch into `main` through a pull request.
+2. Merge that branch into `main` through a pull request. When the packaging changed
+   (Tauri configuration, icons, scripts, release workflow), the `Bundle check` workflow
+   builds the installers on the `feature/` branch without the update signature; it can
+   also be started by hand.
 3. Create `release/X.Y.Z` from `main` and push it.
 
 The `Release` workflow then:
@@ -39,4 +42,5 @@ copy in a password manager. These keys are unrelated to Windows code signing.
 
 Edit `scripts/sandboxie.json` (version, download URL, file name, SHA-256) after checking the
 release on <https://github.com/sandboxie-plus/Sandboxie/releases>, then validate the box
-settings described in [security-rules.md](security-rules.md) against the new version.
+settings against the new version with the `Sandboxie validation` and `Isolated test end
+to end` workflows (see [sandboxie.md](sandboxie.md)).

@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
+First public version, for Windows 10 and 11 (x64), every edition including Home. The
+installers are not code-signed yet: on first launch, SmartScreen shows an "unknown
+publisher" warning (*More info* → *Run anyway*).
+
 ### Added
 
 - Project foundation: Rust workspace (edition 2024) with the business crates, Tauri 2
@@ -86,3 +92,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "safe"), detections with evidence, installation outcome in the box, durations,
   resources, network attempts, blocked actions, launched processes, limits; then
   *Install*, *Delete the download* or *Look for another release*.
+- Activity tab: chronological log of searches, downloads, analyses, tests, installations,
+  game sessions, configuration changes and errors, with filters by event type and by
+  game, infinite scrolling over a virtualised list, live refresh and direct access to the
+  analysis and test reports. Events older than 180 days are removed.
+- Translated, explicit error messages for every error returned by the application.
+- Packaging check workflow building the installers before a release.
+
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Garmubu/GameDweller/releases/tag/v0.1.0
