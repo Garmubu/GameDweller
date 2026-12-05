@@ -69,6 +69,42 @@ jobs:
         shell: pwsh
         run: Get-ChildItem -Recurse target/release/bundle -Include *.exe, *.msi | Select-Object FullName, Length
 
+      - name: Smoke test of the installed application
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'GameDweller\GameDweller.exe'
+          if (-not (Test-Path $exe)) { throw "GameDweller.exe not found at $exe after the installation" }
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 30
+          if ($process.HasExited) { throw "GameDweller exited during startup (code $($process.ExitCode))" }
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bitmap.Save((Join-Path (Resolve-Path smoke) 'screenshot.png'))
+          } catch {
+            Write-Warning "No screenshot: $_"
+          }
+          $database = Join-Path $env:APPDATA 'io.github.garmubu.gamedweller\gamedweller.db'
+          if (-not (Test-Path $database)) { throw "The database was not created at $database" }
+          $logs = Join-Path $env:LOCALAPPDATA 'io.github.garmubu.gamedweller\logs'
+          Get-ChildItem $logs -File | ForEach-Object { Get-Content $_.FullName } | Tee-Object -FilePath smoke/app.log
+          Stop-Process -Id $process.Id
+          Write-Host 'GameDweller started, created its database and kept running.'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v4
         with:
           name: installers
