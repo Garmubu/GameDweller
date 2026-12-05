@@ -1,17 +1,385 @@
 //! Sandbox probe used by the "Test" feature.
 //!
-//! * `gd-probe install …` runs inside the Sandboxie box and performs the real installation
-//!   procedure, then launches the detected main executable.
-//! * `gd-probe monitor …` runs elevated outside the box and records ETW events of the
-//!   boxed processes.
+//! * `gd-probe install …` runs inside the Sandboxie box: it performs the real
+//!   installation procedure (`gd-install`, as in production), then launches the detected
+//!   main executable for the execution phase.
+//! * `gd-probe monitor …` runs elevated outside the box and records the behaviour of the
+//!   box processes (ETW, resource usage, Sandboxie messages).
+//!
+//! The probe has no console window; results are written to JSON files.
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use gd_install::{InstallMode, InstallRequest};
+use gd_monitor::model::{ProbeError, ProbeInstall, ProbeResult, now_ms};
+
+/// Command line options: `--name value` pairs (repeatable).
+struct Options(HashMap<String, Vec<String>>);
+
+impl Options {
+    fn parse(args: impl Iterator<Item = String>) -> Result<Self> {
+        let mut map: HashMap<String, Vec<String>> = HashMap::new();
+        let mut args = args.peekable();
+        while let Some(arg) = args.next() {
+            let Some(name) = arg.strip_prefix("--") else {
+                bail!("unexpected argument {arg}");
+            };
+            let value = args
+                .next()
+                .with_context(|| format!("missing value for --{name}"))?;
+            map.entry(name.to_owned()).or_default().push(value);
+        }
+        Ok(Options(map))
+    }
+
+    fn get(&self, name: &str) -> Result<&str> {
+        self.0
+            .get(name)
+            .and_then(|values| values.last())
+            .map(String::as_str)
+            .with_context(|| format!("missing --{name}"))
+    }
+
+    fn path(&self, name: &str) -> Result<PathBuf> {
+        self.get(name).map(PathBuf::from)
+    }
+
+    fn seconds(&self, name: &str, default: u64) -> u64 {
+        self.get(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    }
+
+    fn all(&self, name: &str) -> Vec<String> {
+        self.0.get(name).cloned().unwrap_or_default()
+    }
+}
+
+/// Writes a JSON file through a temporary file, so that readers never see half of it.
+fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, serde_json::to_vec_pretty(value)?)?;
+    std::fs::rename(&temporary, path)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------
+// install (inside the box)
+// ---------------------------------------------------------------------------------------
+
+fn install(options: &Options) -> Result<()> {
+    let result_path = options.path("result")?;
+    let mut result = ProbeResult {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        started_at: now_ms(),
+        ..ProbeResult::default()
+    };
+    write_json(&result_path, &result)?;
+
+    let request = InstallRequest {
+        source: options.path("source")?,
+        target: options.path("target")?,
+        work_dir: options.path("work")?,
+        title: options.get("title")?.to_owned(),
+        mode: if options.get("mode").ok() == Some("interactive") {
+            InstallMode::Interactive
+        } else {
+            InstallMode::Silent
+        },
+        interactive_fallback: true,
+        // Administrator rights are simulated by Sandboxie: the manifest request is
+        // ignored and no elevation is ever asked.
+        allow_elevation: false,
+        run_as_invoker: true,
+        installer_timeout: Some(Duration::from_secs(options.seconds("install-timeout", 900))),
+        excluded: options
+            .all("exclude")
+            .into_iter()
+            .map(PathBuf::from)
+            .collect(),
+    };
+    result.install_started_at = Some(now_ms());
+    write_json(&result_path, &result)?;
+    let outcome = gd_install::install(&request, &gd_install::progress::Silent);
+    result.install_finished_at = Some(now_ms());
+    let executable = match outcome {
+        Ok(outcome) => {
+            let best = outcome.executables.best().map(|exe| exe.path.clone());
+            result.install = Some(ProbeInstall {
+                steps: outcome.kinds_label(),
+                interactive: outcome.interactive,
+                executable: best.as_ref().map(|path| path.display().to_string()),
+                ambiguous: outcome.executables.ambiguous,
+            });
+            best
+        }
+        Err(error) => {
+            result.install_error = Some(ProbeError {
+                code: error.code().to_owned(),
+                message: error.to_string(),
+            });
+            None
+        }
+    };
+    write_json(&result_path, &result)?;
+
+    if let Some(executable) = executable {
+        result.run_started_at = Some(now_ms());
+        write_json(&result_path, &result)?;
+        match game::run(
+            &executable,
+            Duration::from_secs(options.seconds("run-secs", 180)),
+        ) {
+            Ok(still_running) => result.still_running = still_running,
+            Err(error) => result.run_error = Some(format!("{error:#}")),
+        }
+        result.run_finished_at = Some(now_ms());
+    }
+    result.finished_at = now_ms();
+    write_json(&result_path, &result)
+}
+
+#[cfg(windows)]
+mod game {
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    use anyhow::{Context, Result};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
+    };
+    use windows::core::PCWSTR;
+
+    struct Job(HANDLE);
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: the job handle is owned and closed once.
+            let _ = unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    /// Runs the game for `duration`, then stops its process tree. Returns whether it
+    /// was still running.
+    pub fn run(executable: &Path, duration: Duration) -> Result<bool> {
+        use std::os::windows::io::AsRawHandle;
+
+        let directory = executable.parent().unwrap_or(executable);
+        let mut child = std::process::Command::new(executable)
+            .current_dir(directory)
+            .env("__COMPAT_LAYER", "RunAsInvoker")
+            .spawn()
+            .with_context(|| format!("cannot start {}", executable.display()))?;
+        // SAFETY: unnamed job without security attributes.
+        let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }
+            .ok()
+            .map(Job);
+        if let Some(job) = &job {
+            // SAFETY: valid job and process handles.
+            let _ = unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) };
+        }
+        let started = Instant::now();
+        while started.elapsed() < duration {
+            if child.try_wait()?.is_some() && job.is_none() {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let still_running = child.try_wait()?.is_none();
+        if let Some(job) = &job {
+            // SAFETY: valid job handle.
+            let _ = unsafe { TerminateJobObject(job.0, 1) };
+        }
+        let _ = child.kill();
+        Ok(still_running)
+    }
+}
+
+#[cfg(not(windows))]
+mod game {
+    use std::path::Path;
+    use std::time::Duration;
+
+    use anyhow::{Result, bail};
+
+    pub fn run(_executable: &Path, _duration: Duration) -> Result<bool> {
+        bail!("games can only be started on Windows")
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// monitor (elevated, outside of the box)
+// ---------------------------------------------------------------------------------------
+
+#[cfg(windows)]
+mod monitor {
+    use std::path::Path;
+    use std::time::Duration;
+
+    use anyhow::Result;
+    use gd_monitor::collector::{Collector, sandboxie_api};
+    use serde_json::json;
+
+    use super::{Options, write_json};
+
+    const SERVICE_KEY: &str = r"HKLM\SYSTEM\CurrentControlSet\Services\SbieSvc";
+
+    fn reg(args: &[&str]) -> Option<String> {
+        use std::os::windows::process::CommandExt;
+        /// `CREATE_NO_WINDOW`.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let output = std::process::Command::new("reg.exe")
+            .args(args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    /// Current `LogFile` value of the Sandboxie service, if any.
+    fn current_log_setting() -> Option<String> {
+        let output = reg(&["query", SERVICE_KEY, "/v", "LogFile"])?;
+        output.lines().find_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("LogFile")
+                .and_then(|rest| rest.trim().strip_prefix("REG_SZ"))
+                .map(|value| value.trim().to_owned())
+        })
+    }
+
+    pub fn run(options: &Options) -> Result<()> {
+        let box_name = options.get("box")?.to_owned();
+        let output_path = options.path("output")?;
+        let ready_path = options.path("ready")?;
+        let stop_path = options.path("stop")?;
+        let max = Duration::from_secs(options.seconds("max-secs", 3600));
+
+        // Sandboxie messages of the test, written by the service (read for each message).
+        let previous_log = current_log_setting();
+        let log_set = match options.get("log") {
+            Ok(log) => reg(&[
+                "add",
+                SERVICE_KEY,
+                "/v",
+                "LogFile",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &format!("2;{log}"),
+                "/f",
+            ])
+            .is_some(),
+            Err(_) => false,
+        };
+
+        let collector = Collector::start(&box_name);
+        let api = options
+            .get("sandboxie")
+            .ok()
+            .and_then(|root| sandboxie_api(Path::new(root)));
+        let version = api.as_ref().and_then(|api| api.version());
+        write_json(
+            &ready_path,
+            &json!({ "etw": collector.is_running(), "errors": collector.errors(), "messages": log_set }),
+        )?;
+        collector.watch(api.as_ref(), &|| stop_path.exists(), max);
+        let output = collector.finish(version);
+
+        if log_set {
+            match previous_log {
+                Some(value) => {
+                    reg(&[
+                        "add",
+                        SERVICE_KEY,
+                        "/v",
+                        "LogFile",
+                        "/t",
+                        "REG_SZ",
+                        "/d",
+                        &value,
+                        "/f",
+                    ]);
+                }
+                None => {
+                    reg(&["delete", SERVICE_KEY, "/v", "LogFile", "/f"]);
+                }
+            }
+        }
+        write_json(&output_path, &output)
+    }
+}
+
+#[cfg(not(windows))]
+mod monitor {
+    use anyhow::{Result, bail};
+
+    use super::Options;
+
+    pub fn run(_options: &Options) -> Result<()> {
+        bail!("the monitor only runs on Windows")
+    }
+}
 
 fn main() {
-    let command = std::env::args().nth(1).unwrap_or_default();
-    match command.as_str() {
-        "--version" | "-V" => println!("gd-probe {}", env!("CARGO_PKG_VERSION")),
-        _ => {
-            eprintln!("usage: gd-probe <install|monitor> [options]");
-            std::process::exit(2);
+    let mut args = std::env::args().skip(1);
+    let command = args.next().unwrap_or_default();
+    let result = match command.as_str() {
+        "--version" | "-V" => {
+            println!("gd-probe {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
         }
+        "install" => Options::parse(args).and_then(|options| install(&options)),
+        "monitor" => Options::parse(args).and_then(|options| monitor::run(&options)),
+        _ => Err(anyhow::anyhow!(
+            "usage: gd-probe <install|monitor> [--option value]…"
+        )),
+    };
+    if let Err(error) = result {
+        eprintln!("gd-probe: {error:#}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_options() {
+        let options = Options::parse(
+            [
+                "--source",
+                "a",
+                "--exclude",
+                "x",
+                "--exclude",
+                "y",
+                "--run-secs",
+                "60",
+            ]
+            .into_iter()
+            .map(String::from),
+        )
+        .unwrap();
+        assert_eq!(options.get("source").unwrap(), "a");
+        assert_eq!(options.all("exclude"), vec!["x", "y"]);
+        assert_eq!(options.seconds("run-secs", 180), 60);
+        assert_eq!(options.seconds("install-timeout", 900), 900);
+        assert!(options.get("target").is_err());
+        assert!(Options::parse(["oops"].into_iter().map(String::from)).is_err());
+        assert!(Options::parse(["--source"].into_iter().map(String::from)).is_err());
     }
 }

@@ -79,6 +79,12 @@
     "sandbox_unsupported": "Opération disponible uniquement sous Windows.",
     "sandbox": {
       "installing": "Sandboxie est déjà en cours d'installation."
+    },
+    "test": {
+      "not_completed": "Le téléchargement n'est pas terminé.",
+      "already_queued": "Ce téléchargement est déjà en cours de test.",
+      "probe_missing": "La sonde de test n'est pas incluse dans cette version.",
+      "io": "Impossible de préparer le dossier du test."
     }
   },
   "settings": {
@@ -555,5 +561,46 @@
     "rar": "Archive RAR",
     "iso": "Image ISO",
     "portable": "Jeu prêt à l'emploi (copie)"
+  },
+  "test": {
+    "start": "Tester",
+    "inProgress": "Test en cours",
+    "queued": "Test ajouté à la file d'attente.",
+    "phase": {
+      "queued": "en file d'attente",
+      "preparing": "préparation de la boîte",
+      "elevation": "autorisation du collecteur",
+      "installing": "installation",
+      "running": "exécution du jeu",
+      "idle": "observation au repos",
+      "analysing": "analyse",
+      "cleaning_up": "nettoyage"
+    },
+    "remaining": "{duration} restantes au maximum",
+    "elevationHelp": "Windows demande une autorisation administrateur pour le collecteur d'événements (ETW). Sans elle, le test continue avec une observation réduite (contenu de la boîte et messages de Sandboxie uniquement).",
+    "installingHelp": "L'installeur s'exécute dans la boîte Sandboxie (bordure jaune) : rien n'est écrit sur votre machine.",
+    "stats": {
+      "processes": "Processus",
+      "files": "Fichiers écrits",
+      "executables": "Programmes écrits",
+      "registry": "Modifications du registre",
+      "network": "Tentatives réseau"
+    },
+    "installation": "Installation dans la boîte",
+    "launched": "Programme lancé",
+    "durations": "Durées",
+    "resources": "Ressources",
+    "resourcesValue": "processeur {cpu} % au maximum, mémoire {memory} Mo au maximum, {idle} % au repos sans fenêtre",
+    "collector": "Collecteur",
+    "collectorMissing": "Collecte des événements indisponible : processus, lignes de commande et accès réseau n'ont pas été observés.",
+    "networkAttempts": "Tentatives d'accès au réseau",
+    "messages": "Actions bloquées par Sandboxie",
+    "processes": "Processus lancés ({count})",
+    "errors": "Incidents pendant le test",
+    "deleteDownload": "Supprimer le téléchargement",
+    "deleteDownloadTitle": "Supprimer ce téléchargement ?",
+    "deleteDownloadMessage": "Le torrent est retiré du client et ses fichiers sont supprimés du disque.",
+    "downloadDeleted": "Téléchargement supprimé.",
+    "searchAnother": "Chercher une autre release"
   }
 }

@@ -13,3 +13,4 @@ pub mod search;
 pub mod security;
 pub mod services;
 pub mod settings;
+pub mod testing;

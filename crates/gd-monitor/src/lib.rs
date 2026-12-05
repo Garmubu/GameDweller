@@ -1,1 +1,14 @@
-//! Behaviour monitoring of sandbox tests: ETW collection, box analysis, rule engine and report.
+//! Behaviour monitoring of the isolated tests: ETW collection of the box processes,
+//! analysis of the box content (files and registry), rule engine (`rules.toml`) and
+//! report.
+
+pub mod boxfs;
+pub mod collector;
+pub mod hive;
+pub mod model;
+pub mod report;
+pub mod rules;
+
+pub use model::{MonitorOutput, ProbeResult};
+pub use report::{AnalysisInput, Phases, SandboxReport, analyze};
+pub use rules::embedded_rules;

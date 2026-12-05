@@ -1,0 +1,491 @@
+# Behaviour rules of the isolated test (Sandboxie).
+#
+# Each rule has an identifier, a category, a severity (critical, high, medium, info), the
+# source of observations it applies to and a description in French and English.
+#
+# Matching (case-insensitive): every non-empty condition must match one of its values.
+#   image         file name of the process image (exact)
+#   command_line  substrings of the command line
+#   path          substrings of the file path, registry key or process image path
+#   extension     file extensions (without the dot)
+#   value         registry value names (exact)
+#   data          substrings of the registry value data
+#   code          Sandboxie message numbers
+#   metric        computed measure (resource rules), compared to `threshold`
+#   exclude       substrings that cancel the match (path, command line or value data)
+#
+# Sources: process, file, registry, registry_key, dns, network, process_access, message,
+# resource.
+#
+# The verdict is "malicious" with at least one critical detection, "suspicious" with high
+# or medium detections, "nothing detected" otherwise. Info detections never change the
+# verdict. Every rule is documented in docs/security-rules.md.
+
+# ----------------------------------------------------------------------------------------
+# Windows Defender
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "defender_disable_command"
+category = "defender"
+severity = "critical"
+source = "process"
+command_line = ["set-mppreference", "-disablerealtimemonitoring", "-disablebehaviormonitoring", "-disableioavprotection"]
+description.fr = "Tentative de désactivation de Microsoft Defender en ligne de commande"
+description.en = "Attempt to disable Microsoft Defender from the command line"
+
+[[rules]]
+id = "defender_exclusion_command"
+category = "defender"
+severity = "critical"
+source = "process"
+command_line = ["add-mppreference", "-exclusionpath", "-exclusionprocess", "-exclusionextension"]
+description.fr = "Ajout d'une exclusion à Microsoft Defender en ligne de commande"
+description.en = "Microsoft Defender exclusion added from the command line"
+
+[[rules]]
+id = "defender_service_stop"
+category = "defender"
+severity = "critical"
+source = "process"
+command_line = ["stop windefend", "stop-service windefend", "config windefend", "delete windefend", "stop \"windefend\"", "stop sense", "stop wdnissvc"]
+description.fr = "Tentative d'arrêt du service Microsoft Defender"
+description.en = "Attempt to stop the Microsoft Defender service"
+
+[[rules]]
+id = "defender_policy"
+category = "defender"
+severity = "critical"
+source = "registry"
+path = ["hklm\\software\\policies\\microsoft\\windows defender"]
+description.fr = "Stratégie Windows Defender modifiée dans le registre"
+description.en = "Windows Defender policy changed in the registry"
+
+[[rules]]
+id = "defender_exclusion_registry"
+category = "defender"
+severity = "critical"
+source = "registry"
+path = ["hklm\\software\\microsoft\\windows defender\\exclusions"]
+description.fr = "Exclusion Windows Defender ajoutée dans le registre"
+description.en = "Windows Defender exclusion added in the registry"
+
+# ----------------------------------------------------------------------------------------
+# System changes
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "shadow_copies_deleted"
+category = "system"
+severity = "critical"
+source = "process"
+command_line = ["delete shadows", "shadowcopy delete", "resize shadowstorage", "recoveryenabled no", "delete catalog"]
+description.fr = "Suppression des clichés instantanés ou de la récupération Windows"
+description.en = "Shadow copies or Windows recovery deleted"
+
+[[rules]]
+id = "uac_disabled"
+category = "system"
+severity = "critical"
+source = "registry"
+path = ["hklm\\software\\microsoft\\windows\\currentversion\\policies\\system"]
+value = ["enablelua", "consentpromptbehavioradmin", "promptonsecuredesktop"]
+data = ["0"]
+description.fr = "Désactivation du contrôle de compte d'utilisateur (UAC)"
+description.en = "User Account Control (UAC) disabled"
+
+[[rules]]
+id = "uac_disabled_command"
+category = "system"
+severity = "critical"
+source = "process"
+command_line = ["enablelua"]
+description.fr = "Modification de l'UAC en ligne de commande"
+description.en = "User Account Control changed from the command line"
+
+[[rules]]
+id = "firewall_disabled"
+category = "system"
+severity = "critical"
+source = "process"
+command_line = ["state off", "opmode disable", "-enabled false"]
+description.fr = "Tentative de désactivation du pare-feu Windows"
+description.en = "Attempt to disable the Windows firewall"
+
+[[rules]]
+id = "firewall_changed"
+category = "system"
+severity = "medium"
+source = "process"
+image = ["netsh.exe"]
+command_line = ["firewall"]
+description.fr = "Modification du pare-feu Windows (netsh)"
+description.en = "Windows firewall changed (netsh)"
+
+[[rules]]
+id = "firewall_rules_registry"
+category = "system"
+severity = "medium"
+source = "registry"
+path = ["hklm\\system\\currentcontrolset\\services\\sharedaccess\\parameters\\firewallpolicy"]
+description.fr = "Règle de pare-feu ajoutée dans le registre"
+description.en = "Firewall rule added in the registry"
+
+[[rules]]
+id = "hosts_modified"
+category = "system"
+severity = "critical"
+source = "file"
+path = ["\\windows\\system32\\drivers\\etc\\hosts"]
+description.fr = "Modification du fichier hosts"
+description.en = "The hosts file was modified"
+
+[[rules]]
+id = "winlogon_hijack"
+category = "persistence"
+severity = "critical"
+source = "registry"
+path = ["\\software\\microsoft\\windows nt\\currentversion\\winlogon"]
+value = ["shell", "userinit", "taskman", "appsetup"]
+description.fr = "Modification du démarrage de la session Windows (Winlogon)"
+description.en = "Windows logon start-up changed (Winlogon)"
+
+[[rules]]
+id = "ifeo_debugger"
+category = "persistence"
+severity = "critical"
+source = "registry"
+path = ["\\image file execution options\\"]
+value = ["debugger", "globalflag"]
+description.fr = "Détournement du lancement d'un programme (Image File Execution Options)"
+description.en = "Program start-up hijacked (Image File Execution Options)"
+
+[[rules]]
+id = "appinit_dlls"
+category = "persistence"
+severity = "critical"
+source = "registry"
+path = ["\\windows nt\\currentversion\\windows"]
+value = ["appinit_dlls", "loadappinit_dlls"]
+description.fr = "Bibliothèque injectée dans tous les programmes (AppInit_DLLs)"
+description.en = "Library injected into every program (AppInit_DLLs)"
+
+# ----------------------------------------------------------------------------------------
+# Persistence
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "run_key"
+category = "persistence"
+severity = "high"
+source = "registry"
+path = ["\\software\\microsoft\\windows\\currentversion\\run", "\\software\\wow6432node\\microsoft\\windows\\currentversion\\run", "\\software\\microsoft\\windows\\currentversion\\policies\\explorer\\run"]
+description.fr = "Lancement automatique au démarrage de Windows (clé Run/RunOnce)"
+description.en = "Automatic start with Windows (Run/RunOnce key)"
+
+[[rules]]
+id = "startup_folder"
+category = "persistence"
+severity = "high"
+source = "file"
+path = ["\\start menu\\programs\\startup\\"]
+description.fr = "Fichier ajouté au dossier Démarrage"
+description.en = "File added to the Startup folder"
+
+[[rules]]
+id = "scheduled_task_file"
+category = "persistence"
+severity = "high"
+source = "file"
+path = ["\\windows\\system32\\tasks\\", "\\windows\\tasks\\"]
+description.fr = "Nouvelle tâche planifiée"
+description.en = "New scheduled task"
+
+[[rules]]
+id = "scheduled_task_registry"
+category = "persistence"
+severity = "high"
+source = "registry"
+path = ["\\windows nt\\currentversion\\schedule\\taskcache\\"]
+description.fr = "Tâche planifiée enregistrée (TaskCache)"
+description.en = "Scheduled task registered (TaskCache)"
+
+[[rules]]
+id = "scheduled_task_command"
+category = "persistence"
+severity = "high"
+source = "process"
+image = ["schtasks.exe"]
+command_line = ["/create", "/change"]
+description.fr = "Création d'une tâche planifiée (schtasks)"
+description.en = "Scheduled task created (schtasks)"
+
+[[rules]]
+id = "service_created"
+category = "persistence"
+severity = "medium"
+source = "registry_key"
+path = ["hklm\\system\\currentcontrolset\\services\\"]
+description.fr = "Nouveau service Windows (peut être légitime : anti-triche, pilote de manette…)"
+description.en = "New Windows service (may be legitimate: anti-cheat, controller driver…)"
+
+[[rules]]
+id = "service_command"
+category = "persistence"
+severity = "high"
+source = "process"
+image = ["sc.exe"]
+command_line = ["create", "config"]
+description.fr = "Création ou modification d'un service (sc)"
+description.en = "Service created or changed (sc)"
+
+[[rules]]
+id = "wmi_subscription"
+category = "persistence"
+severity = "high"
+source = "process"
+command_line = ["__eventfilter", "commandlineeventconsumer", "activescripteventconsumer", "__filtertoconsumerbinding"]
+description.fr = "Abonnement WMI permanent (persistance)"
+description.en = "Permanent WMI subscription (persistence)"
+
+# ----------------------------------------------------------------------------------------
+# Processes
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "powershell"
+category = "process"
+severity = "high"
+source = "process"
+image = ["powershell.exe", "pwsh.exe", "powershell_ise.exe"]
+description.fr = "PowerShell lancé par l'installeur"
+description.en = "PowerShell started by the installer"
+
+[[rules]]
+id = "encoded_command"
+category = "process"
+severity = "high"
+source = "process"
+command_line = [" -enc ", " -encodedcommand ", " -ec ", "frombase64string", " -e jab", " -e sqb"]
+description.fr = "Ligne de commande encodée ou obscurcie"
+description.en = "Encoded or obfuscated command line"
+
+[[rules]]
+id = "script_host"
+category = "process"
+severity = "high"
+source = "process"
+image = ["wscript.exe", "cscript.exe", "mshta.exe"]
+description.fr = "Exécution de script Windows (wscript, cscript, mshta)"
+description.en = "Windows script execution (wscript, cscript, mshta)"
+
+[[rules]]
+id = "download_tool"
+category = "process"
+severity = "high"
+source = "process"
+image = ["certutil.exe", "bitsadmin.exe", "curl.exe", "wget.exe"]
+description.fr = "Outil de téléchargement ou de décodage (certutil, bitsadmin, curl)"
+description.en = "Download or decoding tool (certutil, bitsadmin, curl)"
+
+[[rules]]
+id = "living_off_the_land"
+category = "process"
+severity = "medium"
+source = "process"
+image = ["regsvr32.exe", "rundll32.exe", "msbuild.exe", "installutil.exe", "regasm.exe", "regsvcs.exe", "cmstp.exe", "wmic.exe", "forfiles.exe", "msxsl.exe", "odbcconf.exe"]
+exclude = ["\\windows\\system32\\shell32.dll", "printui.dll"]
+description.fr = "Programme système détournable lancé par l'installeur (regsvr32, rundll32, wmic…)"
+description.en = "System program often abused, started by the installer (regsvr32, rundll32, wmic…)"
+
+[[rules]]
+id = "command_shell"
+category = "process"
+severity = "info"
+source = "process"
+image = ["cmd.exe"]
+description.fr = "Interpréteur de commandes lancé (fréquent chez les installeurs)"
+description.en = "Command interpreter started (common for installers)"
+
+[[rules]]
+id = "temp_executable"
+category = "files"
+severity = "medium"
+source = "process"
+path = ["\\appdata\\local\\temp\\", "\\windows\\temp\\"]
+extension = ["exe", "scr", "com"]
+exclude = ["\\is-"]
+description.fr = "Exécutable déposé dans le dossier temporaire puis lancé"
+description.en = "Executable dropped in the temporary folder and started"
+
+[[rules]]
+id = "security_tools_killed"
+category = "process"
+severity = "high"
+source = "process"
+image = ["taskkill.exe"]
+command_line = ["msmpeng", "mpcmdrun", "securityhealth", "avp", "avast", "bdagent", "mbam"]
+description.fr = "Tentative d'arrêt d'un logiciel de sécurité"
+description.en = "Attempt to stop security software"
+
+# ----------------------------------------------------------------------------------------
+# Files
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "system_folder_write"
+category = "files"
+severity = "high"
+source = "file"
+path = ["\\windows\\system32\\", "\\windows\\syswow64\\"]
+extension = ["exe", "dll", "sys", "scr", "drv", "cpl", "ocx"]
+exclude = ["\\msvcp", "\\msvcr", "\\vcruntime", "\\vcomp", "\\vccorlib", "\\concrt", "\\mfc", "\\ucrtbase", "\\api-ms-win-", "\\d3dx", "\\d3dcompiler_", "\\xinput", "\\xaudio", "\\x3daudio", "\\xapofx", "\\physx", "\\openal32", "\\wrap_oal", "\\atl1", "\\mscoree", "\\vulkan-1", "\\nvcuda", "\\msvbvm", "\\system32\\tasks\\", "\\drivers\\etc\\"]
+description.fr = "Programme ou bibliothèque écrit dans le dossier système (hors composants redistribuables courants)"
+description.en = "Program or library written to the system folder (common redistributable components excluded)"
+
+[[rules]]
+id = "driver_file"
+category = "files"
+severity = "high"
+source = "file"
+path = ["\\windows\\system32\\drivers\\"]
+extension = ["sys"]
+description.fr = "Pilote déposé dans le dossier des pilotes"
+description.en = "Driver dropped in the drivers folder"
+
+[[rules]]
+id = "appdata_executable"
+category = "files"
+severity = "medium"
+source = "file"
+path = ["\\appdata\\roaming\\", "\\programdata\\"]
+extension = ["exe", "scr", "ps1", "vbs", "js", "jse", "bat", "cmd", "hta"]
+exclude = ["\\microsoft\\windows\\start menu\\", "\\package cache\\"]
+description.fr = "Programme ou script déposé dans AppData ou ProgramData"
+description.en = "Program or script dropped in AppData or ProgramData"
+
+# ----------------------------------------------------------------------------------------
+# Network
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "dns_query"
+category = "network"
+severity = "medium"
+source = "dns"
+exclude = ["localhost", ".local"]
+description.fr = "Tentative de résolution DNS (accès Internet bloqué pendant le test)"
+description.en = "DNS resolution attempt (Internet access blocked during the test)"
+
+[[rules]]
+id = "network_connection"
+category = "network"
+severity = "medium"
+source = "network"
+exclude = ["127.0.0.1", "::1"]
+description.fr = "Tentative de connexion réseau (bloquée pendant le test)"
+description.en = "Network connection attempt (blocked during the test)"
+
+[[rules]]
+id = "internet_blocked"
+category = "network"
+severity = "medium"
+source = "message"
+code = [1307]
+description.fr = "Accès à Internet bloqué par Sandboxie"
+description.en = "Internet access blocked by Sandboxie"
+
+# ----------------------------------------------------------------------------------------
+# Blocked actions reported by Sandboxie
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "driver_load_blocked"
+category = "system"
+severity = "high"
+source = "message"
+code = [2103]
+description.fr = "Tentative de chargement d'un pilote (bloquée par Sandboxie)"
+description.en = "Attempt to load a driver (blocked by Sandboxie)"
+
+[[rules]]
+id = "service_start_blocked"
+category = "persistence"
+severity = "medium"
+source = "message"
+code = [2214, 2211]
+description.fr = "Tentative de démarrage d'un service (bloquée ou limitée par Sandboxie)"
+description.en = "Attempt to start a service (blocked or limited by Sandboxie)"
+
+[[rules]]
+id = "raw_disk_access"
+category = "system"
+severity = "high"
+source = "message"
+code = [1313]
+description.fr = "Accès direct au disque refusé"
+description.en = "Direct disk access denied"
+
+[[rules]]
+id = "network_config_blocked"
+category = "system"
+severity = "high"
+source = "message"
+code = [1314]
+description.fr = "Modification de la configuration réseau bloquée"
+description.en = "Network configuration change blocked"
+
+[[rules]]
+id = "password_change_blocked"
+category = "system"
+severity = "high"
+source = "message"
+code = [1309]
+description.fr = "Tentative de changement de mot de passe de compte bloquée"
+description.en = "Account password change attempt blocked"
+
+[[rules]]
+id = "wallpaper_change"
+category = "system"
+severity = "info"
+source = "message"
+code = [1311]
+description.fr = "Tentative de changement du fond d'écran bloquée"
+description.en = "Wallpaper change attempt blocked"
+
+# ----------------------------------------------------------------------------------------
+# Injection
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "process_injection"
+category = "injection"
+severity = "high"
+source = "process_access"
+exclude = ["\\windows\\system32\\csrss.exe", "\\windows\\system32\\conhost.exe"]
+description.fr = "Ouverture d'un processus hors de la boîte avec des droits d'écriture ou de création de thread"
+description.en = "Process outside of the box opened with write or thread creation rights"
+
+# ----------------------------------------------------------------------------------------
+# Resources
+# ----------------------------------------------------------------------------------------
+
+[[rules]]
+id = "hidden_cpu_usage"
+category = "resources"
+severity = "high"
+source = "resource"
+metric = "idle_cpu_without_window"
+threshold = 50.0
+description.fr = "Processeur fortement utilisé pendant l'observation au repos par un programme sans fenêtre (indice de mineur de cryptomonnaie)"
+description.en = "High processor usage during idle observation by a program without window (possible cryptocurrency miner)"
+
+[[rules]]
+id = "high_memory"
+category = "resources"
+severity = "info"
+source = "resource"
+metric = "peak_memory_mb"
+threshold = 8192.0
+description.fr = "Consommation mémoire très élevée"
+description.en = "Very high memory usage"

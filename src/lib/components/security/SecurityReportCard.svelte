@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  import type { SecurityReport, StaticReportDetails } from '$lib/api';
+  import type { SandboxReportDetails, SecurityReport, StaticReportDetails } from '$lib/api';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
   import { formatBytes, formatDateTime, formatDuration } from '$lib/utils/format';
 
   import DetectionList from './DetectionList.svelte';
+  import SandboxDetails from './SandboxReportDetails.svelte';
   import VerdictBadge from './VerdictBadge.svelte';
 
   interface Props {
@@ -21,6 +22,16 @@
 
   const staticDetails = $derived(
     report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
+  );
+  const sandboxDetails = $derived(
+    report.kind === 'sandbox' && report.report && 'phases' in report.report
+      ? (report.report as unknown as SandboxReportDetails)
+      : null,
+  );
+  const reportErrors = $derived(
+    report.kind === 'sandbox' && !sandboxDetails && Array.isArray(report.report?.errors)
+      ? (report.report?.errors as string[])
+      : [],
   );
   const duration = $derived(
     report.finishedAt ? formatDuration((report.finishedAt - report.startedAt) / 1000) : null,
@@ -51,7 +62,10 @@
       {#if staticDetails?.error}
         <p class="text-sm text-danger">{staticDetails.error}</p>
       {/if}
-      <DetectionList detections={report.detections} />
+      {#each reportErrors as error, index (index)}
+        <p class="text-sm text-danger">{error}</p>
+      {/each}
+      <DetectionList detections={report.detections} descriptions={sandboxDetails?.rules ?? {}} />
 
       {#if open}
         {#if staticDetails && !staticDetails.error}
@@ -133,6 +147,9 @@
               </ul>
             </div>
           {/if}
+        {/if}
+        {#if sandboxDetails}
+          <SandboxDetails details={sandboxDetails} />
         {/if}
         {@render details?.()}
       {/if}

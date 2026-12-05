@@ -13,6 +13,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { trackInstallations } from '$lib/stores/installs.svelte';
   import { appState, loadAppState } from '$lib/stores/settings.svelte';
+  import { trackTests } from '$lib/stores/tests.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { requestSearchFocus } from '$lib/stores/ui.svelte';
   import { ACTIVE_DOWNLOAD_STATES, type Download, downloadsApi } from '$lib/api';
@@ -69,9 +70,11 @@
       });
     void downloadsApi.list().then(countActive).catch(() => {});
     const stopTracking = trackInstallations();
+    const stopTests = trackTests();
     return () => {
       void unlisten.then((stop) => stop());
       stopTracking();
+      stopTests();
     };
   });
 </script>

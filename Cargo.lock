@@ -1621,6 +1621,7 @@ name = "gd-monitor"
 version = "0.1.0"
 dependencies = [
  "ferrisetw",
+ "gd-sandbox",
  "gd-security",
  "serde",
  "serde_json",

@@ -523,3 +523,78 @@ export interface SandboxieView {
   bundled: BundledInstaller | null;
   installing: boolean;
 }
+
+// ----- Isolated tests -----
+
+export type TestPhase =
+  | 'queued'
+  | 'preparing'
+  | 'elevation'
+  | 'installing'
+  | 'running'
+  | 'idle'
+  | 'analysing'
+  | 'cleaning_up';
+
+export interface TestStatus {
+  reportId: number;
+  downloadId: number;
+  gameId: number;
+  title: string;
+  phase: TestPhase;
+  phaseStartedAt: number;
+  phaseEndsAt: number | null;
+}
+
+export interface RuleDescription {
+  fr: string;
+  en: string;
+}
+
+export interface SandboxPhases {
+  installTimeoutSecs: number;
+  runSecs: number;
+  idleSecs: number;
+  startedAt: number;
+  installStartedAt: number | null;
+  installFinishedAt: number | null;
+  runStartedAt: number | null;
+  runFinishedAt: number | null;
+  idleStartedAt: number | null;
+  idleFinishedAt: number | null;
+  finishedAt: number;
+}
+
+export interface ProbeResult {
+  version: string;
+  install: { steps: string; interactive: boolean; executable: string | null; ambiguous: boolean } | null;
+  installError: { code: string; message: string } | null;
+  runError: string | null;
+  stillRunning: boolean;
+}
+
+export interface SandboxReportDetails {
+  boxName: string;
+  sandboxieVersion: string | null;
+  phases: SandboxPhases;
+  probe: ProbeResult | null;
+  errors: string[];
+  collected: boolean;
+  processes: { pid: number; parentPid: number; image: string; commandLine: string }[];
+  processCount: number;
+  filesWritten: number;
+  executablesWritten: number;
+  registryChanges: number;
+  networkAttempts: string[];
+  messages: { code: number; text: string }[];
+  resources: {
+    peakCpuPercent: number;
+    peakMemoryMb: number;
+    idleCpuWithoutWindow: number;
+    idleCpuProcess: string | null;
+  };
+  detections: Detection[];
+  rules: Record<string, RuleDescription>;
+  omitted: Record<string, number>;
+  verdict: Verdict;
+}

@@ -1,0 +1,779 @@
+//! Isolated tests in Sandboxie: queue (one test at a time), orchestration of the box, of
+//! the elevated collector and of the probe, analysis and report.
+
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
+use gd_core::downloads::{self, Download};
+use gd_core::games::{self, GameStatus};
+use gd_core::security_reports::{self, KIND_SANDBOX, VERDICT_RUNNING};
+use gd_monitor::boxfs::{self, PathMapping};
+use gd_monitor::model::{MonitorOutput, ProbeResult, now_ms};
+use gd_monitor::{AnalysisInput, Phases, SandboxReport};
+use gd_sandbox::control::{TERMINATED_AT_START, long_path};
+use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+use gd_security::verdict::Verdict;
+use serde::Serialize;
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::elevate::{ElevateError, ElevatedProcess};
+use crate::error::{CommandError, CommandResult};
+use crate::events;
+use crate::state::AppState;
+
+/// Event with the state of the tests (payload: [`TestStatus`] list).
+pub const TESTS_CHANGED: &str = "tests-changed";
+
+/// Margin added to the planned duration of the probe.
+const PROBE_MARGIN: Duration = Duration::from_secs(180);
+
+/// Step of a test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestPhase {
+    Queued,
+    Preparing,
+    /// Waiting for the administrator authorisation of the collector.
+    Elevation,
+    Installing,
+    Running,
+    Idle,
+    Analysing,
+    CleaningUp,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestStatus {
+    pub report_id: i64,
+    pub download_id: i64,
+    pub game_id: i64,
+    pub title: String,
+    pub phase: TestPhase,
+    pub phase_started_at: i64,
+    /// Planned end of the phase, when known.
+    pub phase_ends_at: Option<i64>,
+}
+
+/// Queue of the tests.
+#[derive(Default)]
+pub struct TestQueue {
+    statuses: Mutex<Vec<TestStatus>>,
+    pending: Mutex<VecDeque<i64>>,
+    cancelled: Mutex<HashSet<i64>>,
+    wake: tokio::sync::Notify,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl TestQueue {
+    pub fn snapshot(&self) -> Vec<TestStatus> {
+        lock(&self.statuses).clone()
+    }
+
+    fn contains_download(&self, download_id: i64) -> bool {
+        lock(&self.statuses)
+            .iter()
+            .any(|status| status.download_id == download_id)
+    }
+
+    fn set_phase(&self, report_id: i64, phase: TestPhase, ends_at: Option<i64>) {
+        if let Some(status) = lock(&self.statuses)
+            .iter_mut()
+            .find(|status| status.report_id == report_id)
+        {
+            status.phase = phase;
+            status.phase_started_at = now_ms();
+            status.phase_ends_at = ends_at;
+        }
+    }
+
+    fn remove(&self, report_id: i64) {
+        lock(&self.statuses).retain(|status| status.report_id != report_id);
+        lock(&self.cancelled).remove(&report_id);
+    }
+
+    fn is_cancelled(&self, report_id: i64) -> bool {
+        lock(&self.cancelled).contains(&report_id)
+    }
+
+    /// Requests the cancellation of a test. Returns `false` when it is unknown.
+    pub fn cancel(&self, report_id: i64) -> bool {
+        let known = lock(&self.statuses)
+            .iter()
+            .any(|status| status.report_id == report_id);
+        if known {
+            lock(&self.cancelled).insert(report_id);
+            self.wake.notify_one();
+        }
+        known
+    }
+}
+
+fn emit_statuses(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let _ = app.emit(TESTS_CHANGED, state.tests.snapshot());
+}
+
+/// The probe: bundled resource, or next to the application in development builds.
+fn probe_path(app: &AppHandle) -> Option<PathBuf> {
+    crate::sandbox::resource(app, "gd-probe.exe").or_else(|| {
+        std::env::current_exe()
+            .ok()
+            .map(|exe| exe.with_file_name("gd-probe.exe"))
+            .filter(|path| path.is_file())
+    })
+}
+
+/// Queues the test of a completed download. Returns the report id.
+pub async fn queue_test(app: &AppHandle, download_id: i64) -> CommandResult<i64> {
+    let state = app.state::<AppState>();
+    let download = downloads::get(&state.db, download_id).await?;
+    if download.state != downloads::state::COMPLETED {
+        return Err(CommandError::new(
+            "test.not_completed",
+            "The download is not complete.",
+        ));
+    }
+    if state.tests.contains_download(download_id) {
+        return Err(CommandError::new(
+            "test.already_queued",
+            "This download is already being tested.",
+        ));
+    }
+    let status = tauri::async_runtime::spawn_blocking(gd_sandbox::detect)
+        .await
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+    if !status.is_ready() {
+        return Err(if status.installed {
+            CommandError::new(
+                "sandbox_service_stopped",
+                "The Sandboxie service is not running.",
+            )
+        } else {
+            CommandError::new("sandbox_not_installed", "Sandboxie is not installed.")
+        });
+    }
+    if probe_path(app).is_none() {
+        return Err(CommandError::new(
+            "test.probe_missing",
+            "The test probe is not included in this build.",
+        ));
+    }
+    crate::installation::download_paths(&download)?;
+    let report_id =
+        security_reports::start(&state.db, download_id, KIND_SANDBOX, Some("sandboxie")).await?;
+    lock(&state.tests.statuses).push(TestStatus {
+        report_id,
+        download_id,
+        game_id: download.game_id,
+        title: download.game_title.clone(),
+        phase: TestPhase::Queued,
+        phase_started_at: now_ms(),
+        phase_ends_at: None,
+    });
+    lock(&state.tests.pending).push_back(report_id);
+    state.tests.wake.notify_one();
+    activity::record_quietly(
+        &state.db,
+        NewActivity::new(
+            ActivityKind::SandboxTest,
+            format!("Test of {} queued", download.release_title),
+        )
+        .game(download.game_id)
+        .data(json!({ "title": download.game_title, "release": download.release_title, "reportId": report_id })),
+    )
+    .await;
+    let _ = app.emit(events::SECURITY_CHANGED, download.game_id);
+    emit_statuses(app);
+    Ok(report_id)
+}
+
+/// Runs the queued tests one after the other, for the whole life of the application.
+pub fn start_worker(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let next = lock(&app.state::<AppState>().tests.pending).pop_front();
+            match next {
+                Some(report_id) => run(&app, report_id).await,
+                None => {
+                    let state = app.state::<AppState>();
+                    state.tests.wake.notified().await;
+                }
+            }
+        }
+    });
+}
+
+/// Paths and settings of one test.
+struct TestPlan {
+    report_id: i64,
+    download: Download,
+    box_name: String,
+    box_root: PathBuf,
+    box_folder: PathBuf,
+    test_dir: PathBuf,
+    sandboxie: Sandboxie,
+    probe: PathBuf,
+    source: PathBuf,
+    excluded: Vec<PathBuf>,
+    target: PathBuf,
+    work: PathBuf,
+    /// Probe result, as seen inside the box (`C:\gd-probe-42\result.json`).
+    result_in_box: PathBuf,
+    /// Same file in the box folder.
+    result_on_host: PathBuf,
+    install_timeout: u64,
+    run_secs: u64,
+    idle_secs: u64,
+}
+
+fn system_drive() -> String {
+    std::env::var("SystemDrive")
+        .ok()
+        .filter(|drive| drive.len() == 2 && drive.ends_with(':'))
+        .unwrap_or_else(|| "C:".to_owned())
+}
+
+async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
+    let state = app.state::<AppState>();
+    let report = security_reports::get(&state.db, report_id).await?;
+    let download = downloads::get(&state.db, report.download_id).await?;
+    let (content, excluded) = crate::installation::download_paths(&download)?;
+    let status = tauri::async_runtime::spawn_blocking(gd_sandbox::detect)
+        .await
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+    let root = status
+        .root
+        .filter(|_| status.installed)
+        .ok_or_else(|| CommandError::new("sandbox_not_installed", "Sandboxie is not installed."))?;
+    let probe = probe_path(app)
+        .ok_or_else(|| CommandError::new("test.probe_missing", "The test probe is missing."))?;
+    let settings = state.settings.read().await.clone();
+    let library = state.library_dir().await?;
+    let box_name = gd_sandbox::box_name(report_id);
+    let box_root = crate::sandbox::box_root(&state);
+    let test_dir = state.data_dir.join("tests").join(report_id.to_string());
+    std::fs::create_dir_all(&test_dir).map_err(|e| CommandError::new("test.io", e.to_string()))?;
+    std::fs::create_dir_all(&box_root).map_err(|e| CommandError::new("test.io", e.to_string()))?;
+    let drive = system_drive();
+    let result_in_box = PathBuf::from(format!("{drive}\\gd-probe-{report_id}\\result.json"));
+    let box_folder = long_path(&box_root).join(&box_name);
+    let result_on_host = box_folder
+        .join("drive")
+        .join(drive.trim_end_matches(':'))
+        .join(format!("gd-probe-{report_id}"))
+        .join("result.json");
+    Ok(TestPlan {
+        report_id,
+        box_folder,
+        box_root,
+        box_name,
+        test_dir,
+        sandboxie: Sandboxie::new(root),
+        probe,
+        source: long_path(&content),
+        excluded: excluded.iter().map(|path| long_path(path)).collect(),
+        target: long_path(&library).join(gd_install::fsops::folder_name(&download.game_title)),
+        work: long_path(&library)
+            .join(".gamedweller-work")
+            .join(format!("test-{report_id}")),
+        result_in_box,
+        result_on_host,
+        install_timeout: settings.sandbox_install_timeout_secs,
+        run_secs: settings.sandbox_run_secs,
+        idle_secs: settings.sandbox_idle_secs,
+        download,
+    })
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// Sleeps until `deadline`, returning early (`false`) when the test is cancelled.
+async fn wait_until(app: &AppHandle, report_id: i64, deadline: Instant) -> bool {
+    while Instant::now() < deadline {
+        if app.state::<AppState>().tests.is_cancelled(report_id) {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    true
+}
+
+fn set_phase(app: &AppHandle, report_id: i64, phase: TestPhase, duration: Option<Duration>) {
+    let ends_at = duration
+        .map(|duration| now_ms() + i64::try_from(duration.as_millis()).unwrap_or(i64::MAX / 2));
+    app.state::<AppState>()
+        .tests
+        .set_phase(report_id, phase, ends_at);
+    emit_statuses(app);
+}
+
+/// What happened while the box was running.
+struct Execution {
+    phases: Phases,
+    monitor: Option<MonitorOutput>,
+    monitor_error: Option<String>,
+    probe: Option<ProbeResult>,
+    probe_error: Option<String>,
+    cancelled: bool,
+}
+
+/// Starts the probe in the box, retrying when Sandboxie terminates it at start.
+async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
+    let mut arguments = vec![
+        "install".to_owned(),
+        "--source".to_owned(),
+        plan.source.display().to_string(),
+        "--target".to_owned(),
+        plan.target.display().to_string(),
+        "--work".to_owned(),
+        plan.work.display().to_string(),
+        "--title".to_owned(),
+        plan.download.game_title.clone(),
+        "--result".to_owned(),
+        plan.result_in_box.display().to_string(),
+        "--install-timeout".to_owned(),
+        plan.install_timeout.to_string(),
+        "--run-secs".to_owned(),
+        plan.run_secs.to_string(),
+    ];
+    for path in &plan.excluded {
+        arguments.push("--exclude".to_owned());
+        arguments.push(path.display().to_string());
+    }
+    let mut last_error = String::new();
+    for _ in 0..3 {
+        let mut child = plan
+            .sandboxie
+            .start_in_box(
+                &plan.box_name,
+                &plan.probe,
+                &arguments,
+                StartOptions {
+                    wait: true,
+                    hide_window: false,
+                },
+            )
+            .map_err(|error| error.to_string())?;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        match child.try_wait() {
+            Ok(None) => return Ok(child),
+            Ok(Some(status)) if status.code() == Some(TERMINATED_AT_START) => {
+                last_error = "the probe was terminated by Sandboxie at start".to_owned();
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+            Ok(Some(status)) => {
+                // The probe may have finished very quickly (nothing to install).
+                if plan.result_on_host.is_file() {
+                    return Ok(child);
+                }
+                return Err(format!("the probe exited at once ({:?})", status.code()));
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err(last_error)
+}
+
+async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> {
+    let report_id = plan.report_id;
+    let mut phases = Phases {
+        install_timeout_secs: plan.install_timeout,
+        run_secs: plan.run_secs,
+        idle_secs: plan.idle_secs,
+        started_at: now_ms(),
+        ..Phases::default()
+    };
+
+    // The box.
+    set_phase(app, report_id, TestPhase::Preparing, None);
+    let config = BoxConfig {
+        root: plan.box_root.clone(),
+        read_only: vec![plan.source.clone()],
+        block_internet: true,
+    };
+    let sandboxie = plan.sandboxie.clone();
+    let box_name = plan.box_name.clone();
+    tauri::async_runtime::spawn_blocking(move || sandboxie.create_box(&box_name, &config))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+
+    // The elevated collector.
+    set_phase(app, report_id, TestPhase::Elevation, None);
+    let total = plan.install_timeout + plan.run_secs + plan.idle_secs + PROBE_MARGIN.as_secs();
+    let output_path = plan.test_dir.join("monitor.json");
+    let ready_path = plan.test_dir.join("ready.json");
+    let stop_path = plan.test_dir.join("stop");
+    let log_path = long_path(&plan.test_dir).join("sandboxie.log");
+    let monitor_arguments = vec![
+        "monitor".to_owned(),
+        "--box".to_owned(),
+        plan.box_name.clone(),
+        "--sandboxie".to_owned(),
+        plan.sandboxie.root().display().to_string(),
+        "--output".to_owned(),
+        output_path.display().to_string(),
+        "--ready".to_owned(),
+        ready_path.display().to_string(),
+        "--stop".to_owned(),
+        stop_path.display().to_string(),
+        "--log".to_owned(),
+        log_path.display().to_string(),
+        "--max-secs".to_owned(),
+        total.to_string(),
+    ];
+    let probe = plan.probe.clone();
+    let monitor = tauri::async_runtime::spawn_blocking(move || {
+        ElevatedProcess::spawn(&probe, &monitor_arguments)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut monitor_error = None;
+    let monitor = match monitor {
+        Ok(process) => {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while !ready_path.is_file() && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            if !ready_path.is_file() {
+                monitor_error = Some("the collector did not start".to_owned());
+            }
+            Some(process)
+        }
+        Err(ElevateError::Refused) => {
+            monitor_error =
+                Some("the administrator rights request for the collector was refused".to_owned());
+            None
+        }
+        Err(ElevateError::Failed(message)) => {
+            monitor_error = Some(message);
+            None
+        }
+    };
+
+    // The probe: installation, then execution of the game.
+    set_phase(
+        app,
+        report_id,
+        TestPhase::Installing,
+        Some(Duration::from_secs(plan.install_timeout)),
+    );
+    let mut probe_error = None;
+    let mut cancelled = false;
+    match start_probe(plan).await {
+        Ok(mut child) => {
+            let deadline = Instant::now()
+                + Duration::from_secs(plan.install_timeout + plan.run_secs)
+                + PROBE_MARGIN;
+            let mut running_phase = false;
+            loop {
+                if app.state::<AppState>().tests.is_cancelled(report_id) {
+                    cancelled = true;
+                    break;
+                }
+                if Instant::now() > deadline {
+                    probe_error = Some("the probe did not finish in time".to_owned());
+                    break;
+                }
+                if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+                    break;
+                }
+                if !running_phase
+                    && let Some(result) = read_json::<ProbeResult>(&plan.result_on_host)
+                    && result.run_started_at.is_some()
+                {
+                    running_phase = true;
+                    set_phase(
+                        app,
+                        report_id,
+                        TestPhase::Running,
+                        Some(Duration::from_secs(plan.run_secs)),
+                    );
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            if matches!(child.try_wait(), Ok(None)) {
+                let _ = child.kill();
+            }
+        }
+        Err(error) => probe_error = Some(error),
+    }
+    let probe_result = read_json::<ProbeResult>(&plan.result_on_host);
+    if let Some(result) = &probe_result {
+        phases.install_started_at = result.install_started_at;
+        phases.install_finished_at = result.install_finished_at;
+        phases.run_started_at = result.run_started_at;
+        phases.run_finished_at = result.run_finished_at;
+    } else if probe_error.is_none() {
+        probe_error = Some("the probe did not write its result".to_owned());
+    }
+
+    // Idle observation: what keeps running once the game is closed.
+    if !cancelled && plan.idle_secs > 0 {
+        set_phase(
+            app,
+            report_id,
+            TestPhase::Idle,
+            Some(Duration::from_secs(plan.idle_secs)),
+        );
+        phases.idle_started_at = Some(now_ms());
+        cancelled = !wait_until(
+            app,
+            report_id,
+            Instant::now() + Duration::from_secs(plan.idle_secs),
+        )
+        .await;
+        phases.idle_finished_at = Some(now_ms());
+    }
+
+    // Stop everything.
+    set_phase(app, report_id, TestPhase::Analysing, None);
+    let sandboxie = plan.sandboxie.clone();
+    let box_name = plan.box_name.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || sandboxie.terminate(&box_name)).await;
+    let _ = std::fs::write(&stop_path, b"stop");
+    let monitor_output = match monitor {
+        Some(process) => {
+            let finished = tauri::async_runtime::spawn_blocking(move || {
+                let finished = process.wait(Duration::from_secs(60));
+                if !finished {
+                    process.terminate();
+                }
+                finished
+            })
+            .await
+            .unwrap_or(false);
+            if !finished {
+                monitor_error
+                    .get_or_insert_with(|| "the collector did not stop in time".to_owned());
+            }
+            let output = read_json::<MonitorOutput>(&output_path);
+            if output.is_none() {
+                monitor_error
+                    .get_or_insert_with(|| "the collector did not write its result".to_owned());
+            }
+            output
+        }
+        None => None,
+    };
+    phases.finished_at = now_ms();
+    Ok(Execution {
+        phases,
+        monitor: monitor_output,
+        monitor_error,
+        probe: probe_result,
+        probe_error,
+        cancelled,
+    })
+}
+
+async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
+    let messages = std::fs::read(plan.test_dir.join("sandboxie.log"))
+        .map(|bytes| boxfs::parse_log(&boxfs::decode_log(&bytes), &plan.box_name))
+        .unwrap_or_default();
+    let mapping = PathMapping {
+        user_profile: std::env::var("USERPROFILE").ok(),
+        all_users: std::env::var("ALLUSERSPROFILE").ok(),
+    };
+    let result_folder = plan
+        .result_in_box
+        .parent()
+        .map(|folder| folder.display().to_string())
+        .unwrap_or_default();
+    let mut input = AnalysisInput {
+        box_name: plan.box_name.clone(),
+        box_folder: plan.box_folder.clone(),
+        mapping,
+        ignored_paths: vec![result_folder, plan.work.display().to_string()],
+        sandboxie_version: execution
+            .monitor
+            .as_ref()
+            .and_then(|monitor| monitor.sandboxie_version.clone()),
+        monitor: execution.monitor,
+        monitor_error: execution.monitor_error,
+        probe: execution.probe,
+        probe_error: execution.probe_error,
+        messages,
+        phases: execution.phases,
+        ..AnalysisInput::default()
+    };
+    let box_folder = plan.box_folder.clone();
+    let hive_work = plan.test_dir.join("hive");
+    tauri::async_runtime::spawn_blocking(move || {
+        // The box hive is unloaded by Sandboxie shortly after its last program exits.
+        let mut registry = Err(String::new());
+        for _ in 0..10 {
+            registry = gd_monitor::hive::read_box_registry_copy(&box_folder, &hive_work);
+            if registry.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        match registry {
+            Ok(entries) => input.registry = entries,
+            Err(error) => input.registry_error = Some(error),
+        }
+        match gd_monitor::embedded_rules() {
+            Ok(rules) => gd_monitor::analyze(&input, &rules),
+            Err(error) => {
+                input.probe_error = Some(format!("rules: {error}"));
+                gd_monitor::analyze(&input, &[])
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|error| {
+        tracing::error!(%error, "analysis task failed");
+        gd_monitor::analyze(&AnalysisInput::default(), &[])
+    })
+}
+
+async fn cleanup(plan: &TestPlan) {
+    let sandboxie = plan.sandboxie.clone();
+    let box_name = plan.box_name.clone();
+    let box_root = plan.box_root.clone();
+    let test_dir = plan.test_dir.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = sandboxie.remove_box(&box_name, &box_root) {
+            tracing::warn!(box_name, %error, "could not remove the test box");
+        }
+        if let Err(error) = std::fs::remove_dir_all(&test_dir) {
+            tracing::warn!(%error, "could not remove the test folder");
+        }
+    })
+    .await;
+}
+
+async fn finish_error(app: &AppHandle, report_id: i64, game_id: i64, message: &str) {
+    let state = app.state::<AppState>();
+    let _ = security_reports::finish(
+        &state.db,
+        report_id,
+        Verdict::Error.as_str(),
+        &json!([]),
+        &json!({ "errors": [message] }),
+    )
+    .await;
+    activity::record_quietly(
+        &state.db,
+        NewActivity::new(ActivityKind::SandboxTest, format!("Test failed: {message}"))
+            .game(game_id)
+            .level(ActivityLevel::Error)
+            .data(json!({ "reportId": report_id, "error": message })),
+    )
+    .await;
+}
+
+async fn run(app: &AppHandle, report_id: i64) {
+    let state = app.state::<AppState>();
+    let game_id = lock(&state.tests.statuses)
+        .iter()
+        .find(|status| status.report_id == report_id)
+        .map_or(0, |status| status.game_id);
+    if state.tests.is_cancelled(report_id) {
+        finish_error(app, report_id, game_id, "the test was cancelled").await;
+        state.tests.remove(report_id);
+        emit_statuses(app);
+        let _ = app.emit(events::SECURITY_CHANGED, game_id);
+        return;
+    }
+    match security_reports::get(&state.db, report_id).await {
+        Ok(report) if report.verdict == VERDICT_RUNNING => {}
+        _ => {
+            state.tests.remove(report_id);
+            emit_statuses(app);
+            return;
+        }
+    }
+    tracing::info!(report_id, "isolated test started");
+    match prepare(app, report_id).await {
+        Ok(plan) => {
+            let outcome = execute(app, &plan).await;
+            match outcome {
+                Ok(execution) if execution.cancelled => {
+                    cleanup(&plan).await;
+                    finish_error(app, report_id, game_id, "the test was cancelled").await;
+                }
+                Ok(execution) => {
+                    let report = analyse(&plan, execution).await;
+                    set_phase(app, report_id, TestPhase::CleaningUp, None);
+                    cleanup(&plan).await;
+                    complete(app, &plan, &report).await;
+                }
+                Err(error) => {
+                    cleanup(&plan).await;
+                    finish_error(app, report_id, game_id, &error).await;
+                }
+            }
+        }
+        Err(error) => finish_error(app, report_id, game_id, &error.message).await,
+    }
+    state.tests.remove(report_id);
+    emit_statuses(app);
+    let _ = app.emit(events::SECURITY_CHANGED, game_id);
+    let _ = app.emit(events::LIBRARY_CHANGED, game_id);
+}
+
+async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
+    let state = app.state::<AppState>();
+    let detections = serde_json::to_value(&report.detections).unwrap_or_default();
+    let full = serde_json::to_value(report).unwrap_or_default();
+    if let Err(error) = security_reports::finish(
+        &state.db,
+        plan.report_id,
+        report.verdict.as_str(),
+        &detections,
+        &full,
+    )
+    .await
+    {
+        tracing::error!(%error, "could not store the test report");
+    }
+    let game_id = plan.download.game_id;
+    if report.verdict != Verdict::Error
+        && let Ok(game) = games::get(&state.db, game_id).await
+        && game.status != GameStatus::Installed
+    {
+        let _ = games::set_status(&state.db, game_id, GameStatus::Tested, None).await;
+    }
+    let level = match report.verdict {
+        Verdict::Malicious | Verdict::Error => ActivityLevel::Error,
+        Verdict::Suspicious => ActivityLevel::Warning,
+        Verdict::NothingDetected => ActivityLevel::Success,
+    };
+    activity::record_quietly(
+        &state.db,
+        NewActivity::new(
+            ActivityKind::SandboxTest,
+            format!(
+                "Test of {}: {}",
+                plan.download.release_title,
+                report.verdict.as_str()
+            ),
+        )
+        .game(game_id)
+        .level(level)
+        .data(json!({
+            "title": plan.download.game_title,
+            "release": plan.download.release_title,
+            "verdict": report.verdict.as_str(),
+            "detections": report.detections.len(),
+            "reportId": plan.report_id,
+        })),
+    )
+    .await;
+}

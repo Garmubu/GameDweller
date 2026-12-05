@@ -1,0 +1,289 @@
+//! End-to-end check of the isolated test on a real Windows machine (run by the
+//! `sandbox-test` workflow on GitHub Actions, where the runner is an administrator).
+//!
+//! Usage: `e2e <sandboxie installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>`
+//!
+//! The fake program is "installed" by the probe in a box (a ready-to-play game that is
+//! copied), started for the execution phase, observed by the collector, then the box is
+//! analysed: the verdict must be "malicious" with the expected detections.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use gd_monitor::boxfs::{self, PathMapping};
+use gd_monitor::model::{MonitorOutput, ProbeResult, now_ms};
+use gd_monitor::{AnalysisInput, Phases};
+use gd_sandbox::control::{TERMINATED_AT_START, long_path};
+use gd_sandbox::install::{self, InstallerPin};
+use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+
+const BOX_NAME: &str = "GD_Test_901";
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [installer, pin, probe, fake] = args.as_slice() else {
+        return Err(
+            "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>".into(),
+        );
+    };
+    let pin: InstallerPin = install::read_pin(Path::new(pin))?;
+    let mut status = install::detect();
+    if !status.installed {
+        status = install::install(Path::new(installer), &pin, Duration::from_secs(600))?;
+    }
+    let root = status.root.clone().ok_or("Sandboxie folder not found")?;
+    let sandboxie = Sandboxie::new(&root);
+    let probe = long_path(Path::new(probe));
+
+    let work = long_path(&std::env::temp_dir()).join("gd-e2e");
+    let _ = std::fs::remove_dir_all(&work);
+    let source = work.join("download").join("Fake Game");
+    let boxes = work.join("boxes");
+    let test_dir = work.join("test");
+    for dir in [&source, &boxes, &test_dir] {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::copy(fake, source.join("FakeGame.exe"))?;
+    std::fs::write(source.join("data.pak"), vec![7u8; 4096])?;
+
+    let config = BoxConfig {
+        root: boxes.clone(),
+        read_only: vec![source.clone()],
+        block_internet: true,
+    };
+    sandboxie.create_box(BOX_NAME, &config)?;
+    let box_folder = long_path(&boxes).join(BOX_NAME);
+
+    // Collector (the runner already has administrator rights).
+    let output_path = test_dir.join("monitor.json");
+    let ready_path = test_dir.join("ready.json");
+    let stop_path = test_dir.join("stop");
+    let log_path = test_dir.join("sandboxie.log");
+    let mut monitor = Command::new(&probe)
+        .args(["monitor", "--box", BOX_NAME, "--sandboxie"])
+        .arg(&root)
+        .arg("--output")
+        .arg(&output_path)
+        .arg("--ready")
+        .arg(&ready_path)
+        .arg("--stop")
+        .arg(&stop_path)
+        .arg("--log")
+        .arg(&log_path)
+        .args(["--max-secs", "900"])
+        .spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !ready_path.is_file() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    println!(
+        "collector ready: {}",
+        std::fs::read_to_string(&ready_path).unwrap_or_default()
+    );
+
+    // Probe in the box.
+    let mut phases = Phases {
+        install_timeout_secs: 300,
+        run_secs: 20,
+        idle_secs: 15,
+        started_at: now_ms(),
+        ..Phases::default()
+    };
+    let target = work.join("library").join("Fake Game");
+    let result_in_box = PathBuf::from(r"C:\gd-probe-901\result.json");
+    let arguments: Vec<String> = [
+        "install",
+        "--source",
+        &source.display().to_string(),
+        "--target",
+        &target.display().to_string(),
+        "--work",
+        &work.join("library").join(".work").display().to_string(),
+        "--title",
+        "Fake Game",
+        "--result",
+        &result_in_box.display().to_string(),
+        "--install-timeout",
+        "300",
+        "--run-secs",
+        "20",
+    ]
+    .iter()
+    .map(|value| (*value).to_owned())
+    .collect();
+    let mut finished = None;
+    for _ in 0..3 {
+        let mut child = sandboxie.start_in_box(
+            BOX_NAME,
+            &probe,
+            &arguments,
+            StartOptions {
+                wait: true,
+                hide_window: false,
+            },
+        )?;
+        let started = Instant::now();
+        let code = loop {
+            if let Some(status) = child.try_wait()? {
+                break status.code();
+            }
+            if started.elapsed() > Duration::from_secs(600) {
+                let _ = child.kill();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        };
+        println!("probe exited with {code:?} after {:?}", started.elapsed());
+        if code == Some(TERMINATED_AT_START) && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_secs(3));
+            continue;
+        }
+        finished = Some(code);
+        break;
+    }
+    let result_on_host = box_folder
+        .join("drive")
+        .join("C")
+        .join("gd-probe-901")
+        .join("result.json");
+    let probe_result: Option<ProbeResult> = read_json(&result_on_host);
+    println!("probe result: {probe_result:?} (exit {finished:?})");
+    if let Some(result) = &probe_result {
+        phases.install_started_at = result.install_started_at;
+        phases.install_finished_at = result.install_finished_at;
+        phases.run_started_at = result.run_started_at;
+        phases.run_finished_at = result.run_finished_at;
+    }
+
+    phases.idle_started_at = Some(now_ms());
+    std::thread::sleep(Duration::from_secs(15));
+    phases.idle_finished_at = Some(now_ms());
+
+    sandboxie.terminate(BOX_NAME)?;
+    std::fs::write(&stop_path, b"stop")?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while monitor.try_wait()?.is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let _ = monitor.kill();
+    phases.finished_at = now_ms();
+    let monitor_output: Option<MonitorOutput> = read_json(&output_path);
+    if let Some(output) = &monitor_output {
+        println!(
+            "collector: etw {} ({:?}), {} box processes, {} events, {} samples",
+            output.etw,
+            output.etw_error,
+            output.box_pids.len(),
+            output.events.len(),
+            output.samples.len()
+        );
+    }
+
+    let messages = std::fs::read(&log_path)
+        .map(|bytes| boxfs::parse_log(&boxfs::decode_log(&bytes), BOX_NAME))
+        .unwrap_or_default();
+    let mut registry = Err(String::new());
+    for _ in 0..10 {
+        registry = gd_monitor::hive::read_box_registry_copy(&box_folder, &test_dir.join("hive"));
+        if registry.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let input = AnalysisInput {
+        box_name: BOX_NAME.to_owned(),
+        box_folder: box_folder.clone(),
+        mapping: PathMapping {
+            user_profile: std::env::var("USERPROFILE").ok(),
+            all_users: std::env::var("ALLUSERSPROFILE").ok(),
+        },
+        ignored_paths: vec![r"C:\gd-probe-901".to_owned()],
+        sandboxie_version: monitor_output
+            .as_ref()
+            .and_then(|output| output.sandboxie_version.clone()),
+        monitor: monitor_output,
+        probe: probe_result.clone(),
+        messages,
+        registry_error: registry.as_ref().err().cloned(),
+        registry: registry.unwrap_or_default(),
+        phases,
+        ..AnalysisInput::default()
+    };
+    let report = gd_monitor::analyze(&input, &gd_monitor::embedded_rules()?);
+    let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
+    println!("verdict: {:?}", report.verdict);
+    println!("detections: {rules:?}");
+    println!("errors: {:?}", report.errors);
+    println!(
+        "processes: {:?}",
+        report
+            .processes
+            .iter()
+            .map(|p| p.command_line.as_str())
+            .collect::<Vec<_>>()
+    );
+
+    let _ = sandboxie.remove_box(BOX_NAME, &boxes);
+    let _ = std::fs::remove_dir_all(&work);
+
+    let mut lines = vec![
+        "## Isolated test end to end".to_owned(),
+        String::new(),
+        format!("Verdict: `{}`", report.verdict.as_str()),
+        String::new(),
+        "| Check | Result |".to_owned(),
+        "|---|---|".to_owned(),
+    ];
+    let mut failures = 0;
+    let installed = probe_result
+        .as_ref()
+        .is_some_and(|result| result.install.is_some() && result.run_started_at.is_some());
+    let mut check = |name: &str, ok: bool| {
+        if !ok {
+            failures += 1;
+        }
+        lines.push(format!("| {name} | {} |", if ok { "PASS" } else { "FAIL" }));
+    };
+    check("probe installed and started the game", installed);
+    check(
+        "verdict is malicious",
+        report.verdict.as_str() == "malicious",
+    );
+    for rule in [
+        "run_key",
+        "scheduled_task_file",
+        "defender_exclusion_command",
+        "powershell",
+        "internet_blocked",
+    ] {
+        check(&format!("rule `{rule}` detected"), rules.contains(&rule));
+    }
+    check(
+        "collector recorded events",
+        report.collected && report.process_count > 0,
+    );
+    // DNS events are only reported for information: the lookup may be refused before
+    // the DNS client logs it (the blocked access is reported by Sandboxie instead).
+    lines.push(format!(
+        "| rule `dns_query` detected (information) | {} |",
+        if rules.contains(&"dns_query") {
+            "yes"
+        } else {
+            "no"
+        }
+    ));
+    if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        std::fs::write(summary, lines.join("\n") + "\n")?;
+    }
+    println!("{}", lines.join("\n"));
+    if failures > 0 {
+        return Err(format!("{failures} checks failed").into());
+    }
+    Ok(())
+}
