@@ -260,7 +260,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "scheduled_task_file",
         "defender_exclusion_command",
         "powershell",
-        "dns_query",
+        "internet_blocked",
     ] {
         check(&format!("rule `{rule}` detected"), rules.contains(&rule));
     }
@@ -268,6 +268,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         "collector recorded events",
         report.collected && report.process_count > 0,
     );
+    // DNS events are only reported for information: the lookup may be refused before
+    // the DNS client logs it (the blocked access is reported by Sandboxie instead).
+    lines.push(format!(
+        "| rule `dns_query` detected (information) | {} |",
+        if rules.contains(&"dns_query") {
+            "yes"
+        } else {
+            "no"
+        }
+    ));
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         std::fs::write(summary, lines.join("\n") + "\n")?;
     }
