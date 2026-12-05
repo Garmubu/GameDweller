@@ -28,6 +28,12 @@ pub struct AppState {
     pub clients: crate::torrent::ClientCache,
     /// Serialises the static analyses.
     pub analysis_lock: tokio::sync::Mutex<()>,
+    /// Installations in progress.
+    pub installs: crate::installation::InstallJobs,
+    /// Serialises the installations (installers often share system resources).
+    pub install_lock: tokio::sync::Mutex<()>,
+    /// Games started from GameDweller and still running.
+    pub running: crate::launcher::RunningGames,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub settings: RwLock<AppSettings>,
@@ -67,11 +73,22 @@ impl AppState {
             download_http,
             clients: crate::torrent::ClientCache::default(),
             analysis_lock: tokio::sync::Mutex::new(()),
+            installs: crate::installation::InstallJobs::default(),
+            install_lock: tokio::sync::Mutex::new(()),
+            running: crate::launcher::RunningGames::default(),
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),
             metadata,
         })
+    }
+
+    /// Root folder of the installations (setting or default folder).
+    pub async fn library_dir(&self) -> crate::error::CommandResult<PathBuf> {
+        match self.settings.read().await.library_dir.clone() {
+            Some(dir) => Ok(PathBuf::from(dir)),
+            None => crate::commands::app::default_library_dir(&self.app),
+        }
     }
 
     /// Language used for game metadata, following the interface language.

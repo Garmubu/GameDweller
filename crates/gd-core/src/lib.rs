@@ -12,6 +12,7 @@ pub mod downloads;
 pub mod error;
 pub mod games;
 pub mod indexers;
+pub mod installations;
 pub mod metadata_cache;
 pub mod releases;
 pub mod secrets;
