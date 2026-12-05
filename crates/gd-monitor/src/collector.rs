@@ -123,7 +123,7 @@ mod imp {
     use ferrisetw::schema_locator::SchemaLocator;
     use ferrisetw::trace::{KernelTrace, UserTrace};
     use gd_sandbox::api::SbieApi;
-    use windows::Win32::Foundation::{BOOL, CloseHandle, FILETIME, HANDLE, HWND, LPARAM, TRUE};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -132,7 +132,7 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
     };
-    use windows::core::PWSTR;
+    use windows::core::{BOOL, PWSTR};
 
     use super::*;
     use crate::model::now_ms;
@@ -222,7 +222,7 @@ mod imp {
             unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
             owners.insert(pid);
         }
-        TRUE
+        BOOL(1)
     }
 
     fn processes_with_window() -> HashSet<u32> {
@@ -352,10 +352,14 @@ mod imp {
                     on_process(&process_state, record, locator);
                 })
                 .build();
+            // A session left by an interrupted test would prevent the start.
+            let kernel_name = format!("GameDweller-{box_name}-Kernel");
+            let user_name = format!("GameDweller-{box_name}-User");
+            let _ = ferrisetw::trace::stop_trace_by_name(&kernel_name);
+            let _ = ferrisetw::trace::stop_trace_by_name(&user_name);
             let kernel = KernelTrace::new()
-                .named(format!("GameDweller-{box_name}-Kernel"))
+                .named(kernel_name)
                 .enable(process_provider)
-                .stop_if_exist(true)
                 .start_and_process()
                 .map_err(|error| errors.push(format!("kernel trace: {error:?}")))
                 .ok();
@@ -373,7 +377,7 @@ mod imp {
                 })
                 .build();
             let user = UserTrace::new()
-                .named(format!("GameDweller-{box_name}-User"))
+                .named(user_name)
                 .enable(dns)
                 .enable(audit)
                 .start_and_process()
