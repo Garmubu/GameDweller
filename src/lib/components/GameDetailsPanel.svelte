@@ -130,6 +130,14 @@
               <Icon name="library" size={16} />
               {t('discover.openInLibrary')}
             </button>
+          {:else if !details.isGame}
+            <div class="rounded-lg border border-line bg-elevated px-3 py-2 text-sm">
+              <div class="flex items-center gap-2 font-medium">
+                <Icon name="alert" size={15} class="text-warning" />
+                {t('discover.notAGame')}
+              </div>
+              <p class="mt-1 text-xs text-muted">{t('discover.notAGameHint')}</p>
+            </div>
           {:else}
             <button class="btn btn-primary" onclick={add} disabled={adding}>
               {#if adding}<Spinner size={15} class="text-accent-fg" />{:else}<Icon
@@ -140,6 +148,9 @@
             </button>
           {/if}
         </div>
+        {#if details.isGame && details.comingSoon && !details.libraryId}
+          <p class="mt-2 text-xs text-muted">{t('discover.comingSoonHint')}</p>
+        {/if}
       </div>
 
       <div class="col-span-2 space-y-6">

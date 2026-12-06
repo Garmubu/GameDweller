@@ -4,7 +4,7 @@ use gd_metadata::GameSource;
 use serde_json::json;
 use tauri::{Emitter, State};
 
-use crate::error::CommandResult;
+use crate::error::{CommandError, CommandResult};
 use crate::events;
 use crate::state::AppState;
 
@@ -17,6 +17,12 @@ pub async fn library_add(
 ) -> CommandResult<Game> {
     let language = state.metadata_language().await;
     let details = state.metadata.details(source, id, language).await?;
+    if !details.is_game {
+        return Err(CommandError::new(
+            "library.not_a_game",
+            "This product is not a game: it cannot be added to the library.",
+        ));
+    }
     let game = games::insert(&state.db, &details.to_new_game()).await?;
     activity::record_quietly(
         &state.db,

@@ -110,7 +110,8 @@
       "no_link": "This release has no download link."
     },
     "search": {
-      "no_indexers": "No enabled indexer: add some in the Indexers tab."
+      "no_indexers": "No enabled indexer: add some in the Indexers tab.",
+      "unreleased": "The game is not released yet: the search will be available on release."
     },
     "services": {
       "missing_credentials": "Enter the Client ID and the Client Secret."
@@ -162,6 +163,9 @@
       "unavailable": "The list of indexers is unavailable ({detail}). Check the Internet connection; Torznab feeds and custom definitions remain available.",
       "not_found": "The definition “{detail}” does not exist (removed from the catalog?).",
       "invalid": "Unreadable definition: {detail}"
+    },
+    "library": {
+      "not_a_game": "This product is not a game: it cannot be added to the library."
     }
   },
   "settings": {
@@ -250,7 +254,9 @@
     "to_analyze": "To analyse",
     "tested": "Tested",
     "installed": "Installed",
-    "error": "Error"
+    "error": "Error",
+    "upcoming": "Not released yet",
+    "released": "Released, to download"
   },
   "discover": {
     "title": "Discover",
@@ -272,9 +278,11 @@
     "sections": {
       "new_releases": "New releases",
       "top_sellers": "Top sellers",
-      "specials": "Specials",
       "coming_soon": "Coming soon"
-    }
+    },
+    "notAGame": "This product is not a game",
+    "notAGameHint": "Hardware, software, soundtrack, video, demo or downloadable content: GameDweller only handles games.",
+    "comingSoonHint": "Not released yet: add it now, the torrent search will be possible on release."
   },
   "library": {
     "title": "Library",
@@ -315,7 +323,12 @@
     "remove": "Remove from library",
     "removeTitle": "Remove this game?",
     "removeMessage": "{title} will be removed from the library with its search and download history.\nFiles that were already downloaded or installed are not deleted.",
-    "removed": "{title} was removed from the library."
+    "removed": "{title} was removed from the library.",
+    "unreleased": "Available from the game's release",
+    "unreleasedHint": "GameDweller checks the release date every day and will let you know when the game is out.",
+    "releasedHint": "The game is out: start the search to choose a release.",
+    "released": "{title} is out: you can start the search.",
+    "searchNow": "Search"
   },
   "services": {
     "secretsNote": "Keys are stored in the Windows Credential Manager, never in plain text on disk.",
@@ -712,7 +725,8 @@
       "game_launched": "Play",
       "indexer_changed": "Indexers",
       "settings_changed": "Settings",
-      "error": "Error"
+      "error": "Error",
+      "game_released": "Release"
     },
     "message": {
       "game_added": "{title} added to the library",
@@ -736,7 +750,8 @@
       "indexer_added": "Indexer {name} added",
       "indexer_updated": "Indexer {name} updated",
       "indexer_deleted": "Indexer {name} deleted",
-      "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed"
+      "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed",
+      "game_released": "{title} is out"
     }
   },
   "catalog": {

@@ -110,7 +110,8 @@
       "no_link": "Cette release n'a pas de lien de téléchargement."
     },
     "search": {
-      "no_indexers": "Aucun indexeur actif : ajoutez-en dans l'onglet Indexeurs."
+      "no_indexers": "Aucun indexeur actif : ajoutez-en dans l'onglet Indexeurs.",
+      "unreleased": "Le jeu n'est pas encore sorti : la recherche sera disponible à sa sortie."
     },
     "services": {
       "missing_credentials": "Indiquez le Client ID et le Client Secret."
@@ -162,6 +163,9 @@
       "unavailable": "La liste des indexeurs est indisponible ({detail}). Vérifiez la connexion à Internet ; les flux Torznab et les définitions personnelles restent utilisables.",
       "not_found": "La définition « {detail} » n'existe pas (retirée du catalogue ?).",
       "invalid": "Définition illisible : {detail}"
+    },
+    "library": {
+      "not_a_game": "Ce produit n'est pas un jeu : il ne peut pas être ajouté à la bibliothèque."
     }
   },
   "settings": {
@@ -250,7 +254,9 @@
     "to_analyze": "À analyser",
     "tested": "Testé",
     "installed": "Installé",
-    "error": "Erreur"
+    "error": "Erreur",
+    "upcoming": "Pas encore sorti",
+    "released": "Sorti, à télécharger"
   },
   "discover": {
     "title": "Découvrir",
@@ -272,9 +278,11 @@
     "sections": {
       "new_releases": "Nouveautés",
       "top_sellers": "Populaires",
-      "specials": "Promotions",
       "coming_soon": "À venir"
-    }
+    },
+    "notAGame": "Ce produit n'est pas un jeu",
+    "notAGameHint": "Matériel, logiciel, bande-son, vidéo, démo ou contenu additionnel : GameDweller ne gère que les jeux.",
+    "comingSoonHint": "Pas encore sorti : ajoutez-le maintenant, la recherche de torrents sera possible à sa sortie."
   },
   "library": {
     "title": "Bibliothèque",
@@ -315,7 +323,12 @@
     "remove": "Retirer de la bibliothèque",
     "removeTitle": "Retirer ce jeu ?",
     "removeMessage": "{title} sera retiré de la bibliothèque avec son historique de recherches et de téléchargements.\nLes fichiers déjà téléchargés ou installés ne sont pas supprimés.",
-    "removed": "{title} a été retiré de la bibliothèque."
+    "removed": "{title} a été retiré de la bibliothèque.",
+    "unreleased": "Disponible à partir de la sortie du jeu",
+    "unreleasedHint": "GameDweller vérifie la date de sortie chaque jour et vous préviendra quand le jeu sera sorti.",
+    "releasedHint": "Le jeu est sorti : lancez la recherche pour choisir une release.",
+    "released": "{title} est sorti : vous pouvez lancer la recherche.",
+    "searchNow": "Rechercher"
   },
   "services": {
     "secretsNote": "Les clés sont enregistrées dans le Gestionnaire d'identification Windows, jamais en clair sur le disque.",
@@ -712,7 +725,8 @@
       "game_launched": "Partie",
       "indexer_changed": "Indexeurs",
       "settings_changed": "Paramètres",
-      "error": "Erreur"
+      "error": "Erreur",
+      "game_released": "Sortie"
     },
     "message": {
       "game_added": "{title} ajouté à la bibliothèque",
@@ -736,7 +750,8 @@
       "indexer_added": "Indexeur {name} ajouté",
       "indexer_updated": "Indexeur {name} modifié",
       "indexer_deleted": "Indexeur {name} supprimé",
-      "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)"
+      "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)",
+      "game_released": "{title} est sorti"
     }
   },
   "catalog": {

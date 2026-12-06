@@ -1,6 +1,8 @@
 //! Metadata models shared with the interface.
 
 use gd_core::games::{GameImages, NewGame};
+
+use crate::app_types::AppType;
 use serde::{Deserialize, Serialize};
 
 /// Language of the metadata (descriptions, genres, dates).
@@ -65,7 +67,6 @@ pub struct GameSummary {
     pub cover: Option<String>,
     pub cover_fallback: Option<String>,
     pub release_date: Option<String>,
-    pub discount_percent: Option<i64>,
     /// Identifier of the game in the library, if it was already added.
     #[serde(default)]
     pub library_id: Option<i64>,
@@ -92,6 +93,16 @@ pub struct GameDetails {
     pub dlc_appids: Vec<i64>,
     #[serde(default)]
     pub library_id: Option<i64>,
+    /// Kind given by the Steam Store.
+    #[serde(default)]
+    pub app_type: Option<AppType>,
+    /// Whether the product is a game (hardware, software, soundtracks… are not).
+    #[serde(default = "is_true")]
+    pub is_game: bool,
+}
+
+fn is_true() -> bool {
+    true
 }
 
 impl GameDetails {
@@ -106,6 +117,7 @@ impl GameDetails {
             release_date_label: self.release_date_label.clone(),
             genres: self.genres.clone(),
             images: self.images.clone(),
+            coming_soon: self.coming_soon,
         }
     }
 }
@@ -114,7 +126,7 @@ impl GameDetails {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturedSection {
-    /// `new_releases`, `top_sellers`, `specials` or `coming_soon`.
+    /// `new_releases`, `top_sellers` or `coming_soon`.
     pub id: String,
     pub items: Vec<GameSummary>,
 }

@@ -3,6 +3,10 @@
 //! Entries keep their content after expiry so that the application can still show the last
 //! known data when a source is unavailable.
 
+use std::collections::HashMap;
+
+use sqlx::{QueryBuilder, Sqlite};
+
 use crate::db::Database;
 use crate::error::CoreResult;
 use crate::time::now_ms;
@@ -30,6 +34,32 @@ pub async fn get(db: &Database, key: &str) -> CoreResult<Option<CacheEntry>> {
         content,
         expires_at,
     }))
+}
+
+/// Entries stored under `keys`, in one query; missing keys are left out.
+pub async fn get_many(db: &Database, keys: &[String]) -> CoreResult<HashMap<String, CacheEntry>> {
+    let mut entries = HashMap::with_capacity(keys.len());
+    // SQLite limits the number of bound parameters.
+    for chunk in keys.chunks(500) {
+        let mut sql: QueryBuilder<'_, Sqlite> =
+            QueryBuilder::new("SELECT key, content, expires_at FROM metadata_cache WHERE key IN (");
+        let mut list = sql.separated(", ");
+        for key in chunk {
+            list.push_bind(key.as_str());
+        }
+        sql.push(")");
+        let rows: Vec<(String, String, i64)> = sql.build_query_as().fetch_all(db.pool()).await?;
+        for (key, content, expires_at) in rows {
+            entries.insert(
+                key,
+                CacheEntry {
+                    content,
+                    expires_at,
+                },
+            );
+        }
+    }
+    Ok(entries)
 }
 
 /// Stores `content` for `ttl_ms` milliseconds.
@@ -102,5 +132,18 @@ mod tests {
         put(&db, "b", "steam", "2", 60_000).await.unwrap();
         assert_eq!(clear_source(&db, "igdb").await.unwrap(), 1);
         assert!(get(&db, "b").await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn get_many_returns_the_stored_keys() {
+        let db = Database::in_memory().await.unwrap();
+        put(&db, "a", "steam", "1", 60_000).await.unwrap();
+        put(&db, "b", "steam", "2", -1).await.unwrap();
+        let keys: Vec<String> = ["a", "b", "c"].iter().map(|k| (*k).to_owned()).collect();
+        let entries = get_many(&db, &keys).await.unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries["a"].content, "1");
+        assert!(!entries["b"].is_fresh(now_ms()));
+        assert!(get_many(&db, &[]).await.unwrap().is_empty());
     }
 }

@@ -205,7 +205,7 @@
           onopen={() => open(game)}
         >
           {#snippet badge()}
-            <StatusBadge status={game.status} class="shadow-sm backdrop-blur" />
+            <StatusBadge status={game.status} releaseState={game.releaseState} class="shadow-sm backdrop-blur" />
           {/snippet}
         </GameCard>
       {/each}
@@ -237,7 +237,7 @@
                   <span class="font-medium">{game.title}</span>
                 </a>
               </td>
-              <td class="px-4 py-2"><StatusBadge status={game.status} /></td>
+              <td class="px-4 py-2"><StatusBadge status={game.status} releaseState={game.releaseState} /></td>
               <td class="px-4 py-2 text-muted">{releaseLabel(game)}</td>
               <td class="px-4 py-2 text-muted">{formatDateTime(game.addedAt, getLocale())}</td>
             </tr>

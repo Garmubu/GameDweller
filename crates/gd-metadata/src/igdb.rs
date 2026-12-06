@@ -221,6 +221,14 @@ fn convert(raw: RawGame) -> IgdbGame {
         .or(raw.screenshots.first())
         .map(|image| image_url("1080p", &image.image_id));
     let release_date = raw.first_release_date.map(unix_to_iso_date);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+        });
+    let coming_soon = raw.first_release_date.is_some_and(|date| date > now);
+    let title = raw.name.trim().to_owned();
+    let is_game = !crate::app_types::is_non_game_name(&title);
     IgdbGame {
         steam_appid,
         details: GameDetails {
@@ -228,7 +236,7 @@ fn convert(raw: RawGame) -> IgdbGame {
             source_id: raw.id,
             steam_appid: None,
             igdb_id: Some(raw.id),
-            title: raw.name.trim().to_owned(),
+            title,
             description: raw
                 .summary
                 .as_deref()
@@ -236,7 +244,7 @@ fn convert(raw: RawGame) -> IgdbGame {
                 .filter(|text| !text.is_empty()),
             release_date_label: release_date.clone(),
             release_date,
-            coming_soon: false,
+            coming_soon,
             genres: raw.genres.into_iter().map(|genre| genre.name).collect(),
             developers: Vec::new(),
             publishers: Vec::new(),
@@ -257,6 +265,8 @@ fn convert(raw: RawGame) -> IgdbGame {
             },
             dlc_appids: Vec::new(),
             library_id: None,
+            app_type: None,
+            is_game,
         },
     }
 }
@@ -270,7 +280,6 @@ impl IgdbGame {
             cover: self.details.images.cover.clone(),
             cover_fallback: self.details.images.cover_fallback.clone(),
             release_date: self.details.release_date.clone(),
-            discount_percent: None,
             library_id: None,
         }
     }

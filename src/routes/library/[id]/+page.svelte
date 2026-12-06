@@ -307,7 +307,7 @@
       <div class="min-w-0 pt-20">
         <div class="flex flex-wrap items-center gap-3">
           <h1 class="text-3xl font-semibold tracking-tight">{game.title}</h1>
-          <StatusBadge status={game.status} />
+          <StatusBadge status={game.status} releaseState={game.releaseState} />
         </div>
         {#if game.status === 'error' && game.statusDetail}
           <p class="mt-2 text-sm text-danger">{game.statusDetail}</p>
@@ -443,6 +443,23 @@
 
       {#key game.id}
         <div id="manual-search" class="scroll-mt-6"></div>
+        {#if game.releaseState === 'upcoming'}
+          <section class="card px-5 py-4">
+            <h2 class="text-base font-semibold">{t('search.title')}</h2>
+            <p class="mt-2 flex items-center gap-2 text-sm">
+              <Icon name="clock" size={15} class="text-info" />
+              {t('game.unreleased')}
+              {#if game.releaseDateLabel || game.releaseDate}<span class="text-muted">· {releaseLabel}</span>{/if}
+            </p>
+            <p class="mt-1 text-xs text-muted">{t('game.unreleasedHint')}</p>
+          </section>
+        {:else}
+        {#if game.releaseState === 'released'}
+          <p class="flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm">
+            <Icon name="check" size={15} class="text-accent-strong" />
+            {t('game.releasedHint')}
+          </p>
+        {/if}
         <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)}>
           {#snippet actions(release: Release)}
             <button
@@ -458,6 +475,7 @@
             </button>
           {/snippet}
         </ManualSearch>
+        {/if}
       {/key}
 
       {#if game.description}

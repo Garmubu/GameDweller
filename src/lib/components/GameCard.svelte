@@ -13,7 +13,6 @@
     coverFallback: string | null;
     /** Identifier of the game in the library, if any. */
     libraryId?: number | null;
-    discountPercent?: number | null;
     subtitle?: string | null;
     adding?: boolean;
     onopen: () => void;
@@ -27,7 +26,6 @@
     cover,
     coverFallback,
     libraryId = null,
-    discountPercent = null,
     subtitle = null,
     adding = false,
     onopen,
@@ -43,13 +41,6 @@
     aria-label={title}
   >
     <Cover sources={[cover, coverFallback]} alt={title} class="h-full w-full" />
-    {#if discountPercent}
-      <span
-        class="absolute top-2 left-2 rounded-md bg-success px-1.5 py-0.5 text-[11px] font-bold text-white"
-      >
-        -{discountPercent}%
-      </span>
-    {/if}
     {#if badge}
       <span class="absolute top-2 right-2">{@render badge()}</span>
     {/if}

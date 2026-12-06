@@ -1,12 +1,12 @@
 //! Metadata service: combines the sources, the local cache and the library.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gd_core::Database;
-use gd_core::games;
+use gd_core::games::{self, Game, NewGame, ReleaseState};
 use gd_core::metadata_cache;
 use gd_core::secrets::{SharedSecretStore, names};
 use gd_core::time::now_ms;
@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::RwLock;
 
+use crate::app_types::{self, AppType};
 use crate::error::{MetadataError, MetadataResult};
 use crate::http;
 use crate::igdb::{IgdbClient, IgdbCredentials, IgdbGame};
@@ -28,6 +29,27 @@ const SEARCH_TTL: Duration = Duration::from_secs(60 * 60);
 const DETAILS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const FEATURED_TTL: Duration = Duration::from_secs(30 * 60);
 const IGDB_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The kind of an application does not change.
+const TYPE_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// An application unknown to the store is asked again the next day.
+const UNKNOWN_TYPE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn type_key(appid: i64) -> String {
+    format!("steam:type:{appid}")
+}
+
+/// Keeps the games: Steam applications whose kind is a game (see [`app_types::is_game`]) and
+/// IGDB entries whose name is not a soundtrack or hardware.
+pub fn retain_games(items: &mut Vec<GameSummary>, kinds: &HashMap<i64, Option<AppType>>) {
+    items.retain(|item| match item.source {
+        GameSource::Steam => app_types::is_game(
+            item.source_id,
+            &item.title,
+            kinds.get(&item.source_id).copied().flatten(),
+        ),
+        GameSource::Igdb => !app_types::is_non_game_name(&item.title),
+    });
+}
 /// Maximum number of DLC names fetched for a game.
 const MAX_DLC: usize = 30;
 
@@ -98,6 +120,102 @@ impl MetadataService {
                 Err(error)
             }
         }
+    }
+
+    // ----- Kinds of applications -----
+
+    /// Kind of each Steam application: from the cache, otherwise from the store by batches.
+    /// `None` when the store does not describe the application or cannot be reached.
+    pub async fn app_types(&self, appids: &[i64]) -> HashMap<i64, Option<AppType>> {
+        self.app_types_with(
+            appids,
+            |batch| async move { self.steam.app_types(&batch).await },
+        )
+        .await
+    }
+
+    async fn app_types_with<F, Fut>(
+        &self,
+        appids: &[i64],
+        fetch: F,
+    ) -> HashMap<i64, Option<AppType>>
+    where
+        F: Fn(Vec<i64>) -> Fut,
+        Fut: Future<Output = MetadataResult<HashMap<i64, AppType>>>,
+    {
+        let mut unique = Vec::new();
+        for &appid in appids {
+            if !unique.contains(&appid) {
+                unique.push(appid);
+            }
+        }
+        let keys: Vec<String> = unique.iter().copied().map(type_key).collect();
+        let cached = metadata_cache::get_many(&self.db, &keys)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "cannot read the cached application kinds");
+                HashMap::new()
+            });
+        let now = now_ms();
+        let mut kinds = HashMap::with_capacity(unique.len());
+        let mut missing = Vec::new();
+        for appid in unique {
+            let known = cached
+                .get(&type_key(appid))
+                .filter(|entry| entry.is_fresh(now))
+                .and_then(|entry| serde_json::from_str::<Option<AppType>>(&entry.content).ok());
+            match known {
+                Some(kind) => {
+                    kinds.insert(appid, kind);
+                }
+                None => missing.push(appid),
+            }
+        }
+        for batch in missing.chunks(steam::ITEMS_BATCH) {
+            match fetch(batch.to_vec()).await {
+                Ok(found) => {
+                    for &appid in batch {
+                        let kind = found.get(&appid).copied();
+                        self.remember_type(appid, kind).await;
+                        kinds.insert(appid, kind);
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "cannot get the kind of the applications");
+                    for &appid in batch {
+                        kinds.insert(appid, None);
+                    }
+                }
+            }
+        }
+        kinds
+    }
+
+    async fn remember_type(&self, appid: i64, kind: Option<AppType>) {
+        let ttl = if kind.is_some() {
+            TYPE_TTL
+        } else {
+            UNKNOWN_TYPE_TTL
+        };
+        let Ok(content) = serde_json::to_string(&kind) else {
+            return;
+        };
+        if let Err(error) =
+            metadata_cache::put(&self.db, &type_key(appid), "steam", &content, ttl_ms(ttl)).await
+        {
+            tracing::warn!(%error, appid, "cannot cache the kind of an application");
+        }
+    }
+
+    /// Removes what is not a game from `items`.
+    async fn keep_games(&self, items: &mut Vec<GameSummary>) {
+        let appids: Vec<i64> = items
+            .iter()
+            .filter(|item| item.source == GameSource::Steam)
+            .map(|item| item.source_id)
+            .collect();
+        let kinds = self.app_types(&appids).await;
+        retain_games(items, &kinds);
     }
 
     // ----- IGDB configuration -----
@@ -255,6 +373,7 @@ impl MetadataService {
             tracing::warn!(%message, "game search failed");
         }
 
+        self.keep_games(&mut items).await;
         self.mark_library(&mut items).await?;
         Ok(SearchResponse {
             items,
@@ -264,18 +383,26 @@ impl MetadataService {
         })
     }
 
-    /// Highlights of the Discover page.
+    /// Highlights of the Discover page: games only, sections left empty are removed.
     pub async fn featured(&self, language: MetadataLanguage) -> MetadataResult<FeaturedResponse> {
-        let key = format!("steam:featured:{}", language.code());
+        // `v2`: the entries of version 0.1 still hold the promotions.
+        let key = format!("steam:featured:v2:{}", language.code());
         let fetched = self
             .cached(&key, "steam", FEATURED_TTL, || {
                 self.steam.featured(language)
             })
             .await?;
         let mut sections = fetched.value;
+        let appids: Vec<i64> = sections
+            .iter()
+            .flat_map(|section| section.items.iter().map(|item| item.source_id))
+            .collect();
+        let kinds = self.app_types(&appids).await;
         for section in &mut sections {
+            retain_games(&mut section.items, &kinds);
             self.mark_library(&mut section.items).await?;
         }
+        sections.retain(|section| !section.items.is_empty());
         Ok(FeaturedResponse {
             sections,
             stale: fetched.stale,
@@ -291,12 +418,18 @@ impl MetadataService {
     ) -> MetadataResult<GameDetails> {
         let mut details = match source {
             GameSource::Steam => {
-                let key = format!("steam:details:{}:{id}", language.code());
-                self.cached(&key, "steam", DETAILS_TTL, || {
-                    self.steam.details(id, language)
-                })
-                .await?
-                .value
+                // `v2`: the entries of version 0.1 do not say whether the product is a game.
+                let key = format!("steam:details:v2:{}:{id}", language.code());
+                let details = self
+                    .cached(&key, "steam", DETAILS_TTL, || {
+                        self.steam.details(id, language)
+                    })
+                    .await?
+                    .value;
+                if details.app_type.is_some() {
+                    self.remember_type(id, details.app_type).await;
+                }
+                details
             }
             GameSource::Igdb => {
                 let client = self
@@ -341,6 +474,63 @@ impl MetadataService {
             }
         }
         Ok(dlcs)
+    }
+
+    // ----- Games waiting for their release -----
+
+    /// Rereads the release of the games added before their release. Returns the games that
+    /// are now released (their state becomes [`ReleaseState::Released`]).
+    pub async fn check_releases(&self, language: MetadataLanguage) -> MetadataResult<Vec<Game>> {
+        self.check_releases_with(|game| async move { self.release_info(&game, language).await })
+            .await
+    }
+
+    async fn check_releases_with<F, Fut>(&self, fetch: F) -> MetadataResult<Vec<Game>>
+    where
+        F: Fn(Game) -> Fut,
+        Fut: Future<Output = MetadataResult<Option<NewGame>>>,
+    {
+        let mut released = Vec::new();
+        for game in games::list_upcoming(&self.db).await? {
+            let id = game.id;
+            match fetch(game).await {
+                Ok(Some(fresh)) => {
+                    let updated = games::update_metadata(&self.db, id, &fresh).await?;
+                    if updated.release_state == Some(ReleaseState::Released) {
+                        released.push(updated);
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, game = id, "cannot check the release"),
+            }
+        }
+        Ok(released)
+    }
+
+    /// Current data of a game from its source, bypassing the cache.
+    async fn release_info(
+        &self,
+        game: &Game,
+        language: MetadataLanguage,
+    ) -> MetadataResult<Option<NewGame>> {
+        if let Some(appid) = game.steam_appid {
+            let details = self.steam.details(appid, language).await?;
+            let key = format!("steam:details:v2:{}:{appid}", language.code());
+            if let Ok(content) = serde_json::to_string(&details)
+                && let Err(error) =
+                    metadata_cache::put(&self.db, &key, "steam", &content, ttl_ms(DETAILS_TTL))
+                        .await
+            {
+                tracing::debug!(%error, "cannot cache the details");
+            }
+            return Ok(Some(details.to_new_game()));
+        }
+        if let Some(id) = game.igdb_id
+            && let Some(client) = self.igdb_client().await
+        {
+            return Ok(Some(client.game(id).await?.details.to_new_game()));
+        }
+        Ok(None)
     }
 
     /// Fills `library_id` for games already in the library.
@@ -443,5 +633,116 @@ mod tests {
             .await
             .unwrap();
         assert!(response.items.is_empty());
+    }
+
+    fn summary(appid: i64, title: &str) -> GameSummary {
+        GameSummary {
+            source: GameSource::Steam,
+            source_id: appid,
+            title: title.into(),
+            cover: None,
+            cover_fallback: None,
+            release_date: None,
+            library_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn kinds_are_cached_after_the_first_call() {
+        let service = service().await;
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let fetch = |batch: Vec<i64>| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move {
+                Ok::<HashMap<i64, AppType>, MetadataError>(
+                    batch
+                        .into_iter()
+                        .filter(|appid| *appid != 3)
+                        .map(|appid| {
+                            let kind = if appid == 2 {
+                                AppType::Music
+                            } else {
+                                AppType::Game
+                            };
+                            (appid, kind)
+                        })
+                        .collect(),
+                )
+            }
+        };
+        let first = service.app_types_with(&[1, 2, 3, 1], &fetch).await;
+        assert_eq!(first.len(), 3);
+        assert_eq!(first[&1], Some(AppType::Game));
+        assert_eq!(first[&2], Some(AppType::Music));
+        assert_eq!(first[&3], None);
+        let second = service.app_types_with(&[1, 2, 3], &fetch).await;
+        assert_eq!(second, first);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn unreachable_store_keeps_the_names_rule() {
+        let service = service().await;
+        let kinds = service
+            .app_types_with(&[10, 11], |_| async {
+                Err::<HashMap<i64, AppType>, _>(MetadataError::Network("offline".into()))
+            })
+            .await;
+        let mut items = vec![
+            summary(10, "Hades"),
+            summary(11, "Hades Original Soundtrack"),
+        ];
+        retain_games(&mut items, &kinds);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Hades");
+    }
+
+    #[tokio::test]
+    async fn released_game_waits_for_the_search() {
+        let service = service().await;
+        let game = games::insert(
+            &service.db,
+            &NewGame {
+                steam_appid: Some(42),
+                title: "Future Game".into(),
+                coming_soon: true,
+                ..NewGame::default()
+            },
+        )
+        .await
+        .unwrap();
+        let still_announced = service
+            .check_releases_with(|game| async move {
+                Ok::<_, MetadataError>(Some(NewGame {
+                    title: game.title,
+                    coming_soon: true,
+                    ..NewGame::default()
+                }))
+            })
+            .await
+            .unwrap();
+        assert!(still_announced.is_empty());
+
+        let released = service
+            .check_releases_with(|game| async move {
+                Ok::<_, MetadataError>(Some(NewGame {
+                    title: game.title,
+                    release_date: Some("2026-12-04".into()),
+                    release_date_label: Some("4 déc. 2026".into()),
+                    ..NewGame::default()
+                }))
+            })
+            .await
+            .unwrap();
+        assert_eq!(released.len(), 1);
+        assert_eq!(released[0].id, game.id);
+        assert_eq!(released[0].release_state, Some(ReleaseState::Released));
+        assert_eq!(released[0].release_date.as_deref(), Some("2026-12-04"));
+        // Checked once: the game is no longer waiting.
+        let again = service
+            .check_releases_with(|_| async { Ok::<_, MetadataError>(None) })
+            .await
+            .unwrap();
+        assert!(again.is_empty());
     }
 }

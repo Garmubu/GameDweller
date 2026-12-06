@@ -68,6 +68,21 @@ definitions are data (templates, CSS selectors, filters), requests stay on the c
 Cloudflare-style protection page is reported, never bypassed. An indexer failing three times in
 a row is paused (5 minutes, then up to 24 hours); a successful test ends the pause.
 
+**Discover.** The highlights come from the Steam Store `featuredcategories` (new releases,
+top sellers, coming soon; no promotions) and the search from `storesearch`. Only games are
+shown: the kind of each application is read from `IStoreBrowseService/GetItems` (one request
+for up to 50 applications, the same `type` as `appdetails`), cached 30 days in
+`metadata_cache` (`steam:type:<appid>`). Known Valve hardware listed in
+`crates/gd-metadata/data/not-games.txt` is always excluded (the Steam Deck deposit is sold as
+a "game"), and names are checked ("Steam Deck", "Soundtrack", "OST"…) when the store gives no
+kind. The details of a product that is not a game say so and cannot be added to the library.
+
+**Games added before their release.** A game announced as *coming soon* is added with the
+`upcoming` release state: the torrent search is disabled. A task rereads its release at
+startup and every 24 hours; once released, the game becomes `released` ("Released, to
+download") and a notification invites the user to start the search. Nothing is downloaded
+automatically: the user chooses the release, which then goes through the analysis.
+
 **Download.** The release metadata is checked (risk indicators), the `.torrent` is
 fetched with the indexer secrets restored (through the Cardigann `download` block for a
 catalog site), added *stopped* to qBittorrent, its file list is

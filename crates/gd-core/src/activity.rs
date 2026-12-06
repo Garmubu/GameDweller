@@ -23,6 +23,8 @@ pub enum ActivityKind {
     SandboxTest,
     Installation,
     GameLaunched,
+    /// A game added before its release came out.
+    GameReleased,
     IndexerChanged,
     SettingsChanged,
     Error,
@@ -42,6 +44,7 @@ impl ActivityKind {
             ActivityKind::SandboxTest => "sandbox_test",
             ActivityKind::Installation => "installation",
             ActivityKind::GameLaunched => "game_launched",
+            ActivityKind::GameReleased => "game_released",
             ActivityKind::IndexerChanged => "indexer_changed",
             ActivityKind::SettingsChanged => "settings_changed",
             ActivityKind::Error => "error",

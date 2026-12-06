@@ -1,12 +1,13 @@
 //! Steam Store client (public, undocumented API — no key required).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::app_types::{self, AppType};
 use crate::dates::parse_release_date;
 use crate::error::{MetadataError, MetadataResult};
 use crate::http::check_status;
@@ -17,6 +18,12 @@ use crate::rate_limit::RateLimiter;
 use crate::text::plain_text;
 
 const STORE_API: &str = "https://store.steampowered.com/api";
+
+/// Store service giving the kind of many applications in one request.
+const STORE_ITEMS: &str = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1";
+
+/// Applications asked in one `GetItems` request.
+pub const ITEMS_BATCH: usize = 50;
 
 /// Steam CDN serving the library artwork.
 pub const STEAM_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
@@ -122,6 +129,60 @@ impl SteamClient {
             .await?;
         parse_featured(&json)
     }
+
+    /// Kind of each application (at most [`ITEMS_BATCH`] ids). Applications unknown to the
+    /// store are missing from the result.
+    pub async fn app_types(&self, appids: &[i64]) -> MetadataResult<HashMap<i64, AppType>> {
+        if appids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let input = serde_json::json!({
+            "ids": appids.iter().map(|appid| serde_json::json!({ "appid": appid })).collect::<Vec<_>>(),
+            "context": { "language": "english", "country_code": "US" },
+            "data_request": {},
+        });
+        let json = self
+            .get_json(STORE_ITEMS, &[("input_json", input.to_string())])
+            .await?;
+        Ok(parse_store_items(&json))
+    }
+}
+
+#[derive(Deserialize)]
+struct StoreItems {
+    #[serde(default)]
+    response: StoreItemsResponse,
+}
+
+#[derive(Deserialize, Default)]
+struct StoreItemsResponse {
+    #[serde(default)]
+    store_items: Vec<StoreItem>,
+}
+
+#[derive(Deserialize)]
+struct StoreItem {
+    #[serde(default)]
+    appid: Option<i64>,
+    #[serde(default)]
+    success: Option<i64>,
+    /// `EStoreAppType`; the default value (0, a game) may be left out.
+    #[serde(rename = "type", default)]
+    kind: i64,
+}
+
+/// Parses an `IStoreBrowseService/GetItems` response: kind of each application found.
+pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
+    let Ok(items) = serde_json::from_value::<StoreItems>(json.clone()) else {
+        return HashMap::new();
+    };
+    items
+        .response
+        .store_items
+        .into_iter()
+        .filter(|item| item.success == Some(1))
+        .filter_map(|item| Some((item.appid?, AppType::from_store_type(item.kind))))
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -163,7 +224,6 @@ pub fn parse_search(json: &Value) -> MetadataResult<Vec<GameSummary>> {
             cover: Some(cover_url(item.id)),
             cover_fallback: item.tiny_image.or_else(|| Some(header_url(item.id))),
             release_date: None,
-            discount_percent: None,
             library_id: None,
         })
         .collect())
@@ -232,6 +292,9 @@ pub fn parse_details(json: &Value, appid: i64) -> MetadataResult<GameDetails> {
     };
     let app: AppData = serde_json::from_value(data.clone())?;
     let appid = app.steam_appid.unwrap_or(appid);
+    let app_type = (!app.kind.trim().is_empty()).then(|| AppType::from_details_type(&app.kind));
+    let title = app.name.trim().to_owned();
+    let is_game = app_types::is_game(appid, &title, app_type);
     let label = app
         .release_date
         .as_ref()
@@ -243,7 +306,7 @@ pub fn parse_details(json: &Value, appid: i64) -> MetadataResult<GameDetails> {
         source_id: appid,
         steam_appid: Some(appid),
         igdb_id: None,
-        title: app.name.trim().to_owned(),
+        title,
         description: app
             .short_description
             .as_deref()
@@ -274,12 +337,14 @@ pub fn parse_details(json: &Value, appid: i64) -> MetadataResult<GameDetails> {
                 })
                 .collect(),
         },
-        dlc_appids: if app.kind == "dlc" {
+        dlc_appids: if app_type == Some(AppType::Dlc) {
             Vec::new()
         } else {
             app.dlc
         },
         library_id: None,
+        app_type,
+        is_game,
     })
 }
 
@@ -306,10 +371,6 @@ struct FeaturedItem {
     kind: i64,
     name: String,
     #[serde(default)]
-    discount_percent: Option<i64>,
-    #[serde(default)]
-    discounted: bool,
-    #[serde(default)]
     header_image: Option<String>,
     #[serde(default)]
     large_capsule_image: Option<String>,
@@ -317,8 +378,9 @@ struct FeaturedItem {
     windows_available: Option<bool>,
 }
 
-/// Sections displayed on the Discover page, in this order.
-pub const FEATURED_SECTIONS: [&str; 4] = ["new_releases", "top_sellers", "specials", "coming_soon"];
+/// Sections displayed on the Discover page, in this order. Promotions are left out: games are
+/// not bought through GameDweller.
+pub const FEATURED_SECTIONS: [&str; 3] = ["new_releases", "top_sellers", "coming_soon"];
 
 /// Parses a `featuredcategories` response.
 pub fn parse_featured(json: &Value) -> MetadataResult<Vec<FeaturedSection>> {
@@ -352,9 +414,6 @@ pub fn parse_featured(json: &Value) -> MetadataResult<Vec<FeaturedSection>> {
                     .or(item.header_image)
                     .or_else(|| Some(header_url(item.id))),
                 release_date: None,
-                discount_percent: item
-                    .discount_percent
-                    .filter(|percent| item.discounted && *percent > 0),
                 library_id: None,
             })
             .collect();
@@ -464,9 +523,13 @@ mod tests {
     fn featured_sections_keep_applications_in_order() {
         let json = json!({
             "specials": { "id": "cat_specials", "items": [
-                { "id": 10, "type": 0, "name": "Promo", "discounted": true, "discount_percent": 50,
-                  "large_capsule_image": "https://c/10.jpg", "windows_available": true },
-                { "id": 11, "type": 1, "name": "Package" }
+                { "id": 10, "type": 0, "name": "Promo", "discounted": true, "discount_percent": 50 }
+            ]},
+            "coming_soon": { "id": "cat_comingsoon", "items": [
+                { "id": 30, "type": 0, "name": "Soon", "large_capsule_image": "https://c/30.jpg",
+                  "windows_available": true },
+                { "id": 31, "type": 1, "name": "Package" },
+                { "id": 32, "type": 0, "name": "Mac only", "windows_available": false }
             ]},
             "new_releases": { "id": "cat_new", "items": [
                 { "id": 20, "type": 0, "name": "New" },
@@ -477,12 +540,116 @@ mod tests {
         });
         let sections = parse_featured(&json).unwrap();
         let ids: Vec<_> = sections.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["new_releases", "specials"]);
+        // No promotions: games are not bought through GameDweller.
+        assert_eq!(ids, ["new_releases", "coming_soon"]);
         assert_eq!(sections[0].items.len(), 1);
-        assert_eq!(sections[1].items[0].discount_percent, Some(50));
+        assert_eq!(sections[1].items.len(), 1);
         assert_eq!(
             sections[1].items[0].cover_fallback.as_deref(),
-            Some("https://c/10.jpg")
+            Some("https://c/30.jpg")
         );
+    }
+
+    /// Answer of `IStoreBrowseService/GetItems` recorded in December 2026 (trimmed).
+    fn store_items_fixture() -> Value {
+        json!({ "response": { "store_items": [
+            { "item_type": 0, "id": 1675200, "success": 1, "visible": true, "name": "Steam Deck",
+              "appid": 1675200, "type": 10 },
+            { "item_type": 0, "id": 1675180, "success": 1, "visible": true,
+              "name": "Steam Deck Deposit", "appid": 1675180, "type": 0, "unlisted": true },
+            { "item_type": 0, "id": 353380, "success": 1, "name": "Steam Link", "appid": 353380,
+              "type": 6 },
+            { "item_type": 0, "id": 2138330, "success": 1,
+              "name": "Cyberpunk 2077: Phantom Liberty", "appid": 2138330, "type": 4,
+              "related_items": { "parent_appid": 1091500 } },
+            { "item_type": 0, "id": 5641790, "success": 1, "name": "Corebreaker: The Sphere Demo",
+              "appid": 5641790, "type": 1 },
+            { "item_type": 0, "id": 1145360, "success": 1, "name": "Hades", "appid": 1145360,
+              "type": 0 },
+            { "item_type": 0, "id": 1206340, "success": 1, "name": "Hades Original Soundtrack",
+              "appid": 1206340, "type": 11 },
+            { "item_type": 0, "id": 431960, "success": 1, "name": "Wallpaper Engine",
+              "appid": 431960, "type": 6 },
+            { "item_type": 0, "id": 999999999, "success": 2 }
+        ]}})
+    }
+
+    #[test]
+    fn store_items_give_the_kinds() {
+        let kinds = parse_store_items(&store_items_fixture());
+        assert_eq!(kinds.len(), 8);
+        assert_eq!(kinds[&1675200], AppType::Hardware);
+        assert_eq!(kinds[&1675180], AppType::Game);
+        assert_eq!(kinds[&2138330], AppType::Dlc);
+        assert_eq!(kinds[&5641790], AppType::Demo);
+        assert_eq!(kinds[&1206340], AppType::Music);
+        assert_eq!(kinds[&431960], AppType::Software);
+        assert!(!kinds.contains_key(&999999999));
+        assert!(parse_store_items(&json!({ "response": {} })).is_empty());
+        assert!(parse_store_items(&json!([])).is_empty());
+    }
+
+    fn kinds_of(json: &Value) -> HashMap<i64, Option<AppType>> {
+        parse_store_items(json)
+            .into_iter()
+            .map(|(appid, kind)| (appid, Some(kind)))
+            .collect()
+    }
+
+    #[test]
+    fn steam_deck_is_not_shown_in_featured_sections() {
+        let json = json!({
+            "top_sellers": { "id": "cat_topsellers", "items": [
+                { "id": 1675200, "type": 0, "name": "Steam Deck", "windows_available": true },
+                { "id": 1675180, "type": 0, "name": "Steam Deck Deposit" },
+                { "id": 1145360, "type": 0, "name": "Hades", "windows_available": true },
+                { "id": 431960, "type": 0, "name": "Wallpaper Engine" },
+                { "id": 2138330, "type": 0, "name": "Cyberpunk 2077: Phantom Liberty" }
+            ]}
+        });
+        let mut sections = parse_featured(&json).unwrap();
+        assert_eq!(sections[0].items.len(), 5);
+        let kinds = kinds_of(&store_items_fixture());
+        crate::service::retain_games(&mut sections[0].items, &kinds);
+        let titles: Vec<_> = sections[0].items.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(titles, ["Hades"]);
+    }
+
+    #[test]
+    fn soundtrack_is_not_shown_in_search_results() {
+        let json = json!({
+            "total": 2,
+            "items": [
+                { "type": "app", "name": "Hades", "id": 1145360, "platforms": { "windows": true } },
+                { "type": "app", "name": "Hades Original Soundtrack", "id": 1206340,
+                  "platforms": { "windows": true } }
+            ]
+        });
+        let mut results = parse_search(&json).unwrap();
+        assert_eq!(results.len(), 2);
+        crate::service::retain_games(&mut results, &kinds_of(&store_items_fixture()));
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].source_id, 1145360);
+        // Without an answer from the store, the name gives it away.
+        let mut results = parse_search(&json).unwrap();
+        crate::service::retain_games(&mut results, &HashMap::new());
+        assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn details_tell_whether_the_product_is_a_game() {
+        let details = parse_details(&details_fixture(), 620).unwrap();
+        assert!(details.is_game);
+        assert_eq!(details.app_type, Some(AppType::Game));
+        let json = json!({ "1675200": { "success": true, "data": {
+            "type": "hardware", "name": "Steam Deck", "steam_appid": 1675200
+        }}});
+        let deck = parse_details(&json, 1675200).unwrap();
+        assert!(!deck.is_game);
+        assert_eq!(deck.app_type, Some(AppType::Hardware));
+        let json = json!({ "1206340": { "success": true, "data": {
+            "type": "music", "name": "Hades Original Soundtrack", "dlc": [1]
+        }}});
+        assert!(!parse_details(&json, 1206340).unwrap().is_game);
     }
 }

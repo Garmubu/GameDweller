@@ -1,13 +1,22 @@
 <script lang="ts">
-  import type { GameStatus } from '$lib/api';
+  import type { GameStatus, ReleaseState } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
 
   interface Props {
     status: GameStatus;
+    /** A game added before its release shows its release state instead of its status. */
+    releaseState?: ReleaseState | null;
     class?: string;
   }
 
-  let { status, class: className = '' }: Props = $props();
+  let { status, releaseState = null, class: className = '' }: Props = $props();
+
+  const releaseStyles: Record<ReleaseState, string> = {
+    upcoming: 'bg-info/15 text-info',
+    released: 'bg-accent/20 text-accent-strong',
+  };
+
+  const shownState = $derived(status === 'wanted' || status === 'searching' ? releaseState : null);
 
   const styles: Record<GameStatus, string> = {
     wanted: 'bg-subtle/20 text-muted',
@@ -23,9 +32,9 @@
 <span
   class={[
     'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase',
-    styles[status],
+    shownState ? releaseStyles[shownState] : styles[status],
     className,
   ]}
 >
-  {t(`status.${status}`)}
+  {shownState ? t(`status.${shownState}`) : t(`status.${status}`)}
 </span>

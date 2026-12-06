@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
-use gd_core::games::{self, GameStatus};
+use gd_core::games::{self, GameStatus, ReleaseState};
 use gd_core::indexers;
 use gd_core::releases::{self, NewRelease, Release};
 use gd_core::time::now_ms;
@@ -74,12 +74,21 @@ pub async fn search_releases(
     game_id: i64,
 ) -> CommandResult<ReleaseSearchResponse> {
     let game = games::get(&state.db, game_id).await?;
+    if game.release_state == Some(ReleaseState::Upcoming) {
+        return Err(CommandError::new(
+            "search.unreleased",
+            "The game is not released yet: the search is available from its release.",
+        ));
+    }
     let enabled = indexers::list_enabled(&state.db).await?;
     if enabled.is_empty() {
         return Err(CommandError::new(
             "search.no_indexers",
             "No indexer is enabled. Add one in the Indexers tab.",
         ));
+    }
+    if game.release_state == Some(ReleaseState::Released) {
+        games::set_release_state(&state.db, game_id, None).await?;
     }
     if game.status == GameStatus::Wanted {
         games::set_status(&state.db, game_id, GameStatus::Searching, None).await?;
