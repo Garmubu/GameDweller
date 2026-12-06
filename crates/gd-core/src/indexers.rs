@@ -542,7 +542,7 @@ mod tests {
         let db = Database::in_memory().await.unwrap();
         let mut settings = BTreeMap::new();
         settings.insert("sort".to_owned(), "seeders".to_owned());
-        let input = CatalogInput {
+        let site = CatalogInput {
             definition_id: "1337x".into(),
             name: " 1337x ".into(),
             url: "1337x.to".into(),
@@ -552,14 +552,9 @@ mod tests {
             enabled: true,
             trusted: false,
         };
-        let created = insert_catalog(
-            &db,
-            &input,
-            IndexerSource::Catalog,
-            &["password".to_owned()],
-        )
-        .await
-        .unwrap();
+        let created = insert_catalog(&db, &site, IndexerSource::Catalog, &["password".to_owned()])
+            .await
+            .unwrap();
         assert!(created.is_cardigann());
         assert_eq!(created.name, "1337x");
         assert_eq!(created.url, "https://1337x.to/");
@@ -579,7 +574,7 @@ mod tests {
         // a Torznab update does not touch a catalog site
         assert!(update(&db, created.id, &input("x")).await.is_err());
 
-        let mut bad = input.clone();
+        let mut bad = site.clone();
         bad.definition_id = "../x".into();
         assert!(bad.normalized().is_err());
 
