@@ -47,8 +47,6 @@ pub struct AppSettings {
     pub sandbox_run_secs: u64,
     /// Duration of the idle observation phase of a sandbox test, in seconds.
     pub sandbox_idle_secs: u64,
-    /// Base URL of the Prowlarr instance used for synchronisation, if any.
-    pub prowlarr_url: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -62,7 +60,6 @@ impl Default for AppSettings {
             sandbox_install_timeout_secs: 15 * 60,
             sandbox_run_secs: 3 * 60,
             sandbox_idle_secs: 2 * 60,
-            prowlarr_url: None,
         }
     }
 }
@@ -194,5 +191,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(load(&db).await.unwrap(), AppSettings::default());
+    }
+
+    #[tokio::test]
+    async fn prowlarr_url_of_version_0_1_is_ignored() {
+        let db = Database::in_memory().await.unwrap();
+        sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ('prowlarrUrl', '\"http://localhost:9696\"'), \
+             ('language', '\"en\"')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let settings = load(&db).await.unwrap();
+        assert_eq!(settings.language, Language::En);
     }
 }

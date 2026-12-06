@@ -15,6 +15,21 @@ Every report reminds the limits: malware can detect the sandbox, delay its actio
 act after several launches; the static analysis runs nothing and unknown malware can go
 unnoticed.
 
+## Indexers
+
+- Definitions of the catalog are data, never code: templates only read the variables given
+  to them, selectors and filters only transform text. They have no access to files or
+  commands.
+- The requests of an indexer only go to the address chosen among its links (same domain or
+  subdomain); a redirection elsewhere is refused, except for the `.torrent` file itself.
+- Passwords, API keys, passkeys and cookies are kept in the Windows Credential Manager,
+  never in the database or the logs; links are stored with placeholders instead of secrets.
+- Anti-robot protections (Cloudflare and similar) and captchas are reported to the user and
+  never bypassed.
+- Answers are limited in size (32 MiB per page, 64 MiB for the definition list).
+- Being a private tracker does not make an indexer trusted: the *trusted* flag stays a
+  manual choice, off by default.
+
 ## Before the download
 
 - Release metadata: no seeders, size inconsistent with the other results of the game,

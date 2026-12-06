@@ -19,9 +19,37 @@ pub enum IndexerError {
 
     #[error("invalid configuration: {0}")]
     Invalid(String),
+
+    #[error("the list of indexers is unavailable: {0}")]
+    DefinitionsUnavailable(String),
+
+    #[error("the definition {0:?} does not exist")]
+    DefinitionNotFound(String),
+
+    #[error("unreadable definition: {0}")]
+    InvalidDefinition(String),
+
+    #[error("{0}")]
+    Cardigann(crate::cardigann::EngineError),
 }
 
 impl IndexerError {
+    /// Variable part of the message, shown inside the translated message.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            IndexerError::Network(text)
+            | IndexerError::Api(text)
+            | IndexerError::Parse(text)
+            | IndexerError::Invalid(text)
+            | IndexerError::DefinitionsUnavailable(text)
+            | IndexerError::DefinitionNotFound(text)
+            | IndexerError::InvalidDefinition(text) => Some(text.clone()),
+            IndexerError::Status(status) => Some(status.to_string()),
+            IndexerError::Cardigann(error) => error.detail(),
+            IndexerError::Timeout => None,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             IndexerError::Network(_) => "indexer.network",
@@ -31,6 +59,10 @@ impl IndexerError {
             IndexerError::Api(_) => "indexer.api",
             IndexerError::Parse(_) => "indexer.parse",
             IndexerError::Invalid(_) => "indexer.invalid",
+            IndexerError::DefinitionsUnavailable(_) => "catalog.unavailable",
+            IndexerError::DefinitionNotFound(_) => "catalog.not_found",
+            IndexerError::InvalidDefinition(_) => "catalog.invalid",
+            IndexerError::Cardigann(error) => error.code(),
         }
     }
 }

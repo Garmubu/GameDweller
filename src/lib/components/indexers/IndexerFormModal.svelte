@@ -4,7 +4,7 @@
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { errorMessage } from '$lib/utils/errors';
+  import { errorMessage, translateError } from '$lib/utils/errors';
 
   interface Props {
     open: boolean;
@@ -22,6 +22,7 @@
   let categories = $state('4050');
   let priority = $state(25);
   let trusted = $state(false);
+  let privateTracker = $state(false);
   let enabled = $state(true);
   let saving = $state(false);
   let testing = $state(false);
@@ -38,6 +39,7 @@
     categories = (indexer?.categories ?? [4050]).join(', ');
     priority = indexer?.priority ?? 25;
     trusted = indexer?.trusted ?? false;
+    privateTracker = indexer?.private ?? false;
     enabled = indexer?.enabled ?? true;
     testResult = null;
     error = null;
@@ -58,6 +60,7 @@
       priority: Number(priority),
       enabled,
       trusted,
+      private: privateTracker,
       apiKey: apiKey.trim() === '' ? null : apiKey.trim(),
     };
   }
@@ -68,7 +71,7 @@
     try {
       testResult = await indexersApi.testForm(indexer?.id ?? null, url, apiKey.trim() || null);
     } catch (err) {
-      testResult = { ok: false, message: errorMessage(err), serverTitle: null };
+      testResult = { ok: false, message: errorMessage(err), code: null, detail: null, serverTitle: null, results: null };
     } finally {
       testing = false;
     }
@@ -88,7 +91,7 @@
   }
 </script>
 
-<Modal {open} {onclose} title={indexer ? t('indexers.editTitle') : t('indexers.addTitle')} size="max-w-xl">
+<Modal {open} {onclose} title={indexer ? t('indexers.editTitle') : t('catalog.torznab')} size="max-w-xl">
   <form
     id="indexer-form"
     class="space-y-4 px-5 py-4"
@@ -108,24 +111,22 @@
         class="input font-mono"
         bind:value={url}
         placeholder="http://127.0.0.1:9117/api/v2.0/indexers/…/results/torznab/"
-        disabled={imported}
         required
       />
-      <p class="mt-1 text-xs text-subtle">{imported ? t('indexers.importedHelp') : t('indexers.fields.urlHelp')}</p>
+      <p class="mt-1 text-xs text-subtle">{t('indexers.fields.urlHelp')}</p>
+      {#if imported}<p class="mt-1 text-xs text-subtle">{t('indexers.importedHelp')}</p>{/if}
     </div>
-    {#if !imported}
-      <div>
-        <label class="label" for="indexer-key">{t('indexers.fields.apiKey')}</label>
-        <input
-          id="indexer-key"
-          class="input font-mono"
-          type="password"
-          bind:value={apiKey}
-          autocomplete="off"
-          placeholder={indexer?.hasApiKey ? t('indexers.fields.apiKeyStored') : ''}
-        />
-      </div>
-    {/if}
+    <div>
+      <label class="label" for="indexer-key">{t('indexers.fields.apiKey')}</label>
+      <input
+        id="indexer-key"
+        class="input font-mono"
+        type="password"
+        bind:value={apiKey}
+        autocomplete="off"
+        placeholder={indexer?.hasApiKey ? t('indexers.fields.apiKeyStored') : ''}
+      />
+    </div>
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label class="label" for="indexer-categories">{t('indexers.fields.categories')}</label>
@@ -138,6 +139,13 @@
         <p class="mt-1 text-xs text-subtle">{t('indexers.fields.priorityHelp')}</p>
       </div>
     </div>
+    <label class="flex items-start gap-2 text-sm">
+      <input type="checkbox" class="mt-0.5" bind:checked={privateTracker} />
+      <span>
+        {t('indexers.fields.private')}
+        <span class="block text-xs text-subtle">{t('indexers.fields.privateHelp')}</span>
+      </span>
+    </label>
     <label class="flex items-start gap-2 text-sm">
       <input type="checkbox" class="mt-0.5" bind:checked={trusted} />
       <span>
@@ -155,7 +163,7 @@
         <Icon name={testResult.ok ? 'check' : 'alert'} size={15} />
         {testResult.ok
           ? t('indexers.testOk', { server: testResult.serverTitle ?? 'Torznab' })
-          : testResult.message}
+          : translateError(testResult.code, testResult.message ?? '', testResult.detail)}
       </p>
     {/if}
     {#if error}

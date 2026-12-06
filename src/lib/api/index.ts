@@ -4,8 +4,11 @@ import type {
   ActivityFilter,
   AppInfo,
   AppSettings,
+  CatalogForm,
   ClientInfo,
   ClientSettings,
+  DefinitionInfo,
+  DefinitionListing,
   Download,
   DlcInfo,
   ExeSelection,
@@ -16,6 +19,7 @@ import type {
   IgdbStatus,
   Indexer,
   IndexerForm,
+  IndexerStatus,
   IndexerTestResult,
   Installation,
   InstallationView,
@@ -23,13 +27,11 @@ import type {
   InstallPreview,
   InstallStatus,
   LibraryQuery,
-  ProwlarrStatus,
   Release,
   ReleaseSearchResponse,
   SandboxieView,
   SearchResponse,
   SecurityReport,
-  SyncReport,
   TestStatus,
 } from './types';
 
@@ -83,14 +85,21 @@ export const indexersApi = {
   setEnabled: (id: number, enabled: boolean) => call<Indexer>('indexers_set_enabled', { id, enabled }),
   remove: (id: number) => call<void>('indexers_delete', { id }),
   test: (id: number) => call<IndexerTestResult>('indexers_test', { id }),
+  status: () => call<Record<string, IndexerStatus>>('indexers_status'),
+  resume: (id: number) => call<void>('indexers_resume', { id }),
+  addCatalog: (form: CatalogForm) => call<Indexer>('indexers_add_catalog', { form }),
+  updateCatalog: (id: number, form: CatalogForm) => call<Indexer>('indexers_update_catalog', { id, form }),
+  testCatalogForm: (id: number | null, form: CatalogForm) =>
+    call<IndexerTestResult>('indexers_test_catalog_form', { id, form }),
+  openCustomDir: () => call<void>('indexers_open_custom_dir'),
   testForm: (id: number | null, url: string, apiKey: string | null) =>
     call<IndexerTestResult>('indexers_test_form', { id, url, apiKey }),
 };
 
-export const prowlarrApi = {
-  status: () => call<ProwlarrStatus>('prowlarr_status'),
-  test: (url: string, apiKey: string | null) => call<string>('prowlarr_test', { url, apiKey }),
-  sync: (url: string, apiKey: string | null) => call<SyncReport>('prowlarr_sync', { url, apiKey }),
+export const definitionsApi = {
+  list: () => call<DefinitionListing>('indexer_definitions_list'),
+  refresh: () => call<DefinitionListing>('indexer_definitions_refresh'),
+  get: (id: string) => call<DefinitionInfo>('indexer_definition_get', { id }),
 };
 
 export const searchApi = {

@@ -10,6 +10,10 @@ use serde::Serialize;
 pub struct CommandError {
     pub code: String,
     pub message: String,
+    /// Variable part of the message (host, status, message of a site...), inserted into the
+    /// translated message by the interface.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl CommandError {
@@ -17,7 +21,13 @@ impl CommandError {
         Self {
             code: code.into(),
             message: message.into(),
+            detail: None,
         }
+    }
+
+    pub fn with_detail(mut self, detail: Option<String>) -> Self {
+        self.detail = detail;
+        self
     }
 
     pub fn internal(message: impl Into<String>) -> Self {
@@ -51,7 +61,7 @@ impl From<gd_clients::ClientError> for CommandError {
 
 impl From<gd_indexers::IndexerError> for CommandError {
     fn from(error: gd_indexers::IndexerError) -> Self {
-        Self::new(error.code(), error.to_string())
+        Self::new(error.code(), error.to_string()).with_detail(error.detail())
     }
 }
 

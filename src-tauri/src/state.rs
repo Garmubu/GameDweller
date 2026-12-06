@@ -24,6 +24,12 @@ pub struct AppState {
     pub http: gd_indexers::reqwest::Client,
     /// HTTP client for `.torrent` downloads (redirects followed by hand).
     pub download_http: gd_indexers::reqwest::Client,
+    /// Catalog of indexer definitions (Prowlarr project server and custom definitions).
+    pub catalog: gd_indexers::catalog::Repository,
+    /// Catalog sites opened with their session.
+    pub cardigann: crate::indexing::CardigannCache,
+    /// Indexers paused after failures in a row.
+    pub backoff: gd_indexers::backoff::Backoff,
     /// Connected torrent client.
     pub clients: crate::torrent::ClientCache,
     /// Serialises the static analyses.
@@ -76,12 +82,21 @@ impl AppState {
         let http = gd_indexers::http_client().map_err(|e| StartupError::Service(e.to_string()))?;
         let download_http = gd_indexers::download::no_redirect_client()
             .map_err(|e| StartupError::Service(e.to_string()))?;
+        let catalog = gd_indexers::catalog::Repository::new(data_dir)
+            .map_err(|e| StartupError::Service(e.to_string()))?;
+        // The Prowlarr synchronisation of version 0.1 is gone: forget its API key.
+        if let Err(error) = secrets.delete(gd_core::secrets::names::PROWLARR_API_KEY) {
+            tracing::debug!(%error, "no Prowlarr key to delete");
+        }
         Ok(Self {
             app,
             db,
             secrets,
             http,
             download_http,
+            catalog,
+            cardigann: crate::indexing::CardigannCache::default(),
+            backoff: gd_indexers::backoff::Backoff::new(),
             clients: crate::torrent::ClientCache::default(),
             analysis_lock: tokio::sync::Mutex::new(()),
             installs: crate::installation::InstallJobs::default(),

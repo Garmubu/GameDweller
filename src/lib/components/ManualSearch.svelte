@@ -5,6 +5,7 @@
   import { type IndexerOutcome, type Release, searchApi, toApiError } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { formatAge, formatBytes } from '$lib/utils/format';
+  import { translateError } from '$lib/utils/errors';
   import { isLowRelevance, type ReleaseSortKey, sortReleases } from '$lib/utils/releases';
 
   import Icon from './Icon.svelte';
@@ -114,16 +115,22 @@
           <span
             class={[
               'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs',
-              outcome.status === 'ok' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger',
+              outcome.status === 'ok'
+                ? 'bg-success/10 text-success'
+                : outcome.status === 'paused'
+                  ? 'bg-warning/10 text-warning'
+                  : 'bg-danger/10 text-danger',
             ]}
-            title={outcome.error ?? undefined}
+            title={outcome.error ? translateError(outcome.errorCode, outcome.error, outcome.errorDetail) : undefined}
           >
-            <Icon name={outcome.status === 'ok' ? 'check' : 'alert'} size={12} />
+            <Icon name={outcome.status === 'ok' ? 'check' : outcome.status === 'paused' ? 'pause' : 'alert'} size={12} />
             {outcome.name}
             {#if outcome.status === 'ok'}
               · {outcome.count}
             {:else if outcome.status === 'timeout'}
               · {t('search.timeout')}
+            {:else if outcome.status === 'paused'}
+              · {t('search.paused')}
             {:else}
               · {t('search.failed')}
             {/if}

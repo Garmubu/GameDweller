@@ -109,9 +109,6 @@
       "metadata_timeout": "The magnet metadata was not received in time.",
       "no_link": "This release has no download link."
     },
-    "prowlarr": {
-      "missing_key": "Enter the Prowlarr API key."
-    },
     "search": {
       "no_indexers": "No enabled indexer: add some in the Indexers tab."
     },
@@ -137,15 +134,35 @@
       "invalid": "Invalid value."
     },
     "indexer": {
-      "network": "The indexer cannot be reached.",
+      "network": "The indexer cannot be reached: {detail}",
       "timeout": "The indexer did not answer in time.",
       "unauthorized": "The indexer refused the API key.",
-      "status": "The indexer answered with an error.",
+      "status": "The site answered with HTTP error {detail}.",
       "api": "The indexer reported an error.",
-      "parse": "Unexpected answer from the indexer.",
-      "invalid": "Invalid indexer configuration."
+      "parse": "Unusable answer from the site: {detail}",
+      "invalid": "Invalid indexer configuration.",
+      "dns": "Address {detail} not found: the site may be blocked by your Internet provider (DNS blocking) or this mirror no longer exists. Choose another address in the settings of the indexer.",
+      "session_expired": "The site sent back its login page (session expired or credentials refused).",
+      "login_failed": "Login refused: check the credentials or the cookie.",
+      "credentials": "Credentials refused by the site.",
+      "cookie_required": "Enter the session cookie in the settings of the indexer.",
+      "captcha": "This site asks for a captcha at login: use the cookie method if the definition offers it.",
+      "cloudflare": "The site shows an anti-robot protection page (Cloudflare): GameDweller does not bypass it.",
+      "login_method": "Login method not supported ({detail}).",
+      "login_form": "Login form not found ({detail}).",
+      "site_error": "Error returned by the site: {detail}",
+      "redirect": "Redirection to {detail} refused: requests stay on the chosen site.",
+      "not_torrent": "The file received is not a valid .torrent (web page or unexpected content).",
+      "no_download_link": "No download link found on the page.",
+      "paused": "Indexer paused after several failures in a row.",
+      "no_search": "The indexer does not support searching."
     },
-    "internal": "GameDweller internal error. See the logs (Settings → About)."
+    "internal": "GameDweller internal error. See the logs (Settings → About).",
+    "catalog": {
+      "unavailable": "The list of indexers is unavailable ({detail}). Check the Internet connection; Torznab feeds and custom definitions remain available.",
+      "not_found": "The definition “{detail}” does not exist (removed from the catalog?).",
+      "invalid": "Unreadable definition: {detail}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -340,7 +357,8 @@
       "languages": "Languages",
       "risks": "Risks"
     },
-    "download": "Download"
+    "download": "Download",
+    "paused": "paused"
   },
   "releaseType": {
     "full": "Full game",
@@ -378,12 +396,12 @@
   },
   "indexers": {
     "title": "Indexers",
-    "subtitle": "Torznab sources queried by manual searches.",
+    "subtitle": "The sites queried by manual searches: definition catalog or Torznab feeds.",
     "add": "Add an indexer",
-    "addTitle": "Add a Torznab indexer",
+    "addTitle": "Add an indexer",
     "editTitle": "Edit the indexer",
-    "empty": "No indexer configured",
-    "emptyHint": "Add a Torznab indexer (Jackett, compatible tracker…) or import those of your Prowlarr instance. GameDweller does not provide any.",
+    "empty": "No indexer",
+    "emptyHint": "Add at least one site: the list comes from the Prowlarr project and updates itself. GameDweller does not provide any by default.",
     "trusted": "Trusted",
     "noKey": "No API key stored",
     "testOk": "Connected ({server}).",
@@ -391,11 +409,11 @@
     "deleted": "Indexer {name} deleted.",
     "deleteTitle": "Delete this indexer?",
     "deleteMessage": "{name} will no longer be queried. Results already found are kept.",
-    "importedHelp": "Address managed by the Prowlarr synchronisation.",
+    "importedHelp": "Indexer imported from Prowlarr by version 0.1: it works as a Torznab feed.",
     "fields": {
       "name": "Name",
-      "url": "Torznab URL",
-      "urlHelp": "Torznab feed URL (Jackett: “Copy Torznab Feed”). The /api path is added automatically.",
+      "url": "Torznab address",
+      "urlHelp": "Jackett: “Copy Torznab Feed” button. Prowlarr: indexer › “Torznab URL” (for example http://localhost:9696/1/api). The /api path is added when missing.",
       "apiKey": "API key",
       "apiKeyStored": "•••••• (stored, leave empty to keep it)",
       "categories": "Categories",
@@ -404,18 +422,15 @@
       "priorityHelp": "From 1 (highest) to 50.",
       "trusted": "Trusted indexer",
       "trustedHelp": "Very recent uploads of this indexer are not flagged as risky.",
-      "enabled": "Enabled"
-    }
-  },
-  "prowlarr": {
-    "title": "Prowlarr synchronisation",
-    "description": "Imports every enabled torrent indexer of your Prowlarr instance. Synchronising again adds, updates or removes the imported indexers.",
-    "url": "Prowlarr URL",
-    "apiKey": "Prowlarr API key",
-    "apiKeyHelp": "Prowlarr → Settings → General → Security → API Key.",
-    "sync": "Sync Prowlarr",
-    "testOk": "Connected (Prowlarr {version}).",
-    "synced": "Synchronisation done: {added} added, {updated} updated, {removed} removed."
+      "enabled": "Enabled",
+      "address": "Address",
+      "private": "Private tracker",
+      "privateHelp": "Marks its results as coming from a private tracker. It does not make the indexer trusted."
+    },
+    "private": "Private",
+    "privateHint": "Private tracker: sharing counts for your ratio. Being private does not make an indexer trusted.",
+    "paused": "Paused until {time} ({count, plural, one {# failure} other {# failures}} in a row)",
+    "resume": "Resume"
   },
   "client": {
     "description": "GameDweller sends releases to qBittorrent (version 4.4 or later, Web UI enabled) and follows their progress.",
@@ -723,5 +738,50 @@
       "indexer_deleted": "Indexer {name} deleted",
       "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed"
     }
+  },
+  "catalog": {
+    "title": "Add an indexer",
+    "loading": "Fetching the list of sites…",
+    "offlineHint": "Check the Internet connection. You can still add a Torznab feed or a custom definition.",
+    "stale": "The list of sites could not be updated: the saved copy is shown.",
+    "search": "Search a site ({count} available)",
+    "searchLabel": "Search a site",
+    "type": "Type",
+    "language": "Language",
+    "allTypes": "All types",
+    "allLanguages": "All languages",
+    "gamesOnly": "Games only",
+    "indexing": "Reading the categories of the sites: {done} of {total}. The other sites will appear as they are read.",
+    "types": {
+      "public": "Public",
+      "semi-private": "Semi-private",
+      "private": "Private",
+      "": "Unknown"
+    },
+    "custom": "Custom",
+    "games": "Games",
+    "noMatch": "No site matches.",
+    "more": "{count} more sites: refine the search.",
+    "torznab": "Generic Torznab",
+    "torznabHint": "For an indexer already used through Jackett, Prowlarr or any Torznab-compatible service: paste its Torznab address and API key.",
+    "customTitle": "Custom definition (.yml)",
+    "customHint": "Put your own Cardigann definitions in this folder, then reload the list. A custom definition replaces an official definition with the same id.",
+    "openFolder": "Open the folder",
+    "reload": "Reload",
+    "suggested": "Suggested public game sites",
+    "configure": "Configure the indexer",
+    "captcha": "This site shows a captcha at login: use the session cookie if the definition allows it.",
+    "privateHint": "Private tracker: your credentials stay in the Windows Credential Manager.",
+    "displayName": "Display name",
+    "address": "Site address",
+    "mirrors": "Known mirrors:",
+    "mirrorsHint": "You can also type another address.",
+    "secretStored": "•••••• (saved, leave empty to keep it)",
+    "categories": {
+      "pcGames": "PC/Games (4050)",
+      "pc": "All PC (4000)",
+      "console": "Consoles (1000)"
+    },
+    "testOk": "Site reachable: {count, plural, =0 {no result for the test search} one {# result} other {# results}}."
   }
 }

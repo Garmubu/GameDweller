@@ -98,6 +98,88 @@ mod tests {
         );
     }
 
+    /// Database with the schema of an older version (migrations up to `version`).
+    pub(crate) async fn database_at_version(version: i64) -> Database {
+        use sqlx::migrate::Migrate;
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")
+            .unwrap()
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let mut connection = pool.acquire().await.unwrap();
+        connection.ensure_migrations_table().await.unwrap();
+        for migration in MIGRATOR.iter().filter(|m| m.version <= version) {
+            connection.apply(migration).await.unwrap();
+        }
+        drop(connection);
+        Database { pool }
+    }
+
+    #[tokio::test]
+    async fn upgrade_from_version_0_1_keeps_indexers_and_releases() {
+        let db = database_at_version(1).await;
+        sqlx::query(
+            "INSERT INTO games (id, title, slug, status, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'wanted', 0, 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO indexers (id, name, kind, url, api_key_ref, source, external_id, created_at, updated_at) \
+             VALUES (1, 'Jackett', 'torznab', 'http://localhost:9117/x/', 'indexer.1.api_key', 'manual', NULL, 0, 0), \
+                    (2, 'From Prowlarr', 'torznab', 'http://localhost:9696/3/api', NULL, 'prowlarr', 3, 0, 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO releases (game_id, indexer_id, guid, title, created_at) \
+             VALUES (1, 2, 'g1', 'Hades-GRP', 0), (1, NULL, 'g2', 'Hades.v2', 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        let indexers = crate::indexers::list(&db).await.unwrap();
+        assert_eq!(indexers.len(), 2);
+        let jackett = indexers.iter().find(|i| i.id == 1).unwrap();
+        assert_eq!(jackett.kind, "torznab");
+        assert_eq!(jackett.api_key_ref.as_deref(), Some("indexer.1.api_key"));
+        assert!(!jackett.private);
+        let imported = indexers.iter().find(|i| i.id == 2).unwrap();
+        assert_eq!(imported.source, crate::indexers::IndexerSource::Prowlarr);
+        assert_eq!(imported.external_id, Some(3));
+        let links: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT guid, indexer_id FROM releases ORDER BY guid")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(links, [("g1".to_owned(), Some(2)), ("g2".to_owned(), None)]);
+        let problems: Vec<(String,)> =
+            sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert!(problems.is_empty());
+        // new indexers continue the numbering
+        let next = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO indexers (name, kind, created_at, updated_at) VALUES ('x', 'cardigann', 0, 0) RETURNING id",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(next, 3);
+    }
+
     #[tokio::test]
     async fn foreign_keys_are_enforced() {
         let db = Database::in_memory().await.unwrap();

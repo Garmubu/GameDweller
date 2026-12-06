@@ -14,9 +14,9 @@ use serde::Serialize;
 use serde_json::json;
 use tauri::{Emitter, State};
 
-use crate::commands::indexers::torznab_config;
 use crate::error::{CommandError, CommandResult};
 use crate::events;
+use crate::indexing;
 use crate::state::AppState;
 
 /// Maximum time given to each indexer.
@@ -86,18 +86,40 @@ pub async fn search_releases(
         let _ = state.app.emit(events::LIBRARY_CHANGED, game_id);
     }
 
-    let mut targets = Vec::with_capacity(enabled.len());
+    let mut targets: Vec<SearchTarget> = Vec::with_capacity(enabled.len());
+    let mut unavailable = Vec::new();
+    let mut secrets = std::collections::HashMap::new();
     for indexer in &enabled {
-        targets.push(SearchTarget {
-            indexer_id: indexer.id,
-            name: indexer.name.clone(),
-            config: torznab_config(&state, indexer)?,
-        });
+        match indexing::search_target(&state, indexer).await {
+            Ok(target) => targets.push(target),
+            // a catalog site whose definition cannot be read is reported, not fatal
+            Err(error) => unavailable.push(IndexerOutcome {
+                indexer_id: indexer.id,
+                name: indexer.name.clone(),
+                status: "error",
+                error: Some(error.message.clone()),
+                error_code: Some(error.code.clone()),
+                error_detail: error.detail.clone(),
+                paused_until: None,
+                count: 0,
+                duration_ms: 0,
+            }),
+        }
+        if indexer.is_cardigann() {
+            secrets.insert(indexer.id, indexing::secrets_of(&state, indexer)?);
+        }
     }
     let queries = search::search_queries(&game.title);
     let query = queries.first().cloned().unwrap_or_default();
-    let (found, outcomes) =
-        search::search_all(&state.http, &targets, &queries, INDEXER_TIMEOUT).await;
+    let (found, mut outcomes) = search::search_all(
+        &state.http,
+        &targets,
+        &queries,
+        INDEXER_TIMEOUT,
+        &state.backoff,
+    )
+    .await;
+    outcomes.extend(unavailable);
 
     // Analyse every result.
     let mut seen = HashSet::new();
@@ -154,7 +176,14 @@ pub async fn search_releases(
                 seeders: item.seeders,
                 leechers: item.leechers,
                 info_hash,
-                link: item.link.as_deref().map(redact_api_key),
+                // secrets (API keys, passkeys) never reach the database
+                link: item.link.as_deref().map(|link| {
+                    let link = redact_api_key(link);
+                    match secrets.get(&indexer_id) {
+                        Some(values) => indexing::redact_secrets(&link, values),
+                        None => link,
+                    }
+                }),
                 magnet: item.magnet.clone(),
                 published_at: item.published_at,
                 version: parsed.version.clone(),

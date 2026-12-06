@@ -90,11 +90,17 @@ impl SecretStore for MemoryStore {
 pub mod names {
     pub const IGDB_CLIENT_ID: &str = "igdb.client_id";
     pub const IGDB_CLIENT_SECRET: &str = "igdb.client_secret";
+    /// Prowlarr API key of version 0.1 (synchronisation removed in 0.2): deleted at startup.
     pub const PROWLARR_API_KEY: &str = "prowlarr.api_key";
 
     /// Entry holding the API key of a manually added indexer.
     pub fn indexer_api_key(indexer_id: i64) -> String {
         format!("indexer.{indexer_id}.api_key")
+    }
+
+    /// Entry holding a secret setting (password, cookie, API key...) of a catalog site.
+    pub fn indexer_setting(indexer_id: i64, field: &str) -> String {
+        format!("indexer.{indexer_id}.setting.{field}")
     }
 
     /// Entry holding the credentials of a download client.
@@ -120,6 +126,10 @@ mod tests {
     #[test]
     fn names_are_stable() {
         assert_eq!(names::indexer_api_key(3), "indexer.3.api_key");
+        assert_eq!(
+            names::indexer_setting(3, "cookie"),
+            "indexer.3.setting.cookie"
+        );
         assert_eq!(
             names::download_client_credentials(1),
             "download_client.1.credentials"

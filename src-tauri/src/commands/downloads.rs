@@ -6,17 +6,16 @@ use gd_core::downloads::{self, Download, state};
 use gd_core::games::{self, GameStatus};
 use gd_core::indexers;
 use gd_core::releases;
-use gd_indexers::download::{TorrentPayload, fetch_torrent};
-use gd_indexers::links::restore_api_key;
+use gd_indexers::download::TorrentPayload;
 use gd_security::file_rules::{FileEntry, check_files};
 use gd_security::torrent_meta::parse_torrent;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::commands::indexers::api_key_of;
 use crate::commands::search::magnet_info_hash;
 use crate::error::{CommandError, CommandResult};
 use crate::events;
+use crate::indexing;
 use crate::state::AppState;
 
 /// Time allowed to receive the metadata of a magnet link.
@@ -38,25 +37,21 @@ pub async fn download_release(
     let (client_config, client) = state.torrent_client().await?;
     client.ensure_category(&client_config.category).await?;
 
-    // Retrieve the torrent: the indexer link (with its API key restored) or the magnet.
+    // Retrieve the torrent: the indexer link (with its secrets restored) or the magnet.
     let payload = match (&release.link, &release.magnet) {
         (Some(link), _) => {
-            let api_key = match release.indexer_id {
-                Some(id) => match indexers::get(&state.db, id).await {
-                    Ok(indexer) => api_key_of(&state, &indexer)?,
-                    Err(_) => None,
-                },
+            let indexer = match release.indexer_id {
+                Some(id) => indexers::get(&state.db, id).await.ok(),
                 None => None,
             };
-            let url = restore_api_key(link, api_key.as_deref());
-            match fetch_torrent(&state.download_http, &url).await {
+            match indexing::fetch_release(&state, indexer.as_ref(), link).await {
                 Ok(payload) => payload,
                 Err(error) => match &release.magnet {
                     Some(magnet) => {
-                        tracing::warn!(%error, "torrent link failed, using the magnet link");
+                        tracing::warn!(code = %error.code, "torrent link failed, using the magnet link");
                         TorrentPayload::Magnet(magnet.clone())
                     }
-                    None => return Err(error.into()),
+                    None => return Err(error),
                 },
             }
         }

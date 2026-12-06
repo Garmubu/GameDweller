@@ -12,7 +12,6 @@ export interface AppSettings {
   sandboxInstallTimeoutSecs: number;
   sandboxRunSecs: number;
   sandboxIdleSecs: number;
-  prowlarrUrl: string | null;
 }
 
 export interface AppInfo {
@@ -185,12 +184,15 @@ export interface IgdbStatus {
 
 // ----- Indexers and releases -----
 
-export type IndexerSource = 'manual' | 'prowlarr';
+/** `manual`: Torznab feed; `catalog`/`custom`: site of a definition; `prowlarr`: feed imported by 0.1. */
+export type IndexerSource = 'manual' | 'catalog' | 'custom' | 'prowlarr';
 
 export interface Indexer {
   id: number;
   name: string;
-  kind: string;
+  /** `torznab` (feed) or `cardigann` (site of the catalog). */
+  kind: 'torznab' | 'cardigann';
+  /** Torznab feed, or chosen address of a site (empty: the first of its definition). */
   url: string;
   hasApiKey: boolean;
   categories: number[];
@@ -199,6 +201,13 @@ export interface Indexer {
   trusted: boolean;
   source: IndexerSource;
   externalId: number | null;
+  definitionId: string | null;
+  /** Non-secret settings of the definition. */
+  settings: Record<string, string>;
+  /** Settings kept in the Windows Credential Manager. */
+  secretFields: string[];
+  /** Private tracker (definition, or ticked for a Torznab feed). */
+  private: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -210,6 +219,7 @@ export interface IndexerInput {
   priority: number;
   enabled: boolean;
   trusted: boolean;
+  private: boolean;
 }
 
 /** `apiKey`: `null` keeps the stored key, an empty string removes it. */
@@ -217,22 +227,81 @@ export interface IndexerForm extends IndexerInput {
   apiKey: string | null;
 }
 
+/** Site of the catalog. Every setting goes in `settings`; an empty secret keeps the stored one. */
+export interface CatalogForm {
+  definitionId: string;
+  name: string;
+  url: string;
+  settings: Record<string, string>;
+  categories: number[];
+  priority: number;
+  enabled: boolean;
+  trusted: boolean;
+}
+
 export interface IndexerTestResult {
   ok: boolean;
   message: string | null;
+  code: string | null;
+  detail: string | null;
   serverTitle: string | null;
+  /** Results of the test search of a catalog site. */
+  results: number | null;
 }
 
-export interface ProwlarrStatus {
-  url: string | null;
-  hasApiKey: boolean;
+/** Indexer paused after failures in a row. */
+export interface IndexerStatus {
+  failures: number;
+  pausedUntil: number | null;
+  lastError: string;
 }
 
-export interface SyncReport {
-  added: number;
-  updated: number;
-  removed: number;
-  version: string;
+export type DefinitionType = 'public' | 'semi-private' | 'private' | string;
+
+/** A site of the definition catalog. */
+export interface DefinitionMeta {
+  id: string;
+  name: string;
+  description: string;
+  type: DefinitionType;
+  language: string;
+  links: string[];
+  custom: boolean;
+  /** Whether the site lists games; `null` until its categories are read. */
+  games: boolean | null;
+}
+
+export interface DefinitionListing {
+  definitions: DefinitionMeta[];
+  customDir: string;
+  fetchedAt: number | null;
+  warning: string | null;
+  gamesIndexed: number;
+}
+
+/** A setting declared by a definition. */
+export interface DefinitionSetting {
+  name: string;
+  type: string;
+  label: string;
+  default: string;
+  defaults?: string[];
+  /** Select options: value, label. */
+  options?: [string, string][];
+}
+
+export interface DefinitionInfo {
+  id: string;
+  name: string;
+  description: string;
+  type: DefinitionType;
+  language: string;
+  links: string[];
+  settings: DefinitionSetting[];
+  login: string;
+  captcha: boolean;
+  games: boolean;
+  custom: boolean;
 }
 
 export type ReleaseType = 'full' | 'repack' | 'update_only' | 'dlc_only';
@@ -280,8 +349,12 @@ export interface Release {
 export interface IndexerOutcome {
   indexerId: number;
   name: string;
-  status: 'ok' | 'error' | 'timeout';
+  status: 'ok' | 'error' | 'timeout' | 'paused';
   error: string | null;
+  errorCode: string | null;
+  errorDetail: string | null;
+  /** End of the pause of a paused indexer, epoch milliseconds. */
+  pausedUntil: number | null;
   count: number;
   durationMs: number;
 }

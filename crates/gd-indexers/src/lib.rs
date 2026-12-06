@@ -1,12 +1,16 @@
-//! Torznab indexers, Prowlarr synchronisation and release name analysis.
+//! Indexers (sites of the Prowlarr definition catalog and Torznab feeds) and release name
+//! analysis.
 //!
-//! No indexer is bundled with GameDweller: the user configures their own Torznab endpoints
-//! (Jackett, Prowlarr, or any compatible service).
+//! No indexer is bundled with GameDweller: the user picks sites from the catalog downloaded
+//! from the Prowlarr project, adds their own definitions, or enters Torznab feeds (Jackett,
+//! Prowlarr...).
 
+pub mod backoff;
+pub mod cardigann;
+pub mod catalog;
 pub mod download;
 pub mod error;
 pub mod links;
-pub mod prowlarr;
 pub mod release_name;
 pub mod relevance;
 pub mod search;

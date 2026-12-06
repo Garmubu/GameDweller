@@ -27,7 +27,9 @@ GameDweller follows the familiar *arr workflow — **Discover → Library → Ma
 Download → Test → Install** — with a strong focus on safety:
 
 1. **Discover** games (Steam Store data, no account or API key needed) and add them to your library.
-2. **Search manually** across your own Torznab indexers or your Prowlarr instance.
+2. **Search manually** across the sites you pick from the indexer catalog (the definitions
+   published by the Prowlarr project, downloaded and cached by GameDweller), your own
+   definitions, or Torznab feeds (Jackett, Prowlarr…).
 3. **Send** the chosen release to your torrent client (qBittorrent in 0.1).
 4. **Check** the content before and after the download: dangerous file types are excluded
    before the transfer starts; executables are checked for an Authenticode signature,
@@ -72,9 +74,14 @@ application updates itself from GitHub releases.
 
 - Windows 10 or 11, 64-bit (Home, Pro…)
 - [qBittorrent](https://www.qbittorrent.org/) 4.x or 5.x with the Web UI enabled
-- At least one Torznab indexer or a Prowlarr instance
+- At least one indexer, picked in the **Indexers** tab: no Jackett or Prowlarr needed
 - For the **Test** feature: Sandboxie Classic, installed for you by GameDweller on first use
   (one UAC prompt — the official installer is bundled with GameDweller)
+
+## Credits
+
+The indexer engine is a port of Prowlarr's Cardigann engine (through cinearr); the site
+definitions come from the Prowlarr Indexers project at runtime. See [CREDITS.md](CREDITS.md).
 
 ## Sandbox testing and its limits
 

@@ -239,6 +239,7 @@ mod tests {
                 priority: 25,
                 enabled: true,
                 trusted: false,
+                private: false,
             },
             IndexerSource::Manual,
             None,

@@ -30,3 +30,19 @@ export function tOr(key: string, fallback: string, params?: Params): string {
   const template = lookup(dictionaries[state.locale], key) ?? lookup(dictionaries.fr, key);
   return template === undefined ? fallback : interpolate(template, params, state.locale);
 }
+
+/**
+ * Translates an error code with its variable part (`{detail}`). Without detail, the
+ * placeholder and its punctuation are dropped. Falls back to `fallback` for unknown codes.
+ */
+export function tError(key: string, fallback: string, detail: string | null | undefined): string {
+  let template = lookup(dictionaries[state.locale], key) ?? lookup(dictionaries.fr, key);
+  if (template === undefined) return fallback;
+  if (!detail) {
+    template = template
+      .replace(/\s*\(\{detail\}\)/g, '')
+      .replace(/\s*:\s*\{detail\}/g, '')
+      .replace(/\s*\{detail\}/g, '');
+  }
+  return interpolate(template, { detail: detail ?? '' }, state.locale);
+}
