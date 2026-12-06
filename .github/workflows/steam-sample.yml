@@ -1,0 +1,53 @@
+# Temporary: records Steam Store answers used to write the Discover filters.
+name: Steam sample
+
+on:
+  push:
+    branches: ['feature/m12-discover-games']
+    paths:
+      - '.github/workflows/steam-sample.yml'
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Featured categories
+        run: |
+          curl -s 'https://store.steampowered.com/api/featuredcategories?cc=FR&l=french' -o featured.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('featured.json'))
+          for section in ('new_releases', 'top_sellers', 'specials', 'coming_soon'):
+              items = d.get(section, {}).get('items', [])
+              print('==', section, len(items))
+              for i in items:
+                  print(i.get('id'), i.get('type'), repr(i.get('name')), i.get('windows_available'))
+          PY
+      - name: App types
+        run: |
+          ids=$(python3 -c "
+          import json
+          d=json.load(open('featured.json'))
+          ids=[]
+          for s in ('new_releases','top_sellers','specials','coming_soon'):
+              ids += [str(i['id']) for i in d.get(s,{}).get('items',[])]
+          ids += ['1675200','1675180','353370','353380','1059530','1059550','1059570','1059540']
+          print(' '.join(dict.fromkeys(ids)))")
+          for id in $ids; do
+            curl -s "https://store.steampowered.com/api/appdetails?appids=$id&l=english&filters=basic" -o app.json
+            python3 -c "
+          import json,sys
+          d=json.load(open('app.json')) or {}
+          v=d.get('$id') or {}
+          data=v.get('data') or {}
+          print('$id', v.get('success'), data.get('type'), repr(data.get('name')), data.get('release_date'))"
+            sleep 1.5
+          done
+      - name: Search
+        run: |
+          for term in 'steam deck' 'hades' 'portal'; do
+            echo "== $term"
+            curl -s "https://store.steampowered.com/api/storesearch/?term=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$term'))")&l=english&cc=US" | python3 -c "
+          import json,sys
+          for i in json.load(sys.stdin).get('items',[]): print(i.get('id'), i.get('type'), repr(i.get('name')))"
+          done
