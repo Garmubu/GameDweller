@@ -3,11 +3,14 @@ import { invoke } from '@tauri-apps/api/core';
 /** Error returned by a backend command. */
 export class ApiError extends Error {
   readonly code: string;
+  /** Variable part of the message (host, status...), inserted into the translation. */
+  readonly detail: string | null;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, detail: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -26,7 +29,8 @@ export function toApiError(error: unknown): ApiError {
     return error;
   }
   if (isCommandError(error)) {
-    return new ApiError(error.code, error.message);
+    const detail = (error as { detail?: unknown }).detail;
+    return new ApiError(error.code, error.message, typeof detail === 'string' ? detail : null);
   }
   if (error instanceof Error) {
     return new ApiError('internal', error.message);

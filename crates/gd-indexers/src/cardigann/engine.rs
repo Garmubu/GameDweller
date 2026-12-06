@@ -132,6 +132,21 @@ pub enum EngineError {
 }
 
 impl EngineError {
+    /// Variable part of the message (host, status, message of the site...).
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            EngineError::Dns(text)
+            | EngineError::Network(text)
+            | EngineError::UnsupportedLogin(text)
+            | EngineError::LoginForm(text)
+            | EngineError::Site(text)
+            | EngineError::Redirect(text)
+            | EngineError::Parse(text) => Some(text.clone()),
+            EngineError::Status(status) => Some(status.to_string()),
+            _ => None,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             EngineError::Dns(_) => "indexer.dns",

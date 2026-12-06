@@ -7,6 +7,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Indexer catalog: the site definitions of the Prowlarr project, downloaded and cached
+  (6 hours for the list, 24 hours per definition, saved copy used offline), searchable by
+  name with filters "Games only", type and language. Catalog sites run on a port of
+  Prowlarr's Cardigann engine (login, search, download), without Jackett or Prowlarr.
+- Custom definitions: `.yml` files dropped in the `definitions/custom` folder are added to
+  the catalog and replace an official definition with the same id.
+- Private indexers: a catalog site is private when its definition says so; a Torznab feed
+  can be marked as a private tracker. Being private does not make an indexer trusted.
+- Indexers failing three times in a row are paused (5 minutes, up to 24 hours) and shown as
+  such; a successful test or "Resume" ends the pause.
+- Translated error messages with their detail (address not found, site error, protection
+  page…).
+- `CREDITS.md`.
+
+### Removed
+
+- Prowlarr synchronisation: the indexers imported by 0.1.0 remain and work as Torznab
+  feeds; a Prowlarr indexer can still be added through its Torznab address.
+
 ## [0.1.0] - 2026-12-05
 
 First public version, for Windows 10 and 11 (x64), every edition including Home. The

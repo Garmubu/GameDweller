@@ -34,6 +34,22 @@ pub enum IndexerError {
 }
 
 impl IndexerError {
+    /// Variable part of the message, shown inside the translated message.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            IndexerError::Network(text)
+            | IndexerError::Api(text)
+            | IndexerError::Parse(text)
+            | IndexerError::Invalid(text)
+            | IndexerError::DefinitionsUnavailable(text)
+            | IndexerError::DefinitionNotFound(text)
+            | IndexerError::InvalidDefinition(text) => Some(text.clone()),
+            IndexerError::Status(status) => Some(status.to_string()),
+            IndexerError::Cardigann(error) => error.detail(),
+            IndexerError::Timeout => None,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             IndexerError::Network(_) => "indexer.network",

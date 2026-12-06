@@ -10,7 +10,6 @@ const defaults: AppSettings = {
   sandboxInstallTimeoutSecs: 900,
   sandboxRunSecs: 180,
   sandboxIdleSecs: 120,
-  prowlarrUrl: null,
 };
 
 export const appState = $state<{

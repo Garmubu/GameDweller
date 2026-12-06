@@ -24,7 +24,7 @@ and a SvelteKit single-page interface.
 |---|---|
 | `gd-core` | Domain models, SQLite database and repositories, activity journal, settings, secrets |
 | `gd-metadata` | Steam Store and IGDB clients, metadata cache, client-side rate limiting |
-| `gd-indexers` | Torznab client, Prowlarr synchronisation, release name analysis, relevance score |
+| `gd-indexers` | Definition catalog (Prowlarr Indexers server, cache, custom definitions), Cardigann engine, Torznab client, parallel search with indexer pauses, release name analysis, relevance score |
 | `gd-clients` | Torrent client trait and the qBittorrent connector (Web API v2, qBittorrent 4 and 5) |
 | `gd-security` | Pre-download checks (release metadata and file list), post-download static analysis |
 | `gd-sandbox` | Sandboxie Classic detection, installation and box management (`Start.exe`, `SbieIni.exe`) |
@@ -42,8 +42,9 @@ commands, owns the application state and relays events to the interface.
 - **No `unwrap()` / `expect()`** outside tests: enforced by Clippy (`unwrap_used`,
   `expect_used` are denied at workspace level, allowed in tests by `clippy.toml`).
 - **Secrets** are only stored in the Windows Credential Manager. The database stores the
-  name of the credential entry (`api_key_ref`, `credentials_ref`), never the value. Indexer
-  links are stored without their API key.
+  name of the credential entry (`api_key_ref`, `credentials_ref`, `secret_fields`), never
+  the value. Indexer links are stored without their API key or passkey (placeholders are
+  put back when the `.torrent` is fetched).
 - **Timestamps** are Unix epoch milliseconds (UTC). JSON columns are stored as text.
 - **Database queries** are written with the sqlx query API and verified by repository tests
   that run against the real migrated schema (in-memory SQLite) in `cargo test`. This keeps
@@ -55,8 +56,21 @@ commands, owns the application state and relays events to the interface.
 
 ## Main flows
 
+**Indexers.** The catalog lists the definitions of the Prowlarr Indexers project
+(`https://indexers.prowlarr.com/master/12`), cached 6 hours in memory and in
+`definitions/list.json`; each definition is cached 24 hours. The first time the catalog is
+opened, the definitions are read in the background (four at a time) to know which sites list
+games (Newznab categories 4000–4999 or 1000–1999), kept in `definitions/games-index.json`.
+User definitions in `definitions/custom/*.yml` are added to the list and replace an official
+definition with the same id. A site is run by the Cardigann engine (`gd-indexers/src/cardigann`):
+definitions are data (templates, CSS selectors, filters), requests stay on the chosen address
+(a redirection to another domain is refused, except for the `.torrent` file), and a
+Cloudflare-style protection page is reported, never bypassed. An indexer failing three times in
+a row is paused (5 minutes, then up to 24 hours); a successful test ends the pause.
+
 **Download.** The release metadata is checked (risk indicators), the `.torrent` is
-fetched with the indexer key restored, added *stopped* to qBittorrent, its file list is
+fetched with the indexer secrets restored (through the Cardigann `download` block for a
+catalog site), added *stopped* to qBittorrent, its file list is
 checked (dangerous files excluded with priority 0), then the transfer starts. A worker
 polls the client; when the download completes, the game moves to *To analyse* and the
 static analysis starts.

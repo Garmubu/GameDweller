@@ -109,9 +109,6 @@
       "metadata_timeout": "Les métadonnées du magnet n'ont pas été reçues à temps.",
       "no_link": "Cette release n'a pas de lien de téléchargement."
     },
-    "prowlarr": {
-      "missing_key": "Indiquez la clé API de Prowlarr."
-    },
     "search": {
       "no_indexers": "Aucun indexeur actif : ajoutez-en dans l'onglet Indexeurs."
     },
@@ -137,15 +134,35 @@
       "invalid": "Valeur invalide."
     },
     "indexer": {
-      "network": "Impossible de joindre l'indexeur.",
+      "network": "Impossible de joindre l'indexeur : {detail}",
       "timeout": "L'indexeur n'a pas répondu à temps.",
       "unauthorized": "L'indexeur a refusé la clé API.",
-      "status": "L'indexeur a répondu avec une erreur.",
+      "status": "Le site a répondu avec l'erreur HTTP {detail}.",
       "api": "L'indexeur a signalé une erreur.",
-      "parse": "Réponse inattendue de l'indexeur.",
-      "invalid": "Configuration de l'indexeur invalide."
+      "parse": "Réponse inutilisable du site : {detail}",
+      "invalid": "Configuration de l'indexeur invalide.",
+      "dns": "Adresse {detail} introuvable : le site est peut-être bloqué par votre fournisseur d'accès (blocage DNS) ou ce miroir n'existe plus. Choisissez une autre adresse dans les réglages de l'indexeur.",
+      "session_expired": "Le site a renvoyé vers sa page de connexion (session expirée ou identifiants refusés).",
+      "login_failed": "Connexion refusée : vérifiez les identifiants ou le cookie.",
+      "credentials": "Identifiants refusés par le site.",
+      "cookie_required": "Saisissez le cookie de session dans les réglages de l'indexeur.",
+      "captcha": "Ce site demande un captcha à la connexion : utilisez la méthode par cookie si la définition le propose.",
+      "cloudflare": "Le site affiche une page de protection anti-robots (Cloudflare) : GameDweller ne la contourne pas.",
+      "login_method": "Méthode de connexion non prise en charge ({detail}).",
+      "login_form": "Formulaire de connexion introuvable ({detail}).",
+      "site_error": "Erreur renvoyée par le site : {detail}",
+      "redirect": "Redirection refusée vers {detail} : les requêtes restent sur le site choisi.",
+      "not_torrent": "Le fichier reçu n'est pas un .torrent valide (page web ou contenu inattendu).",
+      "no_download_link": "Aucun lien de téléchargement trouvé sur la page.",
+      "paused": "Indexeur en pause après plusieurs échecs de suite.",
+      "no_search": "L'indexeur ne permet pas la recherche."
     },
-    "internal": "Erreur interne de GameDweller. Consultez les journaux (Paramètres → À propos)."
+    "internal": "Erreur interne de GameDweller. Consultez les journaux (Paramètres → À propos).",
+    "catalog": {
+      "unavailable": "La liste des indexeurs est indisponible ({detail}). Vérifiez la connexion à Internet ; les flux Torznab et les définitions personnelles restent utilisables.",
+      "not_found": "La définition « {detail} » n'existe pas (retirée du catalogue ?).",
+      "invalid": "Définition illisible : {detail}"
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -340,7 +357,8 @@
       "languages": "Langues",
       "risks": "Risques"
     },
-    "download": "Télécharger"
+    "download": "Télécharger",
+    "paused": "en pause"
   },
   "releaseType": {
     "full": "Version complète",
@@ -378,12 +396,12 @@
   },
   "indexers": {
     "title": "Indexeurs",
-    "subtitle": "Les sources Torznab interrogées lors des recherches manuelles.",
+    "subtitle": "Les sites interrogés lors des recherches manuelles : catalogue de définitions ou flux Torznab.",
     "add": "Ajouter un indexeur",
-    "addTitle": "Ajouter un indexeur Torznab",
+    "addTitle": "Ajouter un indexeur",
     "editTitle": "Modifier l'indexeur",
-    "empty": "Aucun indexeur configuré",
-    "emptyHint": "Ajoutez un indexeur Torznab (Jackett, tracker compatible…) ou importez ceux de votre instance Prowlarr. GameDweller n'en fournit aucun.",
+    "empty": "Aucun indexeur",
+    "emptyHint": "Ajoutez au moins un site : la liste vient du projet Prowlarr et se met à jour d'elle-même. GameDweller n'en fournit aucun par défaut.",
     "trusted": "Fiable",
     "noKey": "Aucune clé API enregistrée",
     "testOk": "Connexion réussie ({server}).",
@@ -391,11 +409,11 @@
     "deleted": "Indexeur {name} supprimé.",
     "deleteTitle": "Supprimer cet indexeur ?",
     "deleteMessage": "{name} ne sera plus interrogé. Les résultats déjà trouvés sont conservés.",
-    "importedHelp": "Adresse gérée par la synchronisation Prowlarr.",
+    "importedHelp": "Indexeur importé de Prowlarr par la version 0.1 : il fonctionne comme un flux Torznab.",
     "fields": {
       "name": "Nom",
-      "url": "URL Torznab",
-      "urlHelp": "URL du flux Torznab (Jackett : « Copy Torznab Feed »). Le chemin /api est ajouté automatiquement.",
+      "url": "Adresse Torznab",
+      "urlHelp": "Jackett : bouton « Copy Torznab Feed ». Prowlarr : indexeur › « Torznab URL » (par exemple http://localhost:9696/1/api). Le chemin /api est ajouté s'il manque.",
       "apiKey": "Clé API",
       "apiKeyStored": "•••••• (enregistrée, laisser vide pour la conserver)",
       "categories": "Catégories",
@@ -404,18 +422,15 @@
       "priorityHelp": "De 1 (la plus haute) à 50.",
       "trusted": "Indexeur de confiance",
       "trustedHelp": "Les publications très récentes de cet indexeur ne sont pas signalées comme risquées.",
-      "enabled": "Activé"
-    }
-  },
-  "prowlarr": {
-    "title": "Synchronisation Prowlarr",
-    "description": "Importe tous les indexeurs torrent activés de votre instance Prowlarr. Une nouvelle synchronisation ajoute, met à jour ou retire les indexeurs importés.",
-    "url": "URL de Prowlarr",
-    "apiKey": "Clé API Prowlarr",
-    "apiKeyHelp": "Prowlarr → Settings → General → Security → API Key.",
-    "sync": "Synchroniser Prowlarr",
-    "testOk": "Connexion réussie (Prowlarr {version}).",
-    "synced": "Synchronisation terminée : {added} ajouté(s), {updated} mis à jour, {removed} retiré(s)."
+      "enabled": "Activé",
+      "address": "Adresse",
+      "private": "Tracker privé",
+      "privateHelp": "Signale ses résultats comme venant d'un tracker privé. Cela ne rend pas l'indexeur « de confiance »."
+    },
+    "private": "Privé",
+    "privateHint": "Tracker privé : le partage compte pour votre ratio. Être privé ne rend pas un indexeur « de confiance ».",
+    "paused": "En pause jusqu'à {time} ({count, plural, one {# échec} other {# échecs}} de suite)",
+    "resume": "Reprendre"
   },
   "client": {
     "description": "GameDweller envoie les releases à qBittorrent (version 4.4 ou ultérieure, interface Web activée) et suit leur progression.",
@@ -723,5 +738,50 @@
       "indexer_deleted": "Indexeur {name} supprimé",
       "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)"
     }
+  },
+  "catalog": {
+    "title": "Ajouter un indexeur",
+    "loading": "Récupération de la liste des sites…",
+    "offlineHint": "Vérifiez la connexion à Internet. Vous pouvez toujours ajouter un flux Torznab ou une définition personnelle.",
+    "stale": "La liste des sites n'a pas pu être mise à jour : la copie enregistrée est affichée.",
+    "search": "Rechercher un site ({count} disponibles)",
+    "searchLabel": "Rechercher un site",
+    "type": "Type",
+    "language": "Langue",
+    "allTypes": "Tous les types",
+    "allLanguages": "Toutes les langues",
+    "gamesOnly": "Jeux uniquement",
+    "indexing": "Lecture des catégories des sites : {done} sur {total}. Les autres sites apparaîtront au fur et à mesure.",
+    "types": {
+      "public": "Public",
+      "semi-private": "Semi-privé",
+      "private": "Privé",
+      "": "Inconnu"
+    },
+    "custom": "Personnel",
+    "games": "Jeux",
+    "noMatch": "Aucun site ne correspond.",
+    "more": "{count} autres sites : affinez la recherche.",
+    "torznab": "Torznab générique",
+    "torznabHint": "Pour un indexeur déjà utilisé avec Jackett, Prowlarr ou un service compatible Torznab : collez son adresse Torznab et sa clé API.",
+    "customTitle": "Définition personnelle (.yml)",
+    "customHint": "Déposez vos propres définitions Cardigann dans ce dossier, puis rechargez la liste. Une définition personnelle remplace une définition officielle de même identifiant.",
+    "openFolder": "Ouvrir le dossier",
+    "reload": "Recharger",
+    "suggested": "Sites publics de jeux suggérés",
+    "configure": "Configurer l'indexeur",
+    "captcha": "Ce site affiche un captcha à la connexion : utilisez le cookie de session si la définition le permet.",
+    "privateHint": "Tracker privé : vos identifiants restent dans le Gestionnaire d'identification Windows.",
+    "displayName": "Nom affiché",
+    "address": "Adresse du site",
+    "mirrors": "Miroirs connus :",
+    "mirrorsHint": "Vous pouvez aussi saisir une autre adresse.",
+    "secretStored": "•••••• (enregistré, laisser vide pour le conserver)",
+    "categories": {
+      "pcGames": "PC/Jeux (4050)",
+      "pc": "Tout PC (4000)",
+      "console": "Consoles (1000)"
+    },
+    "testOk": "Site joignable : {count, plural, =0 {aucun résultat pour la recherche de test} one {# résultat} other {# résultats}}."
   }
 }

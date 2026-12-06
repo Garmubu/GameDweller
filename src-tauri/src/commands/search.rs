@@ -99,6 +99,7 @@ pub async fn search_releases(
                 status: "error",
                 error: Some(error.message.clone()),
                 error_code: None,
+                error_detail: error.detail.clone(),
                 paused_until: None,
                 count: 0,
                 duration_ms: 0,

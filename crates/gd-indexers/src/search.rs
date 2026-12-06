@@ -70,6 +70,8 @@ pub struct IndexerOutcome {
     pub error: Option<String>,
     /// Code of the error, for its translation.
     pub error_code: Option<&'static str>,
+    /// Variable part of the error (host, status...), shown in the translated message.
+    pub error_detail: Option<String>,
     /// End of the pause of a paused indexer, Unix epoch milliseconds.
     pub paused_until: Option<i64>,
     pub count: usize,
@@ -149,6 +151,7 @@ async fn search_one(
             status: "paused",
             error: Some(status.last_error.clone()),
             error_code: Some("indexer.paused"),
+            error_detail: None,
             paused_until: status.paused_until,
             count: 0,
             duration_ms: 0,
@@ -162,17 +165,20 @@ async fn search_one(
         Source::Torznab(config) => config.api_key.clone(),
         Source::Cardigann { .. } => None,
     };
-    let (status, error, error_code, items) = match result {
+    let (status, error, error_code, error_detail, items) = match result {
         Err(_) | Ok(Err(IndexerError::Timeout)) => {
-            ("timeout", None, Some("indexer.timeout"), Vec::new())
+            ("timeout", None, Some("indexer.timeout"), None, Vec::new())
         }
         Ok(Err(error)) => (
             "error",
             Some(mask_secret(&error.to_string(), api_key.as_deref())),
             Some(error.code()),
+            error
+                .detail()
+                .map(|detail| mask_secret(&detail, api_key.as_deref())),
             Vec::new(),
         ),
-        Ok(Ok(items)) => ("ok", None, None, items),
+        Ok(Ok(items)) => ("ok", None, None, None, items),
     };
     match status {
         "ok" => backoff.ok(target.indexer_id),
@@ -186,6 +192,7 @@ async fn search_one(
         status,
         error,
         error_code,
+        error_detail,
         paused_until: None,
         count: items.len(),
         duration_ms,

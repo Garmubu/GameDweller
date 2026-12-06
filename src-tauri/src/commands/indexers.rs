@@ -51,6 +51,8 @@ pub struct TestResult {
     pub message: Option<String>,
     /// Code of the error, for its translation.
     pub code: Option<String>,
+    /// Variable part of the error message.
+    pub detail: Option<String>,
     pub server_title: Option<String>,
     /// Results of the test search of a catalog site.
     pub results: Option<usize>,
@@ -62,6 +64,7 @@ impl TestResult {
             ok: false,
             message: Some(error.message.clone()),
             code: Some(error.code.clone()),
+            detail: error.detail.clone(),
             server_title: None,
             results: None,
         }
@@ -70,6 +73,7 @@ impl TestResult {
 
 fn indexer_error(error: gd_indexers::IndexerError, secret: Option<&str>) -> CommandError {
     CommandError::new(error.code(), mask_secret(&error.to_string(), secret))
+        .with_detail(error.detail().map(|detail| mask_secret(&detail, secret)))
 }
 
 async fn store_api_key(
@@ -308,6 +312,7 @@ async fn run_torznab_test(state: &AppState, config: TorznabConfig) -> TestResult
             ok: true,
             message: None,
             code: None,
+            detail: None,
             server_title: caps.server_title,
             results: None,
         },
@@ -315,6 +320,7 @@ async fn run_torznab_test(state: &AppState, config: TorznabConfig) -> TestResult
             ok: false,
             message: Some("The indexer does not support searching.".into()),
             code: Some("indexer.no_search".into()),
+            detail: None,
             server_title: caps.server_title,
             results: None,
         },
@@ -328,6 +334,7 @@ async fn run_site_test(site: &gd_indexers::cardigann::CardigannIndexer) -> TestR
             ok: true,
             message: None,
             code: None,
+            detail: None,
             server_title: None,
             results: Some(results),
         },
