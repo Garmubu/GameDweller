@@ -1,4 +1,5 @@
-# Temporary: runs the Cardigann engine against the real catalog and a few public sites.
+# Temporary: runs the Cardigann engine against the real catalog and a few public sites
+# (removed before the release).
 name: Catalog probe
 
 on:
