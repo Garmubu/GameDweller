@@ -603,7 +603,10 @@ mod tests {
         assert_eq!(game.release_state, Some(ReleaseState::Upcoming));
         let other = insert(&db, &new_game("Portal 2", 620, &[])).await.unwrap();
         assert_eq!(other.release_state, None);
-        assert_eq!(list_upcoming(&db).await.unwrap(), std::slice::from_ref(&game));
+        assert_eq!(
+            list_upcoming(&db).await.unwrap(),
+            std::slice::from_ref(&game)
+        );
 
         // Still announced: nothing changes.
         let same = update_metadata(&db, game.id, &announced).await.unwrap();
