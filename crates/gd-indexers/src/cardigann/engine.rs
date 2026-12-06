@@ -664,15 +664,28 @@ impl<T: Transport> Indexer<T> {
             .to_ascii_lowercase();
         // Cloudflare also adds `/cdn-cgi/challenge-platform/` scripts to ordinary pages: only
         // markers of the challenge page itself count.
-        let blocked = matches!(response.status, 403 | 503 | 429);
-        (blocked
+        let blocked = matches!(response.status, 403 | 503 | 429)
             && (server.contains("cloudflare")
                 || server.contains("ddos-guard")
-                || body.contains("<title>Attention Required! | Cloudflare</title>")))
-            || body.contains("cf-browser-verification")
-            || body.contains("cf_chl_opt")
-            || body.contains("<title>Just a moment...</title>")
-            || body.contains("<title>DDoS-Guard</title>")
+                || body.contains("<title>Attention Required! | Cloudflare</title>"));
+        let marker = [
+            "cf-browser-verification",
+            "cf_chl_opt",
+            "<title>Just a moment...</title>",
+            "<title>DDoS-Guard</title>",
+        ]
+        .into_iter()
+        .find(|marker| body.contains(marker));
+        if blocked || marker.is_some() {
+            tracing::debug!(
+                status = response.status,
+                %server,
+                marker = marker.unwrap_or_default(),
+                "anti-robot protection page"
+            );
+            return true;
+        }
+        false
     }
 
     fn encode_component(&self, text: &str) -> String {

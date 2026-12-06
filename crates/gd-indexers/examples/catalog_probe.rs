@@ -11,6 +11,9 @@ use gd_indexers::catalog::Repository;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter("gd_indexers=debug")
+        .init();
     let mut args = std::env::args().skip(1);
     let keywords = args.next().unwrap_or_else(|| "Portal".to_owned());
     let ids: Vec<String> = args.collect();

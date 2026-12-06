@@ -97,6 +97,13 @@ impl Transport for HttpTransport {
             }
             body.extend_from_slice(&chunk);
         }
+        // Only the host: paths and queries may carry a passkey.
+        tracing::debug!(
+            host = super::urls::host(&request.url).unwrap_or_default(),
+            status,
+            bytes = body.len(),
+            "indexer request"
+        );
         Ok(HttpResponse {
             status,
             headers,

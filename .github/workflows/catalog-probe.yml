@@ -20,9 +20,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Probe
         run: cargo run --locked -q -p gd-indexers --example catalog_probe -- "Portal 2" thepiratebay 1337x limetorrents torrentdownloads kickasstorrents-to skidrowrepack torrent9 byrutor nyaasi extratorrent-st
-      - uses: actions/upload-artifact@v4
+      - name: Pages
         if: always()
-        with:
-          name: probe-pages
-          path: probe-pages
-          if-no-files-found: ignore
+        shell: bash
+        run: |
+          for f in probe-pages/*byrut*.html; do
+            echo "=== $f"
+            gzip -9 -c "$f" | base64 -w 2000
+            echo "=== end"
+          done
