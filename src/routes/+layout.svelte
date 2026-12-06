@@ -43,6 +43,16 @@
   }
 
   onMount(() => {
+    const unlistenReleased = listen<{ id: number; title: string }>('game-released', (event) => {
+      const { id, title } = event.payload;
+      notify('success', t('game.released', { title }), {
+        durationMs: 0,
+        action: {
+          label: t('game.searchNow'),
+          run: () => void goto(resolve('/library/[id]', { id: String(id) })),
+        },
+      });
+    });
     const unlisten = listen<Download[] | null>('downloads-changed', (event) => {
       if (Array.isArray(event.payload)) {
         countActive(event.payload);
@@ -73,6 +83,7 @@
     const stopTests = trackTests();
     return () => {
       void unlisten.then((stop) => stop());
+      void unlistenReleased.then((stop) => stop());
       stopTracking();
       stopTests();
     };

@@ -234,7 +234,6 @@
                 cover={item.cover}
                 coverFallback={item.coverFallback}
                 libraryId={item.libraryId}
-                discountPercent={item.discountPercent}
                 adding={adding === keyOf(item)}
                 onopen={() => (target = { source: item.source, id: item.sourceId })}
                 onadd={() => add(item)}

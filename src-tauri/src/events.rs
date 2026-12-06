@@ -23,3 +23,6 @@ pub const INDEXERS_CHANGED: &str = "indexers-changed";
 
 /// The categories of the catalog definitions (games or not) are known.
 pub const DEFINITIONS_INDEXED: &str = "definitions-indexed";
+
+/// A game added before its release came out (payload: `{ id, title }`).
+pub const GAME_RELEASED: &str = "game-released";

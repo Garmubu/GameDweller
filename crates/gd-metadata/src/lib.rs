@@ -5,6 +5,7 @@
 //! Responses are cached in SQLite and the last known data is served when a source is
 //! unavailable.
 
+pub mod app_types;
 pub mod dates;
 pub mod error;
 pub mod http;

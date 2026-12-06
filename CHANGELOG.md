@@ -22,11 +22,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Translated error messages with their detail (address not found, site error, protection
   page…).
 - `CREDITS.md`.
+- Discover shows only games: hardware (Steam Deck, Valve Index…), software, soundtracks,
+  videos, demos and DLCs are left out of the highlights and of the search. The details of
+  such a product say that it is not a game.
+- Games announced as coming soon can be added to the library: the torrent search becomes
+  available on release, checked every day, with a notification when the game is out.
 
 ### Removed
 
 - Prowlarr synchronisation: the indexers imported by 0.1.0 remain and work as Torznab
   feeds; a Prowlarr indexer can still be added through its Torznab address.
+- The "Specials" section of Discover and the discount badges: games are not bought through
+  GameDweller.
 
 ## [0.1.0] - 2026-12-05
 

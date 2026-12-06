@@ -34,6 +34,7 @@ export type ActivityKind =
   | 'sandbox_test'
   | 'installation'
   | 'game_launched'
+  | 'game_released'
   | 'indexer_changed'
   | 'settings_changed'
   | 'error';
@@ -100,7 +101,6 @@ export interface GameSummary {
   cover: string | null;
   coverFallback: string | null;
   releaseDate: string | null;
-  discountPercent: number | null;
   libraryId: number | null;
 }
 
@@ -120,10 +120,14 @@ export interface GameDetails {
   images: GameImages;
   dlcAppids: number[];
   libraryId: number | null;
+  /** Kind given by the Steam Store (`game`, `dlc`, `hardware`…). */
+  appType: string | null;
+  /** False for hardware, software, soundtracks… */
+  isGame: boolean;
 }
 
 export interface FeaturedSection {
-  id: 'new_releases' | 'top_sellers' | 'specials' | 'coming_soon';
+  id: 'new_releases' | 'top_sellers' | 'coming_soon';
   items: GameSummary[];
 }
 
@@ -164,9 +168,14 @@ export interface Game {
   images: GameImages;
   status: GameStatus;
   statusDetail: string | null;
+  /** Set for a game added before its release. */
+  releaseState: ReleaseState | null;
   addedAt: number;
   updatedAt: number;
 }
+
+/** `upcoming`: not released yet; `released`: released since it was added. */
+export type ReleaseState = 'upcoming' | 'released';
 
 export type LibrarySort = 'title' | 'added_at' | 'release_date' | 'status';
 

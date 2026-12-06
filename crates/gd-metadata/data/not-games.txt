@@ -1,0 +1,12 @@
+# Steam application ids of products that are not games, even when the store presents them
+# as games (hardware, deposits and accessories sold by Valve).
+# One id per line; the text after "#" is a comment. Add new products at the end.
+1675200 # Steam Deck
+1675180 # Steam Deck deposit
+1696780 # Steam Deck Docking Station
+2550670 # Steam Deck accessory
+353370 # Steam Controller
+353380 # Steam Link
+1059530 # Valve Index Headset
+1059550 # Valve Index Controllers
+1059570 # Valve Index Base Station

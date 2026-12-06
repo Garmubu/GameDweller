@@ -1,12 +1,14 @@
 //! Background tasks.
 
 pub mod downloads;
+pub mod releases;
 
 use tauri::AppHandle;
 
 /// Starts every background task.
 pub fn start(app: &AppHandle) {
     downloads::spawn(app.clone());
+    releases::spawn(app.clone());
 }
 
 /// Called once when a download finishes: starts the static analysis.

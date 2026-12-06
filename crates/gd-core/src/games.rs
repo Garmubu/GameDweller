@@ -68,6 +68,33 @@ impl GameStatus {
     }
 }
 
+/// Availability of a game added to the library before its release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseState {
+    /// Not released yet: the torrent search is disabled.
+    Upcoming,
+    /// Released since it was added: the user is invited to start the search.
+    Released,
+}
+
+impl ReleaseState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReleaseState::Upcoming => "upcoming",
+            ReleaseState::Released => "released",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "upcoming" => Some(ReleaseState::Upcoming),
+            "released" => Some(ReleaseState::Released),
+            _ => None,
+        }
+    }
+}
+
 /// A screenshot (thumbnail and full size URLs).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,6 +138,8 @@ pub struct Game {
     pub images: GameImages,
     pub status: GameStatus,
     pub status_detail: Option<String>,
+    /// Set for a game added before its release.
+    pub release_state: Option<ReleaseState>,
     pub added_at: i64,
     pub updated_at: i64,
 }
@@ -129,6 +158,7 @@ struct GameRow {
     images: String,
     status: String,
     status_detail: Option<String>,
+    release_state: Option<String>,
     added_at: i64,
     updated_at: i64,
 }
@@ -148,6 +178,7 @@ impl From<GameRow> for Game {
             images: serde_json::from_str(&row.images).unwrap_or_default(),
             status: GameStatus::parse(&row.status).unwrap_or(GameStatus::Error),
             status_detail: row.status_detail,
+            release_state: row.release_state.as_deref().and_then(ReleaseState::parse),
             added_at: row.added_at,
             updated_at: row.updated_at,
         }
@@ -155,7 +186,8 @@ impl From<GameRow> for Game {
 }
 
 const GAME_COLUMNS: &str = "id, steam_appid, igdb_id, title, slug, description, release_date, \
-     release_date_label, genres, images, status, status_detail, added_at, updated_at";
+     release_date_label, genres, images, status, status_detail, release_state, added_at, \
+     updated_at";
 
 /// Data of a game to add to the library.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -169,6 +201,8 @@ pub struct NewGame {
     pub release_date_label: Option<String>,
     pub genres: Vec<String>,
     pub images: GameImages,
+    /// The game is announced but not released yet.
+    pub coming_soon: bool,
 }
 
 /// Sort key of the library.
@@ -266,8 +300,8 @@ pub async fn insert(db: &Database, game: &NewGame) -> CoreResult<Game> {
     let now = now_ms();
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO games (steam_appid, igdb_id, title, slug, description, release_date, \
-         release_date_label, genres, images, status, added_at, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'wanted', ?10, ?10) RETURNING id",
+         release_date_label, genres, images, status, release_state, added_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'wanted', ?10, ?11, ?11) RETURNING id",
     )
     .bind(game.steam_appid)
     .bind(game.igdb_id)
@@ -278,6 +312,7 @@ pub async fn insert(db: &Database, game: &NewGame) -> CoreResult<Game> {
     .bind(&game.release_date_label)
     .bind(serde_json::to_string(&game.genres)?)
     .bind(serde_json::to_string(&game.images)?)
+    .bind(game.coming_soon.then_some(ReleaseState::Upcoming.as_str()))
     .bind(now)
     .fetch_one(db.pool())
     .await?;
@@ -403,11 +438,15 @@ pub async fn set_status(
     Ok(())
 }
 
-/// Refreshes the metadata of a game, keeping its status.
+/// Refreshes the metadata of a game, keeping its status. A game waiting for its release
+/// becomes [`ReleaseState::Released`] once the source no longer announces it as coming soon.
 pub async fn update_metadata(db: &Database, id: i64, game: &NewGame) -> CoreResult<Game> {
     sqlx::query(
         "UPDATE games SET title = ?1, description = ?2, release_date = ?3, \
-         release_date_label = ?4, genres = ?5, images = ?6, updated_at = ?7 WHERE id = ?8",
+         release_date_label = ?4, genres = ?5, images = ?6, updated_at = ?7, \
+         release_state = CASE WHEN ?9 THEN release_state \
+             WHEN release_state = 'upcoming' THEN 'released' ELSE release_state END \
+         WHERE id = ?8",
     )
     .bind(game.title.trim())
     .bind(&game.description)
@@ -417,9 +456,38 @@ pub async fn update_metadata(db: &Database, id: i64, game: &NewGame) -> CoreResu
     .bind(serde_json::to_string(&game.images)?)
     .bind(now_ms())
     .bind(id)
+    .bind(game.coming_soon)
     .execute(db.pool())
     .await?;
     get(db, id).await
+}
+
+/// Sets or clears the release state of a game.
+pub async fn set_release_state(
+    db: &Database,
+    id: i64,
+    state: Option<ReleaseState>,
+) -> CoreResult<()> {
+    let result = sqlx::query("UPDATE games SET release_state = ?1, updated_at = ?2 WHERE id = ?3")
+        .bind(state.map(ReleaseState::as_str))
+        .bind(now_ms())
+        .bind(id)
+        .execute(db.pool())
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(CoreError::NotFound(format!("game #{id}")));
+    }
+    Ok(())
+}
+
+/// Games waiting for their release.
+pub async fn list_upcoming(db: &Database) -> CoreResult<Vec<Game>> {
+    let rows: Vec<GameRow> = sqlx::query_as(&format!(
+        "SELECT {GAME_COLUMNS} FROM games WHERE release_state = 'upcoming' ORDER BY id"
+    ))
+    .fetch_all(db.pool())
+    .await?;
+    Ok(rows.into_iter().map(Game::from).collect())
 }
 
 /// Removes a game and everything attached to it (releases, downloads, reports).
@@ -522,6 +590,44 @@ mod tests {
         assert_eq!(get(&db, game.id).await.unwrap(), game);
         let duplicate = insert(&db, &new_game("Portal 2", 620, &[])).await;
         assert!(matches!(duplicate, Err(CoreError::AlreadyExists(_))));
+    }
+
+    #[tokio::test]
+    async fn upcoming_game_becomes_released() {
+        let db = Database::in_memory().await.unwrap();
+        let announced = NewGame {
+            coming_soon: true,
+            ..new_game("Future Game", 42, &[])
+        };
+        let game = insert(&db, &announced).await.unwrap();
+        assert_eq!(game.release_state, Some(ReleaseState::Upcoming));
+        let other = insert(&db, &new_game("Portal 2", 620, &[])).await.unwrap();
+        assert_eq!(other.release_state, None);
+        assert_eq!(list_upcoming(&db).await.unwrap(), [game.clone()]);
+
+        // Still announced: nothing changes.
+        let same = update_metadata(&db, game.id, &announced).await.unwrap();
+        assert_eq!(same.release_state, Some(ReleaseState::Upcoming));
+        // Released: waiting for the user to start the search.
+        let released = NewGame {
+            release_date: Some("2026-12-01".into()),
+            ..new_game("Future Game", 42, &[])
+        };
+        let game = update_metadata(&db, game.id, &released).await.unwrap();
+        assert_eq!(game.release_state, Some(ReleaseState::Released));
+        assert_eq!(game.release_date.as_deref(), Some("2026-12-01"));
+        assert!(list_upcoming(&db).await.unwrap().is_empty());
+        let other = update_metadata(&db, other.id, &new_game("Portal 2", 620, &[]))
+            .await
+            .unwrap();
+        assert_eq!(other.release_state, None);
+
+        set_release_state(&db, game.id, None).await.unwrap();
+        assert_eq!(get(&db, game.id).await.unwrap().release_state, None);
+        assert!(matches!(
+            set_release_state(&db, 999, None).await,
+            Err(CoreError::NotFound(_))
+        ));
     }
 
     #[tokio::test]
