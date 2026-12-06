@@ -1,4 +1,7 @@
-//! Indexers configured by the user (Torznab endpoints, possibly imported from Prowlarr).
+//! Indexers configured by the user: sites of the definition catalog (Cardigann) and Torznab
+//! feeds (some imported from Prowlarr by version 0.1).
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -12,9 +15,13 @@ pub const DEFAULT_CATEGORY: i64 = 4050;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IndexerSource {
-    /// Added by hand.
+    /// Torznab feed added by hand.
     Manual,
-    /// Imported from Prowlarr.
+    /// Site of the definition catalog.
+    Catalog,
+    /// Site described by a definition of the user (`definitions/custom`).
+    Custom,
+    /// Torznab feed imported from Prowlarr by version 0.1.
     Prowlarr,
 }
 
@@ -22,19 +29,37 @@ impl IndexerSource {
     pub fn as_str(self) -> &'static str {
         match self {
             IndexerSource::Manual => "manual",
+            IndexerSource::Catalog => "catalog",
+            IndexerSource::Custom => "custom",
             IndexerSource::Prowlarr => "prowlarr",
+        }
+    }
+
+    fn parse(text: &str) -> Self {
+        match text {
+            "catalog" => IndexerSource::Catalog,
+            "custom" => IndexerSource::Custom,
+            "prowlarr" => IndexerSource::Prowlarr,
+            _ => IndexerSource::Manual,
         }
     }
 }
 
-/// A configured indexer. The API key itself is never part of this structure.
+/// Kind of a Torznab feed.
+pub const KIND_TORZNAB: &str = "torznab";
+/// Kind of a site of the catalog.
+pub const KIND_CARDIGANN: &str = "cardigann";
+
+/// A configured indexer. Secrets (API key, passwords, cookies) are never part of this
+/// structure: they stay in the Windows Credential Manager.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Indexer {
     pub id: i64,
     pub name: String,
-    /// Always `torznab` in version 0.1.
+    /// `torznab` or `cardigann`.
     pub kind: String,
+    /// Torznab feed, or address chosen for a site (empty: the first of its definition).
     pub url: String,
     /// Name of the Windows Credential Manager entry holding the API key.
     #[serde(skip)]
@@ -48,8 +73,23 @@ pub struct Indexer {
     pub trusted: bool,
     pub source: IndexerSource,
     pub external_id: Option<i64>,
+    /// Definition of a site of the catalog.
+    pub definition_id: Option<String>,
+    /// Non-secret settings of the definition.
+    pub settings: BTreeMap<String, String>,
+    /// Settings whose value is kept in the Credential Manager.
+    pub secret_fields: Vec<String>,
+    /// Private tracker: the definition says so, or the user ticked it for a Torznab feed.
+    /// Being private does not make an indexer trusted.
+    pub private: bool,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+impl Indexer {
+    pub fn is_cardigann(&self) -> bool {
+        self.kind == KIND_CARDIGANN
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -65,6 +105,10 @@ struct IndexerRow {
     trusted: bool,
     source: String,
     external_id: Option<i64>,
+    definition_id: Option<String>,
+    settings: String,
+    secret_fields: String,
+    private: bool,
     created_at: i64,
     updated_at: i64,
 }
@@ -83,12 +127,12 @@ impl From<IndexerRow> for Indexer {
             priority: row.priority,
             enabled: row.enabled,
             trusted: row.trusted,
-            source: if row.source == "prowlarr" {
-                IndexerSource::Prowlarr
-            } else {
-                IndexerSource::Manual
-            },
+            source: IndexerSource::parse(&row.source),
             external_id: row.external_id,
+            definition_id: row.definition_id,
+            settings: serde_json::from_str(&row.settings).unwrap_or_default(),
+            secret_fields: serde_json::from_str(&row.secret_fields).unwrap_or_default(),
+            private: row.private,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }
@@ -96,7 +140,7 @@ impl From<IndexerRow> for Indexer {
 }
 
 const COLUMNS: &str = "id, name, kind, url, api_key_ref, categories, priority, enabled, trusted, \
-     source, external_id, created_at, updated_at";
+     source, external_id, definition_id, settings, secret_fields, private, created_at, updated_at";
 
 /// Editable fields of an indexer.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -112,6 +156,9 @@ pub struct IndexerInput {
     pub enabled: bool,
     #[serde(default)]
     pub trusted: bool,
+    /// Torznab feed of a private tracker.
+    #[serde(default)]
+    pub private: bool,
 }
 
 fn default_priority() -> i64 {
@@ -141,21 +188,81 @@ impl IndexerInput {
                 "the priority must be between 1 and 50".into(),
             ));
         }
-        let mut categories: Vec<i64> = self
-            .categories
-            .iter()
-            .copied()
-            .filter(|category| *category > 0)
-            .collect();
-        categories.sort_unstable();
-        categories.dedup();
-        if categories.is_empty() {
-            categories.push(DEFAULT_CATEGORY);
-        }
         Ok(IndexerInput {
             name,
             url,
-            categories,
+            categories: normalized_categories(&self.categories),
+            priority: self.priority,
+            enabled: self.enabled,
+            trusted: self.trusted,
+            private: self.private,
+        })
+    }
+}
+
+fn normalized_categories(categories: &[i64]) -> Vec<i64> {
+    let mut categories: Vec<i64> = categories.iter().copied().filter(|c| *c > 0).collect();
+    categories.sort_unstable();
+    categories.dedup();
+    if categories.is_empty() {
+        categories.push(DEFAULT_CATEGORY);
+    }
+    categories
+}
+
+/// Editable fields of a site of the catalog. Secret settings are not part of it: the caller
+/// stores them in the Credential Manager and records their names.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogInput {
+    pub definition_id: String,
+    pub name: String,
+    /// Chosen address; empty for the first link of the definition.
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub settings: BTreeMap<String, String>,
+    #[serde(default)]
+    pub categories: Vec<i64>,
+    #[serde(default = "default_priority")]
+    pub priority: i64,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub trusted: bool,
+}
+
+impl CatalogInput {
+    pub fn normalized(&self) -> CoreResult<CatalogInput> {
+        let name = self.name.trim().to_owned();
+        if name.is_empty() {
+            return Err(CoreError::Invalid("the indexer needs a name".into()));
+        }
+        let definition_id = self.definition_id.trim().to_owned();
+        if definition_id.is_empty() || definition_id.contains(['/', '\\', '.']) {
+            return Err(CoreError::Invalid("invalid definition id".into()));
+        }
+        let mut url = self.url.trim().to_owned();
+        if !url.is_empty() {
+            let lower = url.to_ascii_lowercase();
+            if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+                url = format!("https://{url}");
+            }
+            if !url.ends_with('/') {
+                url.push('/');
+            }
+        }
+        if !(1..=50).contains(&self.priority) {
+            return Err(CoreError::Invalid(
+                "the priority must be between 1 and 50".into(),
+            ));
+        }
+        Ok(CatalogInput {
+            definition_id,
+            name,
+            url,
+            settings: self.settings.clone(),
+            categories: normalized_categories(&self.categories),
             priority: self.priority,
             enabled: self.enabled,
             trusted: self.trusted,
@@ -173,8 +280,8 @@ pub async fn insert(
     let now = now_ms();
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO indexers (name, kind, url, categories, priority, enabled, trusted, source, \
-         external_id, created_at, updated_at) \
-         VALUES (?1, 'torznab', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9) RETURNING id",
+         external_id, private, created_at, updated_at) \
+         VALUES (?1, 'torznab', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id",
     )
     .bind(&input.name)
     .bind(&input.url)
@@ -184,6 +291,7 @@ pub async fn insert(
     .bind(input.trusted)
     .bind(source.as_str())
     .bind(external_id)
+    .bind(input.private)
     .bind(now)
     .fetch_one(db.pool())
     .await?;
@@ -194,7 +302,7 @@ pub async fn update(db: &Database, id: i64, input: &IndexerInput) -> CoreResult<
     let input = input.normalized()?;
     let result = sqlx::query(
         "UPDATE indexers SET name = ?1, url = ?2, categories = ?3, priority = ?4, enabled = ?5, \
-         trusted = ?6, updated_at = ?7 WHERE id = ?8",
+         trusted = ?6, private = ?7, updated_at = ?8 WHERE id = ?9 AND kind = 'torznab'",
     )
     .bind(&input.name)
     .bind(&input.url)
@@ -202,6 +310,68 @@ pub async fn update(db: &Database, id: i64, input: &IndexerInput) -> CoreResult<
     .bind(input.priority)
     .bind(input.enabled)
     .bind(input.trusted)
+    .bind(input.private)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(CoreError::NotFound(format!("indexer #{id}")));
+    }
+    get(db, id).await
+}
+
+/// Adds a site of the catalog. `source` is `Catalog` or `Custom`.
+pub async fn insert_catalog(
+    db: &Database,
+    input: &CatalogInput,
+    source: IndexerSource,
+    secret_fields: &[String],
+) -> CoreResult<Indexer> {
+    let input = input.normalized()?;
+    let now = now_ms();
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO indexers (name, kind, url, categories, priority, enabled, trusted, source, \
+         definition_id, settings, secret_fields, created_at, updated_at) \
+         VALUES (?1, 'cardigann', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id",
+    )
+    .bind(&input.name)
+    .bind(&input.url)
+    .bind(serde_json::to_string(&input.categories)?)
+    .bind(input.priority)
+    .bind(input.enabled)
+    .bind(input.trusted)
+    .bind(source.as_str())
+    .bind(&input.definition_id)
+    .bind(serde_json::to_string(&input.settings)?)
+    .bind(serde_json::to_string(secret_fields)?)
+    .bind(now)
+    .fetch_one(db.pool())
+    .await?;
+    get(db, id).await
+}
+
+/// Updates a site of the catalog.
+pub async fn update_catalog(
+    db: &Database,
+    id: i64,
+    input: &CatalogInput,
+    secret_fields: &[String],
+) -> CoreResult<Indexer> {
+    let input = input.normalized()?;
+    let result = sqlx::query(
+        "UPDATE indexers SET name = ?1, url = ?2, categories = ?3, priority = ?4, enabled = ?5, \
+         trusted = ?6, settings = ?7, secret_fields = ?8, updated_at = ?9 \
+         WHERE id = ?10 AND kind = 'cardigann'",
+    )
+    .bind(&input.name)
+    .bind(&input.url)
+    .bind(serde_json::to_string(&input.categories)?)
+    .bind(input.priority)
+    .bind(input.enabled)
+    .bind(input.trusted)
+    .bind(serde_json::to_string(&input.settings)?)
+    .bind(serde_json::to_string(secret_fields)?)
     .bind(now_ms())
     .bind(id)
     .execute(db.pool())
@@ -300,6 +470,7 @@ mod tests {
             priority: 25,
             enabled: true,
             trusted: false,
+            private: false,
         }
     }
 
@@ -366,6 +537,60 @@ mod tests {
         ));
     }
 
+    #[tokio::test]
+    async fn catalog_sites() {
+        let db = Database::in_memory().await.unwrap();
+        let mut settings = BTreeMap::new();
+        settings.insert("sort".to_owned(), "seeders".to_owned());
+        let input = CatalogInput {
+            definition_id: "1337x".into(),
+            name: " 1337x ".into(),
+            url: "1337x.to".into(),
+            settings,
+            categories: vec![],
+            priority: 20,
+            enabled: true,
+            trusted: false,
+        };
+        let created = insert_catalog(
+            &db,
+            &input,
+            IndexerSource::Catalog,
+            &["password".to_owned()],
+        )
+        .await
+        .unwrap();
+        assert!(created.is_cardigann());
+        assert_eq!(created.name, "1337x");
+        assert_eq!(created.url, "https://1337x.to/");
+        assert_eq!(created.definition_id.as_deref(), Some("1337x"));
+        assert_eq!(created.settings["sort"], "seeders");
+        assert_eq!(created.secret_fields, ["password"]);
+        assert_eq!(created.categories, [DEFAULT_CATEGORY]);
+        assert!(!created.trusted && !created.private);
+
+        let mut changed = input.clone();
+        changed.url = String::new();
+        let updated = update_catalog(&db, created.id, &changed, &[])
+            .await
+            .unwrap();
+        assert_eq!(updated.url, "");
+        assert!(updated.secret_fields.is_empty());
+        // a Torznab update does not touch a catalog site
+        assert!(update(&db, created.id, &input("x")).await.is_err());
+
+        let mut bad = input.clone();
+        bad.definition_id = "../x".into();
+        assert!(bad.normalized().is_err());
+
+        let mut private_feed = input("Private feed");
+        private_feed.private = true;
+        let feed = insert(&db, &private_feed, IndexerSource::Manual, None)
+            .await
+            .unwrap();
+        assert!(feed.private);
+    }
+
     #[test]
     fn api_key_reference_is_not_serialized() {
         let indexer = Indexer {
@@ -381,6 +606,10 @@ mod tests {
             trusted: false,
             source: IndexerSource::Manual,
             external_id: None,
+            definition_id: None,
+            settings: BTreeMap::new(),
+            secret_fields: Vec::new(),
+            private: false,
             created_at: 0,
             updated_at: 0,
         };

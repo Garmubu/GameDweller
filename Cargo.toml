@@ -48,6 +48,8 @@ keyring = { version = "3", features = ["windows-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "multipart", "cookies"] }
 url = "2"
 quick-xml = "0.37"
+fancy-regex = "0.20"
+encoding_rs = "0.8"
 lava_torrent = "0.9"
 goblin = "0.10"
 zip = "4"

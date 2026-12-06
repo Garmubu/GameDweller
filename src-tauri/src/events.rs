@@ -17,3 +17,9 @@ pub const INSTALL_FINISHED: &str = "install-finished";
 
 /// A game started or stopped. Payload: [`crate::launcher::GameRunning`].
 pub const GAME_RUNNING: &str = "game-running";
+
+/// Indexers were added, changed or deleted. Payload: indexer id.
+pub const INDEXERS_CHANGED: &str = "indexers-changed";
+
+/// The categories of the catalog definitions (games or not) are known.
+pub const DEFINITIONS_INDEXED: &str = "definitions-indexed";

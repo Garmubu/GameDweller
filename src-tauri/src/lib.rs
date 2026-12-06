@@ -8,6 +8,7 @@ mod commands;
 mod elevate;
 mod error;
 mod events;
+mod indexing;
 mod installation;
 mod launcher;
 mod logging;
@@ -88,9 +89,15 @@ pub fn run() {
             commands::indexers::indexers_delete,
             commands::indexers::indexers_test,
             commands::indexers::indexers_test_form,
-            commands::indexers::prowlarr_status,
-            commands::indexers::prowlarr_test,
-            commands::indexers::prowlarr_sync,
+            commands::indexers::indexers_status,
+            commands::indexers::indexers_resume,
+            commands::indexers::indexers_add_catalog,
+            commands::indexers::indexers_update_catalog,
+            commands::indexers::indexers_test_catalog_form,
+            commands::indexers::indexer_definitions_list,
+            commands::indexers::indexer_definitions_refresh,
+            commands::indexers::indexer_definition_get,
+            commands::indexers::indexers_open_custom_dir,
             commands::search::search_releases,
             commands::search::releases_for_game,
             commands::client::client_get,

@@ -19,6 +19,18 @@ pub enum IndexerError {
 
     #[error("invalid configuration: {0}")]
     Invalid(String),
+
+    #[error("the list of indexers is unavailable: {0}")]
+    DefinitionsUnavailable(String),
+
+    #[error("the definition {0:?} does not exist")]
+    DefinitionNotFound(String),
+
+    #[error("unreadable definition: {0}")]
+    InvalidDefinition(String),
+
+    #[error("{0}")]
+    Cardigann(crate::cardigann::EngineError),
 }
 
 impl IndexerError {
@@ -31,6 +43,10 @@ impl IndexerError {
             IndexerError::Api(_) => "indexer.api",
             IndexerError::Parse(_) => "indexer.parse",
             IndexerError::Invalid(_) => "indexer.invalid",
+            IndexerError::DefinitionsUnavailable(_) => "catalog.unavailable",
+            IndexerError::DefinitionNotFound(_) => "catalog.not_found",
+            IndexerError::InvalidDefinition(_) => "catalog.invalid",
+            IndexerError::Cardigann(error) => error.code(),
         }
     }
 }
