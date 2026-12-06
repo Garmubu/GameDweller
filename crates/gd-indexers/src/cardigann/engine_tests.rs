@@ -56,9 +56,7 @@ impl Transport for Fake {
         async move { Ok(response) }
     }
 
-    fn sleep(&self, _duration: Duration) -> impl Future<Output = ()> + Send {
-        async {}
-    }
+    async fn sleep(&self, _duration: Duration) {}
 }
 
 fn ok(body: &str) -> Option<HttpResponse> {

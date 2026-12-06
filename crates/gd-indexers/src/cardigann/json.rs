@@ -140,11 +140,11 @@ pub fn field_selector(value: &Value, selector: &str) -> Option<String> {
                     return None;
                 }
             }
-            "contains" => {
-                if !current.to_string().contains(&argument) && !to_text(current).contains(&argument)
-                {
-                    return None;
-                }
+            "contains"
+                if !current.to_string().contains(&argument)
+                    && !to_text(current).contains(&argument) =>
+            {
+                return None;
             }
             _ => {}
         }

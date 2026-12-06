@@ -468,7 +468,7 @@ impl Repository {
             );
             memory.index = Some(index.clone());
             done += 1;
-            if done % 25 == 0
+            if done.is_multiple_of(25)
                 && let Ok(json) = serde_json::to_vec(&index)
             {
                 let _ = tokio::fs::write(self.dir.join("games-index.json"), json).await;

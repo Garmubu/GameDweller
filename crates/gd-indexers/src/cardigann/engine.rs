@@ -396,7 +396,7 @@ impl<T: Transport> Indexer<T> {
                 default_cats.push(mapping.id.clone());
             }
         }
-        let delay = Duration::from_secs_f64(definition.request_delay.max(0.5).min(60.0));
+        let delay = Duration::from_secs_f64(definition.request_delay.clamp(0.5, 60.0));
         Self {
             id,
             name: if name.trim().is_empty() {
@@ -1726,7 +1726,6 @@ impl<T: Transport> Indexer<T> {
             if let Some(path_selector) = &before.path_selector {
                 let text = fetch_page(headers.clone()).await?;
                 before_path = self.match_selector(&text, path_selector, &vars)?;
-                page = Some(text);
             }
             let mut url = self.resolve(&self.template(&before_path, &vars)?, Some(link))?;
             let mut form = Vec::new();
