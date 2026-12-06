@@ -612,10 +612,14 @@ impl<T: Transport> Indexer<T> {
             .header("server")
             .unwrap_or_default()
             .to_ascii_lowercase();
-        (matches!(response.status, 403 | 503 | 429)
-            && (server.contains("cloudflare") || server.contains("ddos-guard")))
+        // Cloudflare also adds `/cdn-cgi/challenge-platform/` scripts to ordinary pages: only
+        // markers of the challenge page itself count.
+        let blocked = matches!(response.status, 403 | 503 | 429);
+        (blocked
+            && (server.contains("cloudflare")
+                || server.contains("ddos-guard")
+                || body.contains("<title>Attention Required! | Cloudflare</title>")))
             || body.contains("cf-browser-verification")
-            || body.contains("/cdn-cgi/challenge-platform/")
             || body.contains("cf_chl_opt")
             || body.contains("<title>Just a moment...</title>")
             || body.contains("<title>DDoS-Guard</title>")

@@ -82,7 +82,8 @@ pub fn cached_regex(pattern: &str) -> Result<Arc<Regex>, String> {
         return Ok(Arc::clone(regex));
     }
     let regex = Arc::new(
-        Regex::new(pattern).map_err(|e| format!("invalid regular expression {pattern:?}: {e}"))?,
+        Regex::new(&dotnet_pattern(pattern))
+            .map_err(|e| format!("invalid regular expression {pattern:?}: {e}"))?,
     );
     if let Ok(mut map) = cache.lock() {
         if map.len() > 2000 {
@@ -91,6 +92,103 @@ pub fn cached_regex(pattern: &str) -> Result<Arc<Regex>, String> {
         map.insert(pattern.to_owned(), Arc::clone(&regex));
     }
     Ok(regex)
+}
+
+/// .NET Unicode block names used by the definitions, and the script they stand for.
+const DOTNET_BLOCKS: &[(&str, &str)] = &[
+    ("IsCyrillic", "Cyrillic"),
+    ("IsCyrillicSupplement", "Cyrillic"),
+    ("IsCJKUnifiedIdeographs", "Han"),
+    ("IsHiragana", "Hiragana"),
+    ("IsKatakana", "Katakana"),
+    ("IsHangulSyllables", "Hangul"),
+    ("IsGreek", "Greek"),
+    ("IsGreekandCoptic", "Greek"),
+    ("IsArabic", "Arabic"),
+    ("IsHebrew", "Hebrew"),
+    ("IsThai", "Thai"),
+];
+
+/// Rewrites the .NET-only parts of a pattern for the `regex` crate: Unicode blocks
+/// (`\p{IsCyrillic}`) become the matching scripts and, inside a character class, a bare `[`
+/// and a `-` after a shorthand (`[\s-_]`) are literal characters.
+pub fn dotnet_pattern(pattern: &str) -> std::borrow::Cow<'_, str> {
+    if !pattern.contains('[') && !pattern.contains("{Is") {
+        return std::borrow::Cow::Borrowed(pattern);
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let mut in_class = false;
+    // Position (in `chars`) where the current class content starts.
+    let mut class_start = 0;
+    let mut after_shorthand = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            if (next == 'p' || next == 'P') && chars.get(i + 2) == Some(&'{') {
+                let end = chars[i + 3..]
+                    .iter()
+                    .position(|c| *c == '}')
+                    .map_or(chars.len(), |p| i + 3 + p);
+                let name: String = chars[i + 3..end.min(chars.len())].iter().collect();
+                let script = DOTNET_BLOCKS
+                    .iter()
+                    .find(|(block, _)| *block == name)
+                    .map_or(name.as_str(), |(_, script)| script);
+                out.push('\\');
+                out.push(next);
+                out.push('{');
+                out.push_str(script);
+                out.push('}');
+                i = end + 1;
+                after_shorthand = in_class;
+                continue;
+            }
+            out.push(c);
+            out.push(next);
+            after_shorthand = in_class && matches!(next, 's' | 'S' | 'd' | 'D' | 'w' | 'W');
+            i += 2;
+            continue;
+        }
+        if in_class {
+            let first = i == class_start;
+            match c {
+                ']' if !first => in_class = false,
+                '[' => {
+                    out.push_str("\\[");
+                    i += 1;
+                    after_shorthand = false;
+                    continue;
+                }
+                '-' if after_shorthand => {
+                    out.push_str("\\-");
+                    i += 1;
+                    after_shorthand = false;
+                    continue;
+                }
+                _ => {}
+            }
+        } else if c == '[' {
+            in_class = true;
+            class_start = if chars.get(i + 1) == Some(&'^') {
+                i + 2
+            } else {
+                i + 1
+            };
+            if class_start == i + 2 {
+                out.push_str("[^");
+                i += 2;
+                after_shorthand = false;
+                continue;
+            }
+        }
+        out.push(c);
+        after_shorthand = false;
+        i += 1;
+    }
+    std::borrow::Cow::Owned(out)
 }
 
 /// A .NET replacement string for the `regex` crate: `$1a` means group 1 followed by `a`.
@@ -496,5 +594,22 @@ mod tests {
             "aX cb"
         );
         assert!(apply_template("{{ if somefunc }}a{{ else }}b{{ end }}", &vars, None).is_err());
+    }
+
+    #[test]
+    fn dotnet_unicode_blocks_become_scripts() {
+        assert_eq!(
+            dotnet_pattern(r"([\p{IsCJKUnifiedIdeographs}\W]+)"),
+            r"([\p{Han}\W]+)"
+        );
+        assert_eq!(dotnet_pattern(r"\P{IsCyrillic}"), r"\P{Cyrillic}");
+        assert_eq!(dotnet_pattern(r"T[\s-_]?(\d)"), r"T[\s\-_]?(\d)");
+        assert_eq!(dotnet_pattern(r"[@[\]^_]"), r"[@\[\]^_]");
+        assert_eq!(dotnet_pattern(r"[^]a[]"), r"[^]a\[]");
+        assert_eq!(dotnet_pattern(r"(a|b)[0-9]"), r"(a|b)[0-9]");
+        assert_eq!(
+            regex_replace_all(r"[\p{IsCyrillic}]+", "Игра Portal", "").as_deref(),
+            Ok(" Portal")
+        );
     }
 }

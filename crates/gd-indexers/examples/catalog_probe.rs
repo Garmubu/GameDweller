@@ -89,7 +89,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Ok(cardigann::DownloadResult::Magnet(magnet)) => {
                             println!("    download: magnet {}", &magnet[..magnet.len().min(60)]);
                         }
-                        Err(error) => println!("    download error: {error}"),
+                        Err(error) => {
+                            println!("    download error: {error}");
+                            show_page(&link).await;
+                        }
                     }
                 }
             }
@@ -101,4 +104,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+async fn definition_link(repository: &Repository, id: &str) -> Option<String> {
+    repository.get(id).await.ok()?.links.first().cloned()
+}
+
+/// Prints the status, server and the start of a page (diagnosis of failures).
+async fn show_page(url: &str) {
+    let client = reqwest::Client::builder()
+        .user_agent("GameDweller/0.2.0")
+        .build();
+    let Ok(client) = client else { return };
+    match client.get(url).send().await {
+        Ok(response) => {
+            let status = response.status();
+            let server = response
+                .headers()
+                .get("server")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            let body = response.text().await.unwrap_or_default();
+            let title = body
+                .find("<title>")
+                .map(|i| body[i..].chars().take(80).collect::<String>())
+                .unwrap_or_default();
+            println!(
+                "    page {url}: {status} server={server} len={} {title}",
+                body.len()
+            );
+            for marker in [
+                "itemdown",
+                "cf_chl_opt",
+                "challenge-platform",
+                "Just a moment",
+            ] {
+                if let Some(i) = body.find(marker) {
+                    let start = body[..i]
+                        .char_indices()
+                        .rev()
+                        .nth(200)
+                        .map_or(0, |(p, _)| p);
+                    let end: String = body[start..].chars().take(450).collect();
+                    println!("    [{marker}] ...{}...", end.replace('\n', " "));
+                }
+            }
+        }
+        Err(error) => println!("    page {url}: {error}"),
+    }
 }
