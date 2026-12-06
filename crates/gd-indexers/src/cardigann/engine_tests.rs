@@ -215,6 +215,61 @@ fn html_search_and_download() {
     }
 }
 
+#[test]
+fn torrent_link_of_the_details_page_is_fetched_with_a_referer() {
+    let definition = HTML_DEFINITION.replace(
+        "    - selector: a[href^=\"magnet:?\"]",
+        "    - selector: a.dl",
+    );
+    let details =
+        r#"<html><body><a class="dl btn" href="/get/1">Download .torrent</a></body></html>"#;
+    let with_referer = Fake::new(move |request| match path_of(&request.url).as_str() {
+        "/t/1" => ok(details),
+        "/get/1" => {
+            let referer = request
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("referer"))
+                .map(|(_, value)| value.as_str());
+            if referer == Some("https://tracker.example/t/1") {
+                Some(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: b"d8:announce3:urle".to_vec(),
+                })
+            } else {
+                Some(HttpResponse {
+                    status: 403,
+                    headers: Vec::new(),
+                    body: b"Access denied".to_vec(),
+                })
+            }
+        }
+        _ => None,
+    });
+    let site = indexer(&definition, &[], with_referer);
+    assert_eq!(
+        block_on(site.download("https://tracker.example/t/1")),
+        Ok(DownloadResult::Torrent(b"d8:announce3:urle".to_vec()))
+    );
+
+    // The refusal of the site is reported, not a missing link.
+    let refused = Fake::new(move |request| match path_of(&request.url).as_str() {
+        "/t/1" => ok(details),
+        "/get/1" => Some(HttpResponse {
+            status: 403,
+            headers: Vec::new(),
+            body: Vec::new(),
+        }),
+        _ => None,
+    });
+    let site = indexer(&definition, &[], refused);
+    assert_eq!(
+        block_on(site.download("https://tracker.example/t/1")),
+        Err(EngineError::Status(403))
+    );
+}
+
 const JSON_DEFINITION: &str = r#"---
 id: jsontracker
 name: JSON Tracker

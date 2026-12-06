@@ -1848,6 +1848,16 @@ impl<T: Transport> Indexer<T> {
             return Ok(DownloadResult::Magnet(build_magnet(&hash, &title)));
         }
         if !download.selectors.is_empty() {
+            // Like a browser following the link of the details page (some sites refuse a
+            // download without it).
+            let mut torrent_headers = headers.clone();
+            if !torrent_headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("referer"))
+            {
+                torrent_headers.push(("Referer".to_owned(), link.to_owned()));
+            }
+            let mut last_error = None;
             for selector_field in &download.selectors {
                 if !selector_field.use_before_response || download.before.is_none() {
                     page = None;
@@ -1872,11 +1882,12 @@ impl<T: Transport> Indexer<T> {
                 if target.starts_with("magnet:") {
                     return Ok(DownloadResult::Magnet(target));
                 }
-                if let Ok(result) = self.fetch_torrent(method, &target, &headers).await {
-                    return Ok(result);
+                match self.fetch_torrent(method, &target, &torrent_headers).await {
+                    Ok(result) => return Ok(result),
+                    Err(error) => last_error = Some(error),
                 }
             }
-            return Err(EngineError::NoDownloadLink);
+            return Err(last_error.unwrap_or(EngineError::NoDownloadLink));
         }
         self.fetch_torrent(method, link, &headers).await
     }
