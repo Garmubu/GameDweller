@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { Update } from '@tauri-apps/plugin-updater';
 
@@ -7,6 +6,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
+  import GamesSettings from '$lib/components/settings/GamesSettings.svelte';
   import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
   import SecuritySettings from '$lib/components/settings/SecuritySettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -16,8 +16,8 @@
   import { checkForUpdate, installUpdate } from '$lib/utils/updates';
   import { errorMessage } from '$lib/utils/errors';
 
-  type Tab = 'general' | 'client' | 'services' | 'security' | 'about';
-  const tabs: Tab[] = ['general', 'client', 'services', 'security', 'about'];
+  type Tab = 'general' | 'games' | 'client' | 'services' | 'security' | 'about';
+  const tabs: Tab[] = ['general', 'games', 'client', 'services', 'security', 'about'];
   const REPOSITORY_URL = 'https://github.com/Garmubu/GameDweller';
 
   let tab = $state<Tab>('general');
@@ -32,17 +32,6 @@
       notify('success', t('common.saved'));
     } catch (error) {
       notify('error', errorMessage(error));
-    }
-  }
-
-  async function browseLibrary() {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      defaultPath: appState.settings.libraryDir ?? appState.info?.defaultLibraryDir,
-    });
-    if (typeof selected === 'string') {
-      await save({ libraryDir: selected });
     }
   }
 
@@ -96,23 +85,6 @@
 
   {#if tab === 'general'}
     <section class="card space-y-6 p-6">
-      <div>
-        <label class="label" for="library-dir">{t('settings.general.libraryDir')}</label>
-        <div class="flex gap-2">
-          <input
-            id="library-dir"
-            class="input font-mono"
-            readonly
-            value={appState.settings.libraryDir ?? appState.info?.defaultLibraryDir ?? ''}
-          />
-          <button class="btn" onclick={browseLibrary}>
-            <Icon name="folder" size={16} />
-            {t('common.browse')}
-          </button>
-        </div>
-        <p class="mt-1.5 text-xs text-subtle">{t('settings.general.libraryDirHelp')}</p>
-      </div>
-
       <div class="grid grid-cols-2 gap-6">
         <div>
           <label class="label" for="language">{t('settings.general.language')}</label>
@@ -141,6 +113,8 @@
         </div>
       </div>
     </section>
+  {:else if tab === 'games'}
+    <GamesSettings />
   {:else if tab === 'client'}
     <ClientSettings />
   {:else if tab === 'services'}

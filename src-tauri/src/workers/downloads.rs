@@ -6,6 +6,7 @@ use gd_clients::TransferState;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download, Progress, state};
 use gd_core::games::{self, GameStatus};
+use gd_core::settings::map_local_path;
 use gd_core::time::now_ms;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -62,6 +63,7 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
         .filter_map(|download| download.client_hash.clone())
         .collect();
     let statuses = client.statuses(&hashes).await?;
+    let mappings = state.settings.read().await.path_mappings.clone();
     let now = now_ms();
 
     for download in &active {
@@ -86,6 +88,12 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
             }
             Some(status) => {
                 let new_state = state_of(status.state);
+                // Paths of a client running on another machine.
+                let save_path = map_local_path(&status.save_path, &mappings);
+                let content_path = status
+                    .content_path
+                    .as_deref()
+                    .map(|path| map_local_path(path, &mappings));
                 downloads::update_progress(
                     &state.db,
                     download.id,
@@ -95,8 +103,8 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
                         download_speed: status.download_speed,
                         eta_seconds: status.eta_seconds,
                         total_size: Some(status.size),
-                        save_path: Some(status.save_path.as_str()),
-                        content_path: status.content_path.as_deref(),
+                        save_path: Some(save_path.as_str()),
+                        content_path: content_path.as_deref(),
                     },
                 )
                 .await?;

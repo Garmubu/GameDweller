@@ -59,7 +59,8 @@
       "confirm_required": "Un comportement malveillant a été signalé : confirmez l'installation.",
       "already_running": "Ce jeu est déjà en cours d'installation.",
       "not_installed": "Ce jeu n'est pas installé.",
-      "invalid_executable": "Ce fichier n'est pas un programme."
+      "invalid_executable": "Ce fichier n'est pas un programme.",
+      "no_space": "Espace disque insuffisant (disponible / nécessaire + à conserver, en Mo : {detail}). Libérez de la place ou réduisez l'espace à conserver dans Paramètres › Jeux."
     },
     "launch": {
       "already_running": "Ce jeu est déjà en cours d'exécution.",
@@ -171,21 +172,32 @@
       "invalid": "Définition illisible : {detail}"
     },
     "library": {
-      "not_a_game": "Ce produit n'est pas un jeu : il ne peut pas être ajouté à la bibliothèque."
+      "not_a_game": "Ce produit n'est pas un jeu : il ne peut pas être ajouté à la bibliothèque.",
+      "already_installed": "Ce jeu est déjà installé dans {detail}.",
+      "folder_missing": "Le dossier {detail} n'existe plus."
+    },
+    "folder": {
+      "unreadable": "Le chemin contient un caractère illisible ({detail}) : choisissez de nouveau le dossier.",
+      "relative": "Indiquez un chemin complet, par exemple D:\\Jeux.",
+      "system_drive": "{detail} est la racine du disque système : choisissez un dossier à l'intérieur, par exemple D:\\Jeux.",
+      "system_folder": "{detail} est un dossier système : choisissez un autre dossier, par exemple D:\\Jeux.",
+      "too_broad": "{detail} contient bien plus que des jeux : choisissez un dossier à l'intérieur, par exemple D:\\Jeux.",
+      "data_folder": "{detail} contient les données de GameDweller ou se trouve dedans : choisissez un autre dossier, par exemple D:\\Jeux.",
+      "program_folder": "{detail} est le dossier du programme GameDweller : choisissez un autre dossier, par exemple D:\\Jeux.",
+      "downloads": "Le client torrent télécharge dans {detail} : le dossier des jeux ne doit ni contenir les téléchargements ni se trouver dedans."
     }
   },
   "settings": {
     "title": "Paramètres",
     "tabs": {
       "general": "Général",
+      "games": "Jeux",
       "client": "Client torrent",
       "services": "Services",
       "security": "Sécurité",
       "about": "À propos"
     },
     "general": {
-      "libraryDir": "Dossier de bibliothèque",
-      "libraryDirHelp": "Racine des installations. Chaque jeu est installé dans un sous-dossier portant son titre.",
       "language": "Langue",
       "theme": "Thème",
       "themes": {
@@ -758,7 +770,8 @@
       "indexer_changed": "Indexeurs",
       "settings_changed": "Paramètres",
       "error": "Erreur",
-      "game_released": "Sortie"
+      "game_released": "Sortie",
+      "library_scan": "Analyse du dossier"
     },
     "message": {
       "game_added": "{title} ajouté à la bibliothèque",
@@ -783,7 +796,8 @@
       "indexer_updated": "Indexeur {name} modifié",
       "indexer_deleted": "Indexeur {name} supprimé",
       "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)",
-      "game_released": "{title} est sorti"
+      "game_released": "{title} est sorti",
+      "library_scan": "Analyse du dossier des jeux : {added, plural, =0 {aucun ajouté} one {# ajouté} other {# ajoutés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}"
     }
   },
   "catalog": {
@@ -830,5 +844,44 @@
       "console": "Consoles (1000)"
     },
     "testOk": "Site joignable : {count, plural, =0 {aucun résultat pour la recherche de test} one {# résultat} other {# résultats}}."
+  },
+  "games": {
+    "folder": "Dossier des jeux",
+    "folderHelp": "Chaque jeu est installé dans un sous-dossier portant son titre. Vide : le dossier par défaut indiqué dans le champ.",
+    "scanCallout": "GameDweller relit ce dossier à chaque lancement : les jeux que vous y copiez à la main apparaissent dans la bibliothèque. Si vous changez de dossier, les fichiers ne sont pas déplacés : déplacez-les vous-même, puis lancez une analyse.",
+    "scan": "Rechercher les jeux déjà présents",
+    "scanning": "Analyse du dossier en cours…",
+    "scanRunning": "Une analyse est déjà en cours.",
+    "lastScan": "Dernière analyse : {date}",
+    "report": {
+      "summary": "{added, plural, =0 {Aucun jeu ajouté} one {# jeu ajouté} other {# jeux ajoutés}}, {linked, plural, =0 {aucun dossier retrouvé} one {# dossier retrouvé} other {# dossiers retrouvés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}.",
+      "added": "Ajoutés : {titles}",
+      "missing": "Introuvables sur le disque : {titles}",
+      "unknownTitle": "Dossiers non reconnus"
+    },
+    "associate": "Associer à un jeu",
+    "associateTitle": "Associer un dossier à un jeu",
+    "associateHint": "Choisissez le jeu installé dans {folder}. Il sera ajouté à la bibliothèque comme « trouvé par l'analyse » ; aucun programme n'est lancé.",
+    "associated": "{title} a été associé à son dossier.",
+    "search": "Rechercher",
+    "noResult": "Aucun jeu trouvé : modifiez le titre.",
+    "freeSpace": "Espace libre à conserver (Mo)",
+    "freeSpaceHelp": "Une installation ou une extraction doit laisser cet espace libre sur le disque. 0 : vérifier seulement que les fichiers tiennent.",
+    "afterInstall": "Après l'installation",
+    "afterInstallOptions": {
+      "keep": "Garder le torrent dans le client",
+      "remove_torrent": "Retirer le torrent du client (garder les fichiers téléchargés)",
+      "remove_torrent_and_files": "Retirer le torrent et ses fichiers téléchargés"
+    },
+    "afterInstallHelp": "Retirer le torrent arrête le partage. Les fichiers du jeu installé ne sont jamais touchés.",
+    "pathMappings": "Correspondances de chemins (client torrent sur une autre machine)",
+    "pathMappingsHelp": "Une correspondance par ligne : chemin vu par le client torrent => chemin local.",
+    "badges": {
+      "missing": "Introuvable sur le disque",
+      "needsExecutable": "Exécutable à choisir",
+      "foundByScan": "Trouvé par l'analyse",
+      "untested": "Non testé"
+    },
+    "foundByScanHint": "Ce jeu a été trouvé dans le dossier des jeux : GameDweller ne l'a ni téléchargé ni testé."
   }
 }

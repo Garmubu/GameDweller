@@ -10,6 +10,7 @@ pub mod db;
 pub mod download_clients;
 pub mod downloads;
 pub mod error;
+pub mod folders;
 pub mod games;
 pub mod indexers;
 pub mod installations;

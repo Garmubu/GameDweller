@@ -120,6 +120,18 @@ pub struct GameImages {
     pub screenshots: Vec<Screenshot>,
 }
 
+/// State of the installation folder of a game, shown in the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallFlags {
+    /// The folder was not found by the last analysis of the games folder.
+    pub missing: bool,
+    /// Several executables are possible: the user has to choose.
+    pub needs_executable: bool,
+    /// Found by the analysis of the games folder: never tested by GameDweller.
+    pub found_by_scan: bool,
+}
+
 /// A game of the library.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,6 +152,8 @@ pub struct Game {
     pub status_detail: Option<String>,
     /// Set for a game added before its release.
     pub release_state: Option<ReleaseState>,
+    /// Set for an installed game.
+    pub install: Option<InstallFlags>,
     pub added_at: i64,
     pub updated_at: i64,
 }
@@ -159,6 +173,9 @@ struct GameRow {
     status: String,
     status_detail: Option<String>,
     release_state: Option<String>,
+    install_origin: Option<String>,
+    install_missing: Option<bool>,
+    install_no_executable: Option<bool>,
     added_at: i64,
     updated_at: i64,
 }
@@ -179,6 +196,11 @@ impl From<GameRow> for Game {
             status: GameStatus::parse(&row.status).unwrap_or(GameStatus::Error),
             status_detail: row.status_detail,
             release_state: row.release_state.as_deref().and_then(ReleaseState::parse),
+            install: row.install_origin.map(|origin| InstallFlags {
+                missing: row.install_missing.unwrap_or(false),
+                needs_executable: row.install_no_executable.unwrap_or(false),
+                found_by_scan: origin == "scan",
+            }),
             added_at: row.added_at,
             updated_at: row.updated_at,
         }
@@ -186,8 +208,11 @@ impl From<GameRow> for Game {
 }
 
 const GAME_COLUMNS: &str = "id, steam_appid, igdb_id, title, slug, description, release_date, \
-     release_date_label, genres, images, status, status_detail, release_state, added_at, \
-     updated_at";
+     release_date_label, genres, images, status, status_detail, release_state, \
+     (SELECT i.origin FROM installations i WHERE i.game_id = games.id) AS install_origin, \
+     (SELECT i.missing FROM installations i WHERE i.game_id = games.id) AS install_missing, \
+     (SELECT i.executable IS NULL FROM installations i WHERE i.game_id = games.id) \
+     AS install_no_executable, added_at, updated_at";
 
 /// Data of a game to add to the library.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

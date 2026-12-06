@@ -5,7 +5,7 @@ export type TranslateOr = (key: string, fallback: string, params?: Record<string
 
 /** Groups of event kinds offered as filters in the Activity tab. */
 export const ACTIVITY_GROUPS: { id: string; kinds: ActivityKind[] }[] = [
-  { id: 'library', kinds: ['game_added', 'game_removed', 'game_released'] },
+  { id: 'library', kinds: ['game_added', 'game_removed', 'game_released', 'library_scan'] },
   { id: 'search', kinds: ['search'] },
   { id: 'downloads', kinds: ['release_sent', 'download_completed', 'download_failed'] },
   { id: 'analyses', kinds: ['static_analysis'] },
@@ -36,6 +36,17 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
     case 'game_launched':
     case 'game_released':
       return title ? t(`activity.message.${event.kind}`, { title }) : event.message;
+    case 'library_scan': {
+      const added = text(data, 'added');
+      return added !== null
+        ? t('activity.message.library_scan', {
+            added: Number(added),
+            linked: Number(text(data, 'linked') ?? 0),
+            missing: Number(text(data, 'missing') ?? 0),
+            unknown: Number(text(data, 'unknown') ?? 0),
+          })
+        : event.message;
+    }
     case 'search': {
       const count = text(data, 'count');
       return count !== null

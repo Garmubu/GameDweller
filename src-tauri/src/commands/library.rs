@@ -90,3 +90,44 @@ pub async fn library_refresh_metadata(state: State<'_, AppState>, id: i64) -> Co
     let _ = state.app.emit(events::LIBRARY_CHANGED, id);
     Ok(updated)
 }
+
+/// Starts the analysis of the games folder; `false` when one is already running.
+#[tauri::command]
+pub fn library_scan_start(app: tauri::AppHandle) -> bool {
+    crate::scan::start(&app)
+}
+
+/// Report of the running or last analysis of the games folder.
+#[tauri::command]
+pub fn library_scan_report(state: State<'_, AppState>) -> crate::scan::ScanReport {
+    state.scanner.report()
+}
+
+/// Associates a folder that the analysis did not recognise with a game chosen by the user.
+#[tauri::command]
+pub async fn library_associate_folder(
+    state: State<'_, AppState>,
+    path: String,
+    source: GameSource,
+    id: i64,
+) -> CommandResult<Game> {
+    let folder = std::path::PathBuf::from(&path);
+    if !folder.is_dir() {
+        return Err(CommandError::new(
+            "library.folder_missing",
+            format!("The folder {path} does not exist."),
+        )
+        .with_detail(Some(path)));
+    }
+    let language = state.metadata_language().await;
+    crate::scan::link_folder(&state, &folder, source, id, language).await?;
+    state.scanner.forget_unknown(&path);
+    let installation = gd_core::installations::list(&state.db)
+        .await?
+        .into_iter()
+        .find(|installation| installation.path == folder.display().to_string())
+        .ok_or_else(|| CommandError::internal("the folder was not linked"))?;
+    let game = games::get(&state.db, installation.game_id).await?;
+    let _ = state.app.emit(events::LIBRARY_CHANGED, game.id);
+    Ok(game)
+}
