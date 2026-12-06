@@ -20,12 +20,15 @@ The `Release` workflow then:
 4. builds `gd-probe`, downloads the pinned Sandboxie Classic installer (SHA-256 verified,
    see `scripts/sandboxie.json`) and bundles both as application resources;
 5. builds the application with `tauri-apps/tauri-action`, creates the `vX.Y.Z` tag and a
-   GitHub Release with `GameDweller_X.Y.Z_x64-setup.exe` (NSIS),
-   `GameDweller_X.Y.Z_x64_en-US.msi`, `latest.json` and the update signatures;
-6. uses the `CHANGELOG.md` section as release notes.
+   GitHub Release with `GameDweller_X.Y.Z_x64-setup.exe` (the single NSIS installer, in
+   English, French, Spanish, Italian and German, following the language of Windows),
+   `latest.json` and the update signature;
+6. keeps only the `windows-x86_64-nsis` entry in `latest.json` (`scripts/updater_json.py`):
+   installations made with the MSI package of 0.1.0 do not fall back on the setup, they are
+   told in the release notes to reinstall with it;
+7. uses the `CHANGELOG.md` section as release notes.
 
-> The MSI format only accepts numeric versions: pre-release versions such as `1.0.0-beta.1`
-> are not supported by the release pipeline.
+> Since 0.2.0 no MSI package is published: one setup serves every language.
 
 ## Secrets
 

@@ -10,31 +10,44 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum MetadataLanguage {
     #[default]
-    French,
     English,
+    French,
+    Spanish,
+    Italian,
+    German,
 }
 
 impl MetadataLanguage {
     /// Value of the Steam Store `l` parameter.
     pub fn steam_language(self) -> &'static str {
         match self {
-            MetadataLanguage::French => "french",
             MetadataLanguage::English => "english",
+            MetadataLanguage::French => "french",
+            MetadataLanguage::Spanish => "spanish",
+            MetadataLanguage::Italian => "italian",
+            MetadataLanguage::German => "german",
         }
     }
 
     /// Value of the Steam Store `cc` (country) parameter.
     pub fn steam_country(self) -> &'static str {
         match self {
-            MetadataLanguage::French => "FR",
             MetadataLanguage::English => "US",
+            MetadataLanguage::French => "FR",
+            MetadataLanguage::Spanish => "ES",
+            MetadataLanguage::Italian => "IT",
+            MetadataLanguage::German => "DE",
         }
     }
 
+    /// Code used in the cache keys.
     pub fn code(self) -> &'static str {
         match self {
-            MetadataLanguage::French => "fr",
             MetadataLanguage::English => "en",
+            MetadataLanguage::French => "fr",
+            MetadataLanguage::Spanish => "es",
+            MetadataLanguage::Italian => "it",
+            MetadataLanguage::German => "de",
         }
     }
 }

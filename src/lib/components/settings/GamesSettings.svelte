@@ -11,7 +11,7 @@
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage } from '$lib/utils/errors';
+  import { errorMessage, translateError } from '$lib/utils/errors';
   import { formatDateTime } from '$lib/utils/format';
 
   let folder = $state(appState.settings.libraryDir ?? '');
@@ -110,8 +110,10 @@
         {#if report.missing.length > 0}
           <li class="text-warning">{t('games.report.missing', { titles: report.missing.join(', ') })}</li>
         {/if}
-        {#each report.errors as error (error)}
-          <li class="text-danger">{error}</li>
+        {#each report.errors as error, index (index)}
+          <li class="text-danger">
+            {error.folder ? `${error.folder}: ` : ''}{translateError(error.code, error.message, error.detail)}
+          </li>
         {/each}
       </ul>
       {#if report.unknown.length > 0}

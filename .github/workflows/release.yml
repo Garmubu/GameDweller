@@ -113,3 +113,12 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+
+      - name: Keep only the setup in the update manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "v${VERSION}" --pattern latest.json --dir updater --clobber
+          python scripts/updater_json.py updater/latest.json
+          gh release upload "v${VERSION}" updater/latest.json --clobber

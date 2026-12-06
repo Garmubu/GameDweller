@@ -33,6 +33,28 @@ pub struct UnknownFolder {
     pub path: String,
 }
 
+/// An error of the analysis, translated by the interface from its code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanError {
+    /// Folder concerned, if any.
+    pub folder: Option<String>,
+    pub code: String,
+    pub message: String,
+    pub detail: Option<String>,
+}
+
+impl ScanError {
+    fn new(folder: Option<String>, error: CommandError) -> Self {
+        Self {
+            folder,
+            code: error.code,
+            message: error.message,
+            detail: error.detail,
+        }
+    }
+}
+
 /// Summary of the running or last analysis.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,7 +72,7 @@ pub struct ScanReport {
     pub missing: Vec<String>,
     /// Folders that could not be recognised.
     pub unknown: Vec<UnknownFolder>,
-    pub errors: Vec<String>,
+    pub errors: Vec<ScanError>,
 }
 
 impl ScanReport {
@@ -103,11 +125,17 @@ pub fn start(app: &AppHandle) -> bool {
         let mut report = match tokio::time::timeout(SCAN_LIMIT, scan(&handle)).await {
             Ok(Ok(report)) => report,
             Ok(Err(error)) => ScanReport {
-                errors: vec![error.message],
+                errors: vec![ScanError::new(None, error)],
                 ..ScanReport::default()
             },
             Err(_) => ScanReport {
-                errors: vec!["The analysis of the games folder took too long.".into()],
+                errors: vec![ScanError::new(
+                    None,
+                    CommandError::new(
+                        "library.scan_timeout",
+                        "The analysis of the games folder took too long.",
+                    ),
+                )],
                 ..ScanReport::default()
             },
         };
@@ -300,7 +328,9 @@ async fn scan(app: &AppHandle) -> CommandResult<ScanReport> {
                 path: folder.display().to_string(),
             }),
             Err(error) => {
-                report.errors.push(format!("{name}: {}", error.message));
+                report
+                    .errors
+                    .push(ScanError::new(Some(name.clone()), error));
                 report.unknown.push(UnknownFolder {
                     name,
                     path: folder.display().to_string(),

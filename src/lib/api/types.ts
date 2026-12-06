@@ -1,7 +1,7 @@
 // Types mirrored from the Rust backend (serde, camelCase).
 
 export type Theme = 'dark' | 'light' | 'system';
-export type Language = 'fr' | 'en';
+export type Language = 'fr' | 'en' | 'es' | 'it' | 'de';
 
 export interface AppSettings {
   libraryDir: string | null;
@@ -42,7 +42,15 @@ export interface ScanReport {
   linked: number;
   missing: string[];
   unknown: UnknownFolder[];
-  errors: string[];
+  errors: ScanError[];
+}
+
+/** An error of the analysis (translated from its code). */
+export interface ScanError {
+  folder: string | null;
+  code: string;
+  message: string;
+  detail: string | null;
 }
 
 export interface AppInfo {

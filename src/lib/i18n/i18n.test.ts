@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { interpolate, leafKeys, lookup } from './core';
+import de from './de.json';
 import en from './en.json';
+import es from './es.json';
 import fr from './fr.json';
+import it from './it.json';
 
 describe('lookup', () => {
   it('resolves nested keys', () => {
@@ -37,7 +40,24 @@ describe('interpolate', () => {
 });
 
 describe('translations', () => {
-  it('French and English define the same keys', () => {
-    expect(leafKeys(en)).toEqual(leafKeys(fr));
-  });
+  const languages = { fr, es, it, de };
+
+  for (const [name, dictionary] of Object.entries(languages)) {
+    it(`${name} defines the same keys as English`, () => {
+      expect(leafKeys(dictionary)).toEqual(leafKeys(en));
+    });
+
+    it(`${name} keeps the placeholders of English`, () => {
+      // Names of the parameters, plural forms removed (`one {# jeu}`).
+      const placeholders = (text: string) =>
+        [...text.replace(/(^|\s)(=\d+|zero|one|two|few|many|other) \{[^}]*\}/g, '$1').matchAll(/\{(\w+)/g)]
+          .map((match) => match[1])
+          .sort();
+      for (const key of leafKeys(en)) {
+        const source = lookup(en, key) ?? '';
+        const translated = lookup(dictionary, key) ?? '';
+        expect(placeholders(translated), key).toEqual(placeholders(source));
+      }
+    });
+  }
 });

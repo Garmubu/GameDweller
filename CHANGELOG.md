@@ -39,12 +39,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Games announced as coming soon can be added to the library: the torrent search becomes
   available on release, checked every day, with a notification when the game is out.
 
+### Changed
+
+- Five languages, like cinearr: English, French, Spanish, Italian and German, for the
+  interface, the game data of the Steam Store and the installer. The language follows Windows
+  on the first launch (English otherwise) and changes at once in Settings › General.
+- A single installer for every language: the NSIS setup.
+
 ### Removed
 
 - Prowlarr synchronisation: the indexers imported by 0.1.0 remain and work as Torznab
   feeds; a Prowlarr indexer can still be added through its Torznab address.
 - The "Specials" section of Discover and the discount badges: games are not bought through
   GameDweller.
+- The `.msi` package. An installation made with the `.msi` of 0.1.0 does not update: uninstall
+  it (the library and the settings are kept) and install GameDweller with the setup.
 
 ## [0.1.0] - 2026-12-05
 

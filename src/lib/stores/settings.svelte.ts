@@ -3,7 +3,7 @@ import { setLocale } from '$lib/i18n/index.svelte';
 
 const defaults: AppSettings = {
   libraryDir: null,
-  language: 'fr',
+  language: 'en',
   theme: 'dark',
   checkUpdatesOnStartup: true,
   allowInstallWithoutTest: false,
