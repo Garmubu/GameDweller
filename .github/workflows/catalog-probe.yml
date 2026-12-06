@@ -1,0 +1,22 @@
+# Temporary: runs the Cardigann engine against the real catalog and a few public sites.
+name: Catalog probe
+
+on:
+  push:
+    branches: ['feature/m9-indexer-catalog']
+    paths:
+      - '.github/workflows/catalog-probe.yml'
+      - 'crates/gd-indexers/**'
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Probe
+        run: cargo run --locked -q -p gd-indexers --example catalog_probe -- "Portal 2" thepiratebay 1337x limetorrents torrentdownloads kickasstorrents-to skidrowrepack torrent9 byrutor nyaasi extratorrent-st
