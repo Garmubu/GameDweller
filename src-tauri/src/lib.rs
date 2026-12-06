@@ -11,6 +11,7 @@ mod events;
 mod indexing;
 mod installation;
 mod launcher;
+mod locale;
 mod logging;
 mod sandbox;
 mod scan;

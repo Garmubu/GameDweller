@@ -174,7 +174,8 @@
     "library": {
       "not_a_game": "Ce produit n'est pas un jeu : il ne peut pas être ajouté à la bibliothèque.",
       "already_installed": "Ce jeu est déjà installé dans {detail}.",
-      "folder_missing": "Le dossier {detail} n'existe plus."
+      "folder_missing": "Le dossier {detail} n'existe plus.",
+      "scan_timeout": "L'analyse du dossier des jeux a pris trop de temps et a été arrêtée."
     },
     "folder": {
       "unreadable": "Le chemin contient un caractère illisible ({detail}) : choisissez de nouveau le dossier.",
@@ -207,7 +208,10 @@
       },
       "languages": {
         "fr": "Français",
-        "en": "English"
+        "en": "English",
+        "es": "Español",
+        "it": "Italiano",
+        "de": "Deutsch"
       }
     },
     "about": {

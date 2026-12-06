@@ -60,7 +60,14 @@ impl AppState {
     ) -> Result<Self, StartupError> {
         std::fs::create_dir_all(data_dir)?;
         let db = Database::open(&data_dir.join(DATABASE_FILE)).await?;
-        let settings = settings::load(&db).await?;
+        let mut settings = settings::load(&db).await?;
+        // First launch: the language of Windows when it is one of the five, otherwise English.
+        if !settings::is_stored(&db, "language").await? {
+            settings.language = crate::locale::system_language().unwrap_or(Language::En);
+            if let Err(error) = settings::save(&db, &settings).await {
+                tracing::warn!(%error, "cannot save the initial language");
+            }
+        }
         let interrupted = gd_core::security_reports::fail_interrupted(&db).await?;
         // The activity log keeps the last 180 days.
         let retention_ms: i64 = 180 * 24 * 3600 * 1000;
@@ -125,8 +132,11 @@ impl AppState {
     /// Language used for game metadata, following the interface language.
     pub async fn metadata_language(&self) -> MetadataLanguage {
         match self.settings.read().await.language {
-            Language::Fr => MetadataLanguage::French,
             Language::En => MetadataLanguage::English,
+            Language::Fr => MetadataLanguage::French,
+            Language::Es => MetadataLanguage::Spanish,
+            Language::It => MetadataLanguage::Italian,
+            Language::De => MetadataLanguage::German,
         }
     }
 }

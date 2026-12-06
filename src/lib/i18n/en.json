@@ -174,7 +174,8 @@
     "library": {
       "not_a_game": "This product is not a game: it cannot be added to the library.",
       "already_installed": "This game is already installed in {detail}.",
-      "folder_missing": "The folder {detail} no longer exists."
+      "folder_missing": "The folder {detail} no longer exists.",
+      "scan_timeout": "The analysis of the games folder took too long and was stopped."
     },
     "folder": {
       "unreadable": "The path contains an unreadable character ({detail}): choose the folder again.",
@@ -207,7 +208,10 @@
       },
       "languages": {
         "fr": "Français",
-        "en": "English"
+        "en": "English",
+        "es": "Español",
+        "it": "Italiano",
+        "de": "Deutsch"
       }
     },
     "about": {

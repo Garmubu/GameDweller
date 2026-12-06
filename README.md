@@ -63,7 +63,13 @@ reminds you of the limits of a sandbox test.
 
 Download `GameDweller_x.y.z_x64-setup.exe` from the
 [latest release](https://github.com/Garmubu/GameDweller/releases/latest) and run it. The
-application updates itself from GitHub releases.
+same setup serves every language (English, French, Spanish, Italian, German), following the
+language of Windows, and the application updates itself from GitHub releases.
+
+> [!IMPORTANT]
+> GameDweller 0.1.0 was also published as an `.msi` package. An installation made with it
+> does not update to 0.2.0: uninstall it (your library and settings are kept), then install
+> GameDweller with the setup.
 
 > [!NOTE]
 > The installer is not code-signed yet. Windows SmartScreen will show an

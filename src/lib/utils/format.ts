@@ -1,16 +1,22 @@
 /** Formatting helpers shared by the views. */
 
-const BYTE_UNITS = {
+/** Interface languages (the five languages of cinearr). */
+export type Locale = 'fr' | 'en' | 'es' | 'it' | 'de';
+
+const BYTE_UNITS: Record<Locale, readonly string[]> = {
   fr: ['o', 'Ko', 'Mo', 'Go', 'To'],
   en: ['B', 'KB', 'MB', 'GB', 'TB'],
-} as const;
+  es: ['B', 'KB', 'MB', 'GB', 'TB'],
+  it: ['B', 'KB', 'MB', 'GB', 'TB'],
+  de: ['B', 'KB', 'MB', 'GB', 'TB'],
+};
 
 /** Human readable size (base 1024), e.g. `12,4 Go`. */
-export function formatBytes(bytes: number | null | undefined, locale: 'fr' | 'en' = 'fr'): string {
+export function formatBytes(bytes: number | null | undefined, locale: Locale = 'en'): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
     return '—';
   }
-  const units = BYTE_UNITS[locale];
+  const units = BYTE_UNITS[locale] ?? BYTE_UNITS.en;
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -26,7 +32,7 @@ export function formatBytes(bytes: number | null | undefined, locale: 'fr' | 'en
 }
 
 /** Transfer rate, e.g. `3,2 Mo/s`. */
-export function formatSpeed(bytesPerSecond: number | null | undefined, locale: 'fr' | 'en' = 'fr'): string {
+export function formatSpeed(bytesPerSecond: number | null | undefined, locale: Locale = 'en'): string {
   if (!bytesPerSecond || bytesPerSecond <= 0) {
     return '—';
   }
@@ -64,7 +70,7 @@ export function formatPlaytime(seconds: number): string {
 /** Relative time from `now`, e.g. `il y a 3 heures`. */
 export function formatRelative(
   timestampMs: number | null | undefined,
-  locale: 'fr' | 'en' = 'fr',
+  locale: Locale = 'en',
   now: number = Date.now(),
 ): string {
   if (timestampMs === null || timestampMs === undefined) {
@@ -94,14 +100,14 @@ export function formatAge(timestampMs: number | null | undefined, now: number = 
 }
 
 /** Date and time, e.g. `4 déc. 2026, 23:10`. */
-export function formatDateTime(timestampMs: number, locale: 'fr' | 'en' = 'fr'): string {
+export function formatDateTime(timestampMs: number, locale: Locale = 'en'): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(timestampMs),
   );
 }
 
 /** ISO date (YYYY-MM-DD) to a long localized date; other strings are returned unchanged. */
-export function formatReleaseDate(value: string | null | undefined, locale: 'fr' | 'en' = 'fr'): string {
+export function formatReleaseDate(value: string | null | undefined, locale: Locale = 'en'): string {
   if (!value) return '—';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;

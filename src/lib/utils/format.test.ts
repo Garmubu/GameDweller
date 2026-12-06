@@ -19,11 +19,11 @@ describe('formatBytes', () => {
   });
 
   it('uses localized units', () => {
-    expect(normalize(formatBytes(512))).toBe('512 o');
-    expect(normalize(formatBytes(1536))).toBe('1,5 Ko');
+    expect(normalize(formatBytes(512, 'fr'))).toBe('512 o');
+    expect(normalize(formatBytes(1536, 'fr'))).toBe('1,5 Ko');
     expect(normalize(formatBytes(1536, 'en'))).toBe('1.5 KB');
-    expect(normalize(formatBytes(50 * 1024 ** 3))).toBe('50,0 Go');
-    expect(normalize(formatBytes(150 * 1024 ** 3))).toBe('150 Go');
+    expect(normalize(formatBytes(50 * 1024 ** 3, 'fr'))).toBe('50,0 Go');
+    expect(normalize(formatBytes(150 * 1024 ** 3, 'fr'))).toBe('150 Go');
   });
 });
 
@@ -33,7 +33,7 @@ describe('formatSpeed', () => {
   });
 
   it('appends per second', () => {
-    expect(normalize(formatSpeed(2 * 1024 * 1024))).toBe('2,0 Mo/s');
+    expect(normalize(formatSpeed(2 * 1024 * 1024, 'fr'))).toBe('2,0 Mo/s');
   });
 });
 

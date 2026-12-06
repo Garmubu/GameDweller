@@ -20,13 +20,35 @@ pub enum Theme {
     System,
 }
 
-/// User interface language.
+/// User interface language: the five languages of cinearr.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
     #[default]
-    Fr,
     En,
+    Fr,
+    Es,
+    It,
+    De,
+}
+
+impl Language {
+    /// Language matching an ISO 639-1 code (`fr`, `fr-FR`…), if it is one of the five.
+    pub fn from_code(code: &str) -> Option<Self> {
+        let primary = code
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match primary.as_str() {
+            "en" => Some(Language::En),
+            "fr" => Some(Language::Fr),
+            "es" => Some(Language::Es),
+            "it" => Some(Language::It),
+            "de" => Some(Language::De),
+            _ => None,
+        }
+    }
 }
 
 /// What happens to the torrent once its game is installed.
@@ -109,7 +131,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             library_dir: None,
-            language: Language::Fr,
+            language: Language::En,
             theme: Theme::Dark,
             check_updates_on_startup: true,
             allow_install_without_test: false,
@@ -193,6 +215,15 @@ pub async fn load(db: &Database) -> CoreResult<AppSettings> {
     }
 }
 
+/// Whether a setting was ever saved (the first launch has none).
+pub async fn is_stored(db: &Database, key: &str) -> CoreResult<bool> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT key FROM settings WHERE key = ?1")
+        .bind(key)
+        .fetch_optional(db.pool())
+        .await?;
+    Ok(row.is_some())
+}
+
 /// Validates then persists every setting.
 pub async fn save(db: &Database, settings: &AppSettings) -> CoreResult<()> {
     settings.validate()?;
@@ -225,8 +256,22 @@ mod tests {
         let db = Database::in_memory().await.unwrap();
         let settings = load(&db).await.unwrap();
         assert_eq!(settings, AppSettings::default());
-        assert_eq!(settings.language, Language::Fr);
+        assert_eq!(settings.language, Language::En);
+        assert!(!is_stored(&db, "language").await.unwrap());
         assert!(!settings.allow_install_without_test);
+    }
+
+    #[test]
+    fn languages_from_codes() {
+        assert_eq!(Language::from_code("fr-FR"), Some(Language::Fr));
+        assert_eq!(Language::from_code("de"), Some(Language::De));
+        assert_eq!(Language::from_code("es_MX"), Some(Language::Es));
+        assert_eq!(Language::from_code("IT"), Some(Language::It));
+        assert_eq!(Language::from_code("en-GB"), Some(Language::En));
+        assert_eq!(Language::from_code("ja-JP"), None);
+        assert_eq!(Language::from_code(""), None);
+        let json = serde_json::to_string(&Language::De).unwrap();
+        assert_eq!(json, "\"de\"");
     }
 
     #[test]
@@ -277,6 +322,7 @@ mod tests {
         };
         save(&db, &settings).await.unwrap();
         assert_eq!(load(&db).await.unwrap(), settings);
+        assert!(is_stored(&db, "language").await.unwrap());
     }
 
     #[tokio::test]

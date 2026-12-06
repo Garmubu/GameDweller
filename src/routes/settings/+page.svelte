@@ -10,7 +10,7 @@
   import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
   import SecuritySettings from '$lib/components/settings/SecuritySettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { LANGUAGES, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
   import { checkForUpdate, installUpdate } from '$lib/utils/updates';
@@ -94,8 +94,9 @@
             value={appState.settings.language}
             onchange={(event) => save({ language: event.currentTarget.value as Language })}
           >
-            <option value="fr">{t('settings.general.languages.fr')}</option>
-            <option value="en">{t('settings.general.languages.en')}</option>
+            {#each LANGUAGES as language (language.id)}
+              <option value={language.id}>{language.name}</option>
+            {/each}
           </select>
         </div>
         <div>

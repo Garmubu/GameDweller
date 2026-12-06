@@ -87,12 +87,17 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("german", "DE"),
     ("deutsch", "DE"),
     ("ger", "DE"),
+    ("deu", "DE"),
     ("de", "DE"),
     ("spanish", "ES"),
     ("spa", "ES"),
+    ("esp", "ES"),
+    ("espanol", "ES"),
+    ("castellano", "ES"),
     ("es", "ES"),
     ("italian", "IT"),
     ("ita", "IT"),
+    ("italiano", "IT"),
     ("it", "IT"),
     ("russian", "RU"),
     ("rus", "RU"),
@@ -633,5 +638,21 @@ mod tests {
     fn type_names_are_stable() {
         assert_eq!(ReleaseType::UpdateOnly.as_str(), "update_only");
         assert_eq!(ReleaseType::DlcOnly.as_str(), "dlc_only");
+    }
+
+    #[test]
+    fn languages_of_the_five_interface_languages() {
+        let parsed = parse_release_name("Hades.v1.38.MULTi5.FRENCH.SPANISH.ITALIAN.GERMAN-GRP");
+        for code in ["MULTI5", "FR", "ES", "IT", "DE"] {
+            assert!(
+                parsed.languages.iter().any(|l| l == code),
+                "{code} missing in {:?}",
+                parsed.languages
+            );
+        }
+        let parsed = parse_release_name("Hades [ESP] [ITALIANO] [DEU]");
+        for code in ["ES", "IT", "DE"] {
+            assert!(parsed.languages.iter().any(|l| l == code), "{code}");
+        }
     }
 }
