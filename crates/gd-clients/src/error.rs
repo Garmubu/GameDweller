@@ -22,6 +22,29 @@ pub enum ClientError {
 
     #[error("invalid configuration: {0}")]
     Invalid(String),
+
+    /// The address answers 404: wrong port or path.
+    #[error("{0} not found: check the address of the web interface")]
+    NotFound(String),
+
+    /// The address redirects (usually the web page instead of the API).
+    #[error("the address redirects to {0}: check the address and the port")]
+    Redirect(String),
+
+    /// Error reported by the client itself.
+    #[error("the torrent client reported an error: {0}")]
+    Rpc(String),
+
+    #[error("version {0} of the torrent client is too old")]
+    TooOld(String),
+
+    /// Transmission refuses the computer address (`rpc-whitelist`).
+    #[error("the torrent client refuses this computer (Transmission rpc-whitelist)")]
+    Whitelist,
+
+    /// The Deluge web interface is not connected to any daemon.
+    #[error("the Deluge web interface is not connected to any daemon")]
+    NoDaemon,
 }
 
 impl ClientError {
@@ -34,6 +57,27 @@ impl ClientError {
             ClientError::AddFailed => "client.add_failed",
             ClientError::Parse(_) => "client.parse",
             ClientError::Invalid(_) => "client.invalid",
+            ClientError::NotFound(_) => "client.not_found",
+            ClientError::Redirect(_) => "client.redirect",
+            ClientError::Rpc(_) => "client.rpc",
+            ClientError::TooOld(_) => "client.too_old",
+            ClientError::Whitelist => "client.whitelist",
+            ClientError::NoDaemon => "client.no_daemon",
+        }
+    }
+
+    /// Variable part of the message (address, version, message of the client).
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            ClientError::Network(text)
+            | ClientError::Parse(text)
+            | ClientError::Invalid(text)
+            | ClientError::NotFound(text)
+            | ClientError::Redirect(text)
+            | ClientError::Rpc(text)
+            | ClientError::TooOld(text) => Some(text.clone()),
+            ClientError::Status(status) => Some(status.to_string()),
+            _ => None,
         }
     }
 }

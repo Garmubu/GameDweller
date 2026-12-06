@@ -190,9 +190,16 @@ mod tests {
         )
         .await
         .unwrap();
-        let client = download_clients::save_default(&db, "http://localhost:8080")
-            .await
-            .unwrap();
+        let client = download_clients::save_default(
+            &db,
+            &download_clients::ClientInput {
+                kind: "qbittorrent".into(),
+                url: "http://localhost:8080".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         let download = downloads::insert(&db, release[0].id, game.id, client.id, "abc")
             .await
             .unwrap();

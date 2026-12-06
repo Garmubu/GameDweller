@@ -25,7 +25,7 @@ and a SvelteKit single-page interface.
 | `gd-core` | Domain models, SQLite database and repositories, activity journal, settings, secrets |
 | `gd-metadata` | Steam Store and IGDB clients, metadata cache, client-side rate limiting |
 | `gd-indexers` | Definition catalog (Prowlarr Indexers server, cache, custom definitions), Cardigann engine, Torznab client, parallel search with indexer pauses, release name analysis, relevance score |
-| `gd-clients` | Torrent client trait and the qBittorrent connector (Web API v2, qBittorrent 4 and 5) |
+| `gd-clients` | Torrent client trait and the connectors of qBittorrent (Web API v2, 4 and 5), Transmission (RPC), Deluge (web JSON-RPC) and µTorrent (Web UI API) |
 | `gd-security` | Pre-download checks (release metadata and file list), post-download static analysis |
 | `gd-sandbox` | Sandboxie Classic detection, installation and box management (`Start.exe`, `SbieIni.exe`) |
 | `gd-monitor` | ETW collection, analysis of the box (files and registry hive), rule engine, test report |
@@ -85,10 +85,26 @@ automatically: the user chooses the release, which then goes through the analysi
 
 **Download.** The release metadata is checked (risk indicators), the `.torrent` is
 fetched with the indexer secrets restored (through the Cardigann `download` block for a
-catalog site), added *stopped* to qBittorrent, its file list is
+catalog site), added *stopped* to the torrent client, its file list is
 checked (dangerous files excluded with priority 0), then the transfer starts. A worker
 polls the client; when the download completes, the game moves to *To analyse* and the
 static analysis starts.
+
+How each client provides what GameDweller needs (`crates/gd-clients`):
+
+| | qBittorrent | Transmission | Deluge | µTorrent |
+|---|---|---|---|---|
+| Session | `auth/login` cookie | `X-Transmission-Session-Id` (409) | `auth.login`, `web.connect` | `token.html` + `GUID` cookie |
+| Added stopped | `stopped` (5.x) / `paused` | `paused` | `add_paused` | not possible: `stop` right after `add-file` |
+| Stop after the metadata | `stopCondition=MetadataReceived` | not possible¹ | not possible¹ | not possible¹ |
+| File list | `torrents/files` | `torrent-get` `files`, `fileStats` | `core.get_torrent_status` `files` | `getfiles` |
+| File priority | `torrents/filePrio` | `torrent-set` `files-unwanted` | `core.set_torrent_options` `file_priorities` | `setprio` (`p=0`) |
+| Start / stop | `torrents/start`, `stop` (5.x) / `resume`, `pause` | `torrent-start`, `torrent-stop` | `core.resume_torrent`, `core.pause_torrent` | `start`, `stop` |
+| States | `torrents/info` `state` | `torrent-get` `status`, `error` | `core.get_torrents_status` `state` | `list=1` status flags |
+| Category | category | label (4.x) or sub-folder | Label plugin | `label` property |
+
+¹ A magnet starts until its file list is known; GameDweller then stops it before setting the
+file priorities (the settings say so for these clients).
 
 **Isolated test.** Tests are queued and run one at a time (`src-tauri/src/testing.rs`):
 

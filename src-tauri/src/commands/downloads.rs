@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gd_clients::{AddOptions, TorrentClient, TorrentSource};
+use gd_clients::{AddOptions, TorrentSource};
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download, state};
 use gd_core::games::{self, GameStatus};
@@ -90,6 +90,7 @@ pub async fn download_release(
         tags: vec![TAG.to_owned()],
         stopped: !is_magnet,
         stop_after_metadata: is_magnet,
+        info_hash: Some(hash.clone()),
     };
     if let Err(error) = client.add(source, &options).await {
         // qBittorrent refuses torrents it already has: reuse the existing one.
@@ -121,15 +122,15 @@ pub async fn download_release(
 
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        prepare_download(handle, download.id, hash).await;
+        prepare_download(handle, download.id, hash, is_magnet).await;
     });
     Ok(download)
 }
 
 /// Waits for the file list, excludes dangerous files and starts the transfer.
-async fn prepare_download(app: AppHandle, download_id: i64, hash: String) {
+async fn prepare_download(app: AppHandle, download_id: i64, hash: String, is_magnet: bool) {
     let state = app.state::<AppState>();
-    let result = apply_file_rules(&state, download_id, &hash).await;
+    let result = apply_file_rules(&state, download_id, &hash, is_magnet).await;
     if let Err(error) = result {
         tracing::warn!(download_id, %error, "download preparation failed");
         let _ = downloads::set_state(
@@ -161,8 +162,14 @@ async fn prepare_download(app: AppHandle, download_id: i64, hash: String) {
     let _ = app.emit(events::DOWNLOADS_CHANGED, ());
 }
 
-async fn apply_file_rules(state: &AppState, download_id: i64, hash: &str) -> CommandResult<()> {
+async fn apply_file_rules(
+    state: &AppState,
+    download_id: i64,
+    hash: &str,
+    is_magnet: bool,
+) -> CommandResult<()> {
     let (_, client) = state.torrent_client().await?;
+    let capabilities = client.capabilities();
     let deadline = tokio::time::Instant::now() + METADATA_TIMEOUT;
     let mut waiting_reported = false;
     let files = loop {
@@ -182,6 +189,12 @@ async fn apply_file_rules(state: &AppState, download_id: i64, hash: &str) -> Com
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     };
+
+    // Clients that cannot stop a magnet by themselves download it to get the file list:
+    // stop it before anything else is received.
+    if is_magnet && !capabilities.stop_after_metadata {
+        client.stop(hash).await?;
+    }
 
     let entries: Vec<FileEntry> = files
         .iter()

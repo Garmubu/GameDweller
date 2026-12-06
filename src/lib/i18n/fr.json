@@ -98,10 +98,16 @@
       "network": "Impossible de joindre le client torrent. Vérifiez qu'il est lancé et que son interface Web est activée.",
       "auth": "Le client torrent a refusé l'identifiant ou le mot de passe.",
       "forbidden": "Le client torrent a refusé la requête (adresse IP bannie ou protection CSRF).",
-      "status": "Le client torrent a répondu avec une erreur.",
+      "status": "Le client torrent a répondu avec une erreur (HTTP {detail}).",
       "add_failed": "Le client torrent a refusé d'ajouter le torrent.",
       "parse": "Réponse inattendue du client torrent.",
-      "invalid": "Configuration du client torrent invalide."
+      "invalid": "Configuration du client torrent invalide.",
+      "not_found": "Adresse introuvable ({detail}) : vérifiez l'adresse et le port de l'interface Web.",
+      "redirect": "L'adresse redirige vers {detail} : vérifiez l'adresse et le port de l'interface Web.",
+      "rpc": "Le client torrent a signalé une erreur : {detail}",
+      "too_old": "Cette version du client torrent ({detail}) est trop ancienne.",
+      "whitelist": "Transmission refuse la connexion : ajoutez l'adresse de cet ordinateur à la liste blanche (« rpc-whitelist ») ou désactivez-la.",
+      "no_daemon": "Deluge : l'interface web n'est reliée à aucun démon ; ouvrez-la dans un navigateur et connectez-la dans le gestionnaire de connexions."
     },
     "download": {
       "invalid_magnet": "Lien magnet invalide.",
@@ -446,14 +452,40 @@
     "resume": "Reprendre"
   },
   "client": {
-    "description": "GameDweller envoie les releases à qBittorrent (version 4.4 ou ultérieure, interface Web activée) et suit leur progression.",
+    "description": "GameDweller envoie les releases à votre client torrent et suit leur progression. Choisissez votre client, activez son interface Web, puis testez la connexion.",
+    "choose": "Client torrent",
+    "current": "Client enregistré",
+    "help": {
+      "qbittorrent": "Dans qBittorrent : Outils › Options › Interface Web, cochez « Interface utilisateur Web (contrôle distant) », notez le port et définissez un identifiant et un mot de passe.",
+      "transmission": "Dans Transmission : Édition › Préférences › À distance, cochez « Autoriser le contrôle à distance » (port 9091). Un identifiant et un mot de passe sont facultatifs.",
+      "deluge": "Dans Deluge : Préférences › Modules, activez « WebUi » (port 8112). Le mot de passe par défaut de l'interface web est « deluge ». Activez aussi le module « Label » pour que les torrents soient étiquetés.",
+      "utorrent": "Dans µTorrent : Options › Préférences › Avancé › Interface Web, cochez « Activer l'interface Web », définissez un identifiant et un mot de passe, et cochez « Autre port d'écoute » (8080). Le dossier de téléchargement se règle dans µTorrent."
+    },
     "url": "Adresse de l'interface Web",
-    "urlHelp": "qBittorrent → Options → Interface Web. Exemple : http://localhost:8080",
+    "urlHelp": "Adresse et port réglés dans le client, par exemple {url}.",
     "username": "Nom d'utilisateur",
+    "optional": "facultatif",
     "password": "Mot de passe",
-    "category": "Catégorie",
-    "categoryHelp": "Tous les torrents envoyés par GameDweller sont rangés dans cette catégorie.",
-    "testOk": "Connexion réussie (qBittorrent {version}, API {api}).",
+    "categoryLabel": {
+      "qbittorrent": "Catégorie",
+      "transmission": "Libellé",
+      "deluge": "Libellé",
+      "utorrent": "Libellé"
+    },
+    "categoryHelp": {
+      "qbittorrent": "Tous les torrents envoyés par GameDweller sont rangés dans cette catégorie.",
+      "transmission": "Étiquette avec Transmission 4 ; sous-dossier du dossier de téléchargement avec les versions précédentes.",
+      "deluge": "Nécessite le module « Label » de Deluge (minuscules uniquement).",
+      "utorrent": "Libellé donné aux torrents envoyés par GameDweller."
+    },
+    "savePath": "Dossier de téléchargement",
+    "savePathHelp": "Facultatif : laissez vide pour utiliser le dossier réglé dans le client.",
+    "magnetNote": "{name} ne sait pas s'arrêter après les métadonnées : pour un lien magnet, le transfert démarre le temps d'obtenir la liste des fichiers, puis GameDweller l'arrête avant d'exclure les fichiers dangereux. ",
+    "utorrentNote": "µTorrent ne sait pas non plus ajouter un torrent à l'arrêt : GameDweller l'arrête juste après l'ajout.",
+    "testOk": "Connexion réussie ({name} {version}).",
+    "warnings": {
+      "deluge_label_plugin": "Module « Label » désactivé : les torrents ne seront pas étiquetés (activez-le dans Préférences › Modules)."
+    },
     "saved": "Client torrent enregistré."
   },
   "downloadState": {
@@ -481,7 +513,7 @@
     "remove": "Retirer",
     "removeTitle": "Retirer ce téléchargement ?",
     "removeMessage": "{title} ne sera plus suivi par GameDweller.",
-    "removeFromClient": "Retirer aussi le torrent de qBittorrent",
+    "removeFromClient": "Retirer aussi le torrent du client torrent",
     "deleteFiles": "Supprimer les fichiers téléchargés",
     "sent": "{title} a été envoyé au client torrent.",
     "riskyTitle": "Télécharger malgré les avertissements ?",

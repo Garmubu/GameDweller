@@ -376,17 +376,48 @@ export interface ReleaseSearchResponse {
 
 // ----- Torrent client and downloads -----
 
+export type ClientKind = 'qbittorrent' | 'transmission' | 'deluge' | 'utorrent';
+
+/** A supported torrent client (its help text is translated: `client.help.<kind>`). */
+export interface ClientDescription {
+  kind: ClientKind;
+  name: string;
+  defaultUrl: string;
+  /** Whether the client asks for a user name. */
+  username: 'required' | 'optional' | 'none';
+  /** The client honours a download folder given by GameDweller. */
+  savePath: boolean;
+  /** The client stops a magnet by itself once its metadata is received. */
+  stopsAfterMetadata: boolean;
+}
+
 export interface ClientSettings {
+  /** A client was saved. */
+  configured: boolean;
+  kind: ClientKind;
   url: string | null;
   username: string | null;
   hasPassword: boolean;
   category: string;
+  savePath: string | null;
+}
+
+/** Client settings typed in the form. Without `password`, the stored one is used. */
+export interface ClientForm {
+  kind: ClientKind;
+  url: string;
+  username: string | null;
+  password: string | null;
+  category: string;
+  savePath: string | null;
 }
 
 export interface ClientInfo {
   name: string;
   version: string;
   apiVersion: string;
+  /** Warning codes (`client.warnings.<code>`). */
+  warnings: string[];
 }
 
 export type DownloadState =

@@ -122,6 +122,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn upgrade_from_version_0_1_keeps_the_qbittorrent_client() {
+        let db = database_at_version(1).await;
+        for statement in [
+            "INSERT INTO games (id, title, slug, status, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'downloading', 0, 0)",
+            "INSERT INTO releases (id, game_id, guid, title, created_at) \
+             VALUES (1, 1, 'g1', 'Hades-GRP', 0)",
+            "INSERT INTO download_clients (id, kind, url, credentials_ref, category, enabled, \
+             created_at, updated_at) VALUES (1, 'qbittorrent', 'http://localhost:8080', \
+             'download_client.1.credentials', 'gamedweller', 1, 0, 0)",
+            "INSERT INTO downloads (id, release_id, game_id, client_id, client_hash, state, \
+             created_at, updated_at) VALUES (1, 1, 1, 1, 'abc', 'downloading', 0, 0)",
+        ] {
+            sqlx::query(statement).execute(db.pool()).await.unwrap();
+        }
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        let client = crate::download_clients::get_default(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(client.kind, "qbittorrent");
+        assert_eq!(client.url, "http://localhost:8080");
+        assert_eq!(
+            client.credentials_ref.as_deref(),
+            Some("download_client.1.credentials")
+        );
+        assert_eq!(client.username, None);
+        assert_eq!(client.save_path, None);
+        let link: (Option<i64>,) = sqlx::query_as("SELECT client_id FROM downloads WHERE id = 1")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(link.0, Some(1));
+        // The other clients are accepted now.
+        sqlx::query("UPDATE download_clients SET kind = 'deluge' WHERE id = 1")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert!(
+            sqlx::query("UPDATE download_clients SET kind = 'rtorrent' WHERE id = 1")
+                .execute(db.pool())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
     async fn upgrade_from_version_0_1_keeps_indexers_and_releases() {
         let db = database_at_version(1).await;
         sqlx::query(

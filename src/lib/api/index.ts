@@ -5,6 +5,8 @@ import type {
   AppInfo,
   AppSettings,
   CatalogForm,
+  ClientDescription,
+  ClientForm,
   ClientInfo,
   ClientSettings,
   DefinitionInfo,
@@ -108,11 +110,10 @@ export const searchApi = {
 };
 
 export const clientApi = {
+  kinds: () => call<ClientDescription[]>('client_kinds'),
   get: () => call<ClientSettings>('client_get'),
-  test: (url: string, username: string | null, password: string | null) =>
-    call<ClientInfo>('client_test', { url, username, password }),
-  save: (url: string, username: string | null, password: string | null) =>
-    call<ClientSettings>('client_save', { url, username, password }),
+  test: (form: ClientForm) => call<ClientInfo>('client_test', { form }),
+  save: (form: ClientForm) => call<ClientSettings>('client_save', { form }),
 };
 
 export const downloadsApi = {

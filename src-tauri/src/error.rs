@@ -55,7 +55,7 @@ impl From<gd_metadata::MetadataError> for CommandError {
 
 impl From<gd_clients::ClientError> for CommandError {
     fn from(error: gd_clients::ClientError) -> Self {
-        Self::new(error.code(), error.to_string())
+        Self::new(error.code(), error.to_string()).with_detail(error.detail())
     }
 }
 
