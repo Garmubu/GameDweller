@@ -310,7 +310,7 @@ async fn scan(app: &AppHandle) -> CommandResult<ScanReport> {
     }
     report
         .unknown
-        .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        .sort_by_key(|folder| folder.name.to_lowercase());
     Ok(report)
 }
 
