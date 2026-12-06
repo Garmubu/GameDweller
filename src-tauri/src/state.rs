@@ -42,6 +42,8 @@ pub struct AppState {
     pub running: crate::launcher::RunningGames,
     /// Isolated tests, run one at a time.
     pub tests: crate::testing::TestQueue,
+    /// Analysis of the games folder.
+    pub scanner: crate::scan::Scanner,
     /// The bundled Sandboxie installer is running.
     pub sandboxie_installing: std::sync::atomic::AtomicBool,
     pub data_dir: PathBuf,
@@ -104,6 +106,7 @@ impl AppState {
             running: crate::launcher::RunningGames::default(),
             sandboxie_installing: std::sync::atomic::AtomicBool::new(false),
             tests: crate::testing::TestQueue::default(),
+            scanner: crate::scan::Scanner::default(),
             data_dir: data_dir.to_path_buf(),
             log_dir: log_dir.to_path_buf(),
             settings: RwLock::new(settings),

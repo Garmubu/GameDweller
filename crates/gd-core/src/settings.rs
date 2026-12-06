@@ -29,6 +29,55 @@ pub enum Language {
     En,
 }
 
+/// What happens to the torrent once its game is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterInstall {
+    /// The torrent stays in the client (it keeps seeding).
+    #[default]
+    Keep,
+    /// The torrent is removed from the client, the downloaded files are kept.
+    RemoveTorrent,
+    /// The torrent and its downloaded files are removed.
+    RemoveTorrentAndFiles,
+}
+
+/// Translates a path reported by a torrent client running on another machine (or in a
+/// container) into a local path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PathMapping {
+    /// Path as seen by the torrent client (`/downloads`).
+    pub remote: String,
+    /// Same folder on this computer (`D:\Torrents`).
+    pub local: String,
+}
+
+/// Applies the first mapping whose remote path starts `path`.
+pub fn map_local_path(path: &str, mappings: &[PathMapping]) -> String {
+    for mapping in mappings {
+        let remote = mapping.remote.trim();
+        if remote.is_empty() || mapping.local.trim().is_empty() {
+            continue;
+        }
+        if let Some(rest) = path.strip_prefix(remote) {
+            // The remote path must end on a folder boundary.
+            if !(rest.is_empty() || rest.starts_with(['/', '\\']) || remote.ends_with(['/', '\\']))
+            {
+                continue;
+            }
+            let local = mapping.local.trim().trim_end_matches(['/', '\\']);
+            let rest = rest.trim_start_matches(['/', '\\']).replace('/', "\\");
+            return if rest.is_empty() {
+                local.to_owned()
+            } else {
+                format!("{local}\\{rest}")
+            };
+        }
+    }
+    path.to_owned()
+}
+
 /// All user-editable settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -47,6 +96,13 @@ pub struct AppSettings {
     pub sandbox_run_secs: u64,
     /// Duration of the idle observation phase of a sandbox test, in seconds.
     pub sandbox_idle_secs: u64,
+    /// Space left free on the disk by an installation or an extraction, in MB. 0: only check
+    /// that the files fit.
+    pub min_free_space_mb: u64,
+    /// What happens to the torrent once its game is installed.
+    pub after_install: AfterInstall,
+    /// Paths of a torrent client running on another machine.
+    pub path_mappings: Vec<PathMapping>,
 }
 
 impl Default for AppSettings {
@@ -60,6 +116,9 @@ impl Default for AppSettings {
             sandbox_install_timeout_secs: 15 * 60,
             sandbox_run_secs: 3 * 60,
             sandbox_idle_secs: 2 * 60,
+            min_free_space_mb: 100,
+            after_install: AfterInstall::Keep,
+            path_mappings: Vec::new(),
         }
     }
 }
@@ -88,6 +147,20 @@ impl AppSettings {
             && dir.trim().is_empty()
         {
             return Err(CoreError::Invalid("libraryDir must not be empty".into()));
+        }
+        if self.min_free_space_mb > 10 * 1024 * 1024 {
+            return Err(CoreError::Invalid(
+                "minFreeSpaceMb must be at most 10485760 (10 TB)".into(),
+            ));
+        }
+        if self
+            .path_mappings
+            .iter()
+            .any(|m| m.remote.trim().is_empty() || m.local.trim().is_empty())
+        {
+            return Err(CoreError::Invalid(
+                "a path mapping needs a remote and a local path".into(),
+            ));
         }
         Ok(())
     }
@@ -156,6 +229,36 @@ mod tests {
         assert!(!settings.allow_install_without_test);
     }
 
+    #[test]
+    fn path_mappings_translate_client_paths() {
+        let mappings = [
+            PathMapping {
+                remote: "/downloads".into(),
+                local: "D:\\Torrents\\".into(),
+            },
+            PathMapping {
+                remote: "\\\\nas\\share\\".into(),
+                local: "Z:".into(),
+            },
+        ];
+        assert_eq!(
+            map_local_path("/downloads/Game/setup.exe", &mappings),
+            "D:\\Torrents\\Game\\setup.exe"
+        );
+        assert_eq!(map_local_path("/downloads", &mappings), "D:\\Torrents");
+        assert_eq!(
+            map_local_path("\\\\nas\\share\\Game", &mappings),
+            "Z:\\Game"
+        );
+        // Not on a folder boundary, or not mapped: unchanged.
+        assert_eq!(
+            map_local_path("/downloads2/Game", &mappings),
+            "/downloads2/Game"
+        );
+        assert_eq!(map_local_path("C:\\Games", &mappings), "C:\\Games");
+        assert_eq!(map_local_path("/downloads/x", &[]), "/downloads/x");
+    }
+
     #[tokio::test]
     async fn save_then_load_round_trip() {
         let db = Database::in_memory().await.unwrap();
@@ -164,6 +267,12 @@ mod tests {
             language: Language::En,
             theme: Theme::Light,
             sandbox_run_secs: 60,
+            min_free_space_mb: 2048,
+            after_install: AfterInstall::RemoveTorrentAndFiles,
+            path_mappings: vec![PathMapping {
+                remote: "/downloads".into(),
+                local: "D:\\Torrents".into(),
+            }],
             ..AppSettings::default()
         };
         save(&db, &settings).await.unwrap();

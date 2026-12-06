@@ -59,7 +59,8 @@
       "confirm_required": "Malicious behaviour was reported: confirm the installation.",
       "already_running": "This game is already being installed.",
       "not_installed": "This game is not installed.",
-      "invalid_executable": "This file is not a program."
+      "invalid_executable": "This file is not a program.",
+      "no_space": "Not enough disk space (available / needed + to keep, in MB: {detail}). Free some space or lower the space to keep in Settings › Games."
     },
     "launch": {
       "already_running": "This game is already running.",
@@ -171,21 +172,32 @@
       "invalid": "Unreadable definition: {detail}"
     },
     "library": {
-      "not_a_game": "This product is not a game: it cannot be added to the library."
+      "not_a_game": "This product is not a game: it cannot be added to the library.",
+      "already_installed": "This game is already installed in {detail}.",
+      "folder_missing": "The folder {detail} no longer exists."
+    },
+    "folder": {
+      "unreadable": "The path contains an unreadable character ({detail}): choose the folder again.",
+      "relative": "Give a full path, for example D:\\Games.",
+      "system_drive": "{detail} is the root of the system disk: choose a folder in it, for example D:\\Games.",
+      "system_folder": "{detail} is a system folder: choose another folder, for example D:\\Games.",
+      "too_broad": "{detail} holds much more than games: choose a folder in it, for example D:\\Games.",
+      "data_folder": "{detail} contains the data of GameDweller or is inside it: choose another folder, for example D:\\Games.",
+      "program_folder": "{detail} is the folder of the GameDweller program: choose another folder, for example D:\\Games.",
+      "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them."
     }
   },
   "settings": {
     "title": "Settings",
     "tabs": {
       "general": "General",
+      "games": "Games",
       "client": "Torrent client",
       "services": "Services",
       "security": "Security",
       "about": "About"
     },
     "general": {
-      "libraryDir": "Library folder",
-      "libraryDirHelp": "Root of installations. Each game is installed in a sub-folder named after its title.",
       "language": "Language",
       "theme": "Theme",
       "themes": {
@@ -758,7 +770,8 @@
       "indexer_changed": "Indexers",
       "settings_changed": "Settings",
       "error": "Error",
-      "game_released": "Release"
+      "game_released": "Release",
+      "library_scan": "Folder analysis"
     },
     "message": {
       "game_added": "{title} added to the library",
@@ -783,7 +796,8 @@
       "indexer_updated": "Indexer {name} updated",
       "indexer_deleted": "Indexer {name} deleted",
       "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed",
-      "game_released": "{title} is out"
+      "game_released": "{title} is out",
+      "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised"
     }
   },
   "catalog": {
@@ -830,5 +844,44 @@
       "console": "Consoles (1000)"
     },
     "testOk": "Site reachable: {count, plural, =0 {no result for the test search} one {# result} other {# results}}."
+  },
+  "games": {
+    "folder": "Games folder",
+    "folderHelp": "Each game is installed in a subfolder named after its title. Empty: the default folder shown in the field.",
+    "scanCallout": "GameDweller reads this folder at each launch: games you copy into it by hand appear in the library. When you change the folder, the files are not moved: move them yourself, then start an analysis.",
+    "scan": "Look for the games already there",
+    "scanning": "Reading the folder…",
+    "scanRunning": "An analysis is already running.",
+    "lastScan": "Last analysis: {date}",
+    "report": {
+      "summary": "{added, plural, =0 {No game added} one {# game added} other {# games added}}, {linked, plural, =0 {no folder found} one {# folder found} other {# folders found}}, {missing, plural, =0 {none missing} one {# missing} other {# missing}}, {unknown, plural, =0 {all recognised} one {# not recognised} other {# not recognised}}.",
+      "added": "Added: {titles}",
+      "missing": "Missing from the disk: {titles}",
+      "unknownTitle": "Folders not recognised"
+    },
+    "associate": "Associate with a game",
+    "associateTitle": "Associate a folder with a game",
+    "associateHint": "Choose the game installed in {folder}. It is added to the library as “found by the analysis”; no program is started.",
+    "associated": "{title} was associated with its folder.",
+    "search": "Search",
+    "noResult": "No game found: change the title.",
+    "freeSpace": "Free space to keep (MB)",
+    "freeSpaceHelp": "An installation or an extraction must leave this space free on the disk. 0: only check that the files fit.",
+    "afterInstall": "After the installation",
+    "afterInstallOptions": {
+      "keep": "Keep the torrent in the client",
+      "remove_torrent": "Remove the torrent from the client (keep the downloaded files)",
+      "remove_torrent_and_files": "Remove the torrent and its downloaded files"
+    },
+    "afterInstallHelp": "Removing the torrent stops seeding. The files of the installed game are never touched.",
+    "pathMappings": "Path mappings (torrent client on another machine)",
+    "pathMappingsHelp": "One mapping per line: path seen by the torrent client => local path.",
+    "badges": {
+      "missing": "Missing from the disk",
+      "needsExecutable": "Executable to choose",
+      "foundByScan": "Found by the analysis",
+      "untested": "Not tested"
+    },
+    "foundByScanHint": "This game was found in the games folder: GameDweller neither downloaded nor tested it."
   }
 }

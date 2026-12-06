@@ -26,3 +26,6 @@ pub const DEFINITIONS_INDEXED: &str = "definitions-indexed";
 
 /// A game added before its release came out (payload: `{ id, title }`).
 pub const GAME_RELEASED: &str = "game-released";
+
+/// The analysis of the games folder started or finished (payload: the report).
+pub const SCAN_CHANGED: &str = "scan-changed";

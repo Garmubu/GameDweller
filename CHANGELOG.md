@@ -29,6 +29,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   each client, its default address, a download folder and a category or label. Clients that
   cannot stop a magnet after its metadata are stopped by GameDweller as soon as the file list
   is known.
+- Settings › Games: the games folder (checked like cinearr: no system folder, disk root,
+  user folder, GameDweller folders or download folder), the free space to keep, the removal
+  of the torrent after the installation and the path mappings of a remote torrent client.
+- Analysis of the games folder at each launch and on demand ("Look for the games already
+  there"): games copied by hand are recognised from their folder name and added as "found by
+  the analysis" (never tested), missing folders are flagged, unrecognised folders can be
+  associated with a game. Changing the games folder moves the stored paths, not the files.
 - Games announced as coming soon can be added to the library: the torrent search becomes
   available on release, checked every day, with a notification when the game is out.
 

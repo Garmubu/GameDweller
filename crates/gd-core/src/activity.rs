@@ -25,6 +25,8 @@ pub enum ActivityKind {
     GameLaunched,
     /// A game added before its release came out.
     GameReleased,
+    /// Analysis of the games folder.
+    LibraryScan,
     IndexerChanged,
     SettingsChanged,
     Error,
@@ -45,6 +47,7 @@ impl ActivityKind {
             ActivityKind::Installation => "installation",
             ActivityKind::GameLaunched => "game_launched",
             ActivityKind::GameReleased => "game_released",
+            ActivityKind::LibraryScan => "library_scan",
             ActivityKind::IndexerChanged => "indexer_changed",
             ActivityKind::SettingsChanged => "settings_changed",
             ActivityKind::Error => "error",

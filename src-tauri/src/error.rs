@@ -71,6 +71,12 @@ impl From<gd_install::InstallError> for CommandError {
     }
 }
 
+impl From<gd_core::folders::FolderError> for CommandError {
+    fn from(error: gd_core::folders::FolderError) -> Self {
+        Self::new(error.code(), error.to_string()).with_detail(Some(error.detail()))
+    }
+}
+
 impl From<tauri::Error> for CommandError {
     fn from(error: tauri::Error) -> Self {
         Self::internal(error.to_string())

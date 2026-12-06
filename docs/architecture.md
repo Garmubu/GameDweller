@@ -106,6 +106,17 @@ How each client provides what GameDweller needs (`crates/gd-clients`):
 ¹ A magnet starts until its file list is known; GameDweller then stops it before setting the
 file priorities (the settings say so for these clients).
 
+**Games folder.** The folder chosen in Settings › Games is checked (`gd-core/src/folders.rs`,
+ported from cinearr): no relative path, disk root, system folder, user folder, GameDweller
+data or program folder, nor a folder that contains the download folder of the client or is
+inside it (after the path mappings). It is read at each launch and on demand
+(`src-tauri/src/scan.rs`, one analysis at a time, 30 minutes at most): the folders of the
+library are confirmed or flagged *missing*; each new subfolder is identified from its name
+(release markers removed, Steam then IGDB search, games only, same title within one character
+in ten and same year when known) and added with origin `scan` and its main executable when the
+ranking is clear. Nothing found on disk is started. When the folder changes, the stored paths
+are rebased on the new folder (the files are not moved) and the folder is read again.
+
 **Isolated test.** Tests are queued and run one at a time (`src-tauri/src/testing.rs`):
 
 1. a disposable box `GD_Test_<report id>` is configured with `SbieIni.exe`

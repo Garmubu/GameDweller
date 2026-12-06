@@ -18,6 +18,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import InstallBadges from '$lib/components/games/InstallBadges.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
@@ -205,7 +206,10 @@
           onopen={() => open(game)}
         >
           {#snippet badge()}
-            <StatusBadge status={game.status} releaseState={game.releaseState} class="shadow-sm backdrop-blur" />
+            <span class="flex flex-col items-end gap-1">
+              <StatusBadge status={game.status} releaseState={game.releaseState} class="shadow-sm backdrop-blur" />
+              <InstallBadges install={game.install} compact class="shadow-sm backdrop-blur" />
+            </span>
           {/snippet}
         </GameCard>
       {/each}
@@ -237,7 +241,12 @@
                   <span class="font-medium">{game.title}</span>
                 </a>
               </td>
-              <td class="px-4 py-2"><StatusBadge status={game.status} releaseState={game.releaseState} /></td>
+              <td class="px-4 py-2">
+                <span class="flex flex-wrap gap-1">
+                  <StatusBadge status={game.status} releaseState={game.releaseState} />
+                  <InstallBadges install={game.install} />
+                </span>
+              </td>
               <td class="px-4 py-2 text-muted">{releaseLabel(game)}</td>
               <td class="px-4 py-2 text-muted">{formatDateTime(game.addedAt, getLocale())}</td>
             </tr>

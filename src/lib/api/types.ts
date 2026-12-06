@@ -12,6 +12,37 @@ export interface AppSettings {
   sandboxInstallTimeoutSecs: number;
   sandboxRunSecs: number;
   sandboxIdleSecs: number;
+  /** Space left free by an installation, in MB (0: only check that the files fit). */
+  minFreeSpaceMb: number;
+  afterInstall: AfterInstall;
+  pathMappings: PathMapping[];
+}
+
+export type AfterInstall = 'keep' | 'remove_torrent' | 'remove_torrent_and_files';
+
+/** Path seen by a torrent client on another machine, and the same folder here. */
+export interface PathMapping {
+  remote: string;
+  local: string;
+}
+
+/** A folder of the games folder that the analysis did not recognise. */
+export interface UnknownFolder {
+  name: string;
+  path: string;
+}
+
+/** Running or last analysis of the games folder. */
+export interface ScanReport {
+  running: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+  folder: string | null;
+  added: string[];
+  linked: number;
+  missing: string[];
+  unknown: UnknownFolder[];
+  errors: string[];
 }
 
 export interface AppInfo {
@@ -35,6 +66,7 @@ export type ActivityKind =
   | 'installation'
   | 'game_launched'
   | 'game_released'
+  | 'library_scan'
   | 'indexer_changed'
   | 'settings_changed'
   | 'error';
@@ -170,8 +202,19 @@ export interface Game {
   statusDetail: string | null;
   /** Set for a game added before its release. */
   releaseState: ReleaseState | null;
+  /** Set for an installed game. */
+  install: InstallFlags | null;
   addedAt: number;
   updatedAt: number;
+}
+
+export interface InstallFlags {
+  /** The folder was not found by the last analysis of the games folder. */
+  missing: boolean;
+  /** Several executables are possible: the user has to choose. */
+  needsExecutable: boolean;
+  /** Found by the analysis of the games folder: never tested. */
+  foundByScan: boolean;
 }
 
 /** `upcoming`: not released yet; `released`: released since it was added. */

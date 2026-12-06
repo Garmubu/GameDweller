@@ -11,6 +11,7 @@ use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
 use gd_core::installations::{self, NewInstallation};
 use gd_core::security_reports::{self, KIND_SANDBOX, KIND_STATIC, VERDICT_RUNNING};
+use gd_core::settings::AfterInstall;
 use gd_install::{InstallError, InstallMode, InstallRequest, InstallerKind, Observer, Progress};
 use serde::Serialize;
 use serde_json::json;
@@ -220,6 +221,63 @@ pub fn download_paths(download: &Download) -> CommandResult<(PathBuf, Vec<PathBu
     Ok((content, excluded))
 }
 
+/// Refuses an installation that would not leave the free space asked in Settings › Games
+/// (the extraction itself checks that the files fit).
+async fn check_free_space(
+    state: &AppState,
+    library: &Path,
+    download_size: Option<i64>,
+) -> CommandResult<()> {
+    let reserve_mb = state.settings.read().await.min_free_space_mb;
+    let existing = library.ancestors().find(|folder| folder.is_dir());
+    let Some(available) = existing.and_then(gd_install::platform::free_space) else {
+        return Ok(());
+    };
+    let needed = u64::try_from(download_size.unwrap_or(0).max(0)).unwrap_or(0);
+    let reserve = reserve_mb.saturating_mul(1024 * 1024);
+    if available < needed.saturating_add(reserve) {
+        let mb = |bytes: u64| bytes / (1024 * 1024);
+        return Err(CommandError::new(
+            "install.no_space",
+            format!(
+                "Not enough free space: {} MB available, {} MB needed and {} MB to keep free.",
+                mb(available),
+                mb(needed),
+                reserve_mb
+            ),
+        )
+        .with_detail(Some(format!(
+            "{} / {} + {}",
+            mb(available),
+            mb(needed),
+            reserve_mb
+        ))));
+    }
+    Ok(())
+}
+
+/// Removes the torrent from the client once its game is installed, as chosen in
+/// Settings › Games.
+async fn after_install(state: &AppState, download: &Download) {
+    let choice = state.settings.read().await.after_install;
+    let delete_files = match choice {
+        AfterInstall::Keep => return,
+        AfterInstall::RemoveTorrent => false,
+        AfterInstall::RemoveTorrentAndFiles => true,
+    };
+    let Some(hash) = download.client_hash.as_deref() else {
+        return;
+    };
+    match state.torrent_client().await {
+        Ok((_, client)) => {
+            if let Err(error) = client.remove(hash, delete_files).await {
+                tracing::warn!(%error, "cannot remove the torrent after the installation");
+            }
+        }
+        Err(error) => tracing::warn!(code = %error.code, "no torrent client to remove the torrent"),
+    }
+}
+
 async fn target_folder(state: &AppState, title: &str) -> CommandResult<PathBuf> {
     Ok(state
         .library_dir()
@@ -291,6 +349,7 @@ pub async fn start(
     }
     let (content, excluded) = download_paths(&download)?;
     let library = state.library_dir().await?;
+    check_free_space(&state, &library, download.total_size).await?;
     let target = library.join(gd_install::fsops::folder_name(&download.game_title));
     let work_dir = library.join(WORK_FOLDER).join(download_id.to_string());
     let job = state
@@ -356,6 +415,7 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                     path: request.target.display().to_string(),
                     executable: best.clone(),
                     installer_kind: Some(outcome.kinds_label()),
+                    found_by_scan: false,
                 },
             )
             .await;
@@ -363,6 +423,7 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                 Ok(_) => {
                     let _ =
                         games::set_status(&state.db, game_id, GameStatus::Installed, None).await;
+                    after_install(&state, &download).await;
                     activity::record_quietly(
                         &state.db,
                         NewActivity::new(

@@ -32,6 +32,7 @@ import type {
   Release,
   ReleaseSearchResponse,
   SandboxieView,
+  ScanReport,
   SearchResponse,
   SecurityReport,
   TestStatus,
@@ -53,6 +54,8 @@ export const appApi = {
 export const settingsApi = {
   get: () => call<AppSettings>('get_settings'),
   update: (settings: AppSettings) => call<AppSettings>('update_settings', { settings }),
+  /** Fails with a `folder.*` error when the games folder is refused. */
+  checkFolder: (path: string) => call<void>('folders_check', { path }),
 };
 
 export const discoverApi = {
@@ -69,6 +72,10 @@ export const libraryApi = {
   genres: () => call<string[]>('library_genres'),
   remove: (id: number) => call<void>('library_remove', { id }),
   refreshMetadata: (id: number) => call<Game>('library_refresh_metadata', { id }),
+  scanStart: () => call<boolean>('library_scan_start'),
+  scanReport: () => call<ScanReport>('library_scan_report'),
+  associateFolder: (path: string, source: GameSource, id: number) =>
+    call<Game>('library_associate_folder', { path, source, id }),
 };
 
 export const servicesApi = {

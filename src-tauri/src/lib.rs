@@ -13,6 +13,7 @@ mod installation;
 mod launcher;
 mod logging;
 mod sandbox;
+mod scan;
 mod state;
 mod testing;
 mod torrent;
@@ -41,6 +42,8 @@ fn setup(app: &mut tauri::App) -> Result<(), StartupError> {
     workers::start(app.handle());
     sandbox::cleanup_leftovers(app.handle());
     testing::start_worker(app.handle());
+    // The games folder is read at each launch.
+    scan::start(app.handle());
     Ok(())
 }
 
@@ -78,6 +81,10 @@ pub fn run() {
             commands::library::library_genres,
             commands::library::library_remove,
             commands::library::library_refresh_metadata,
+            commands::library::library_scan_start,
+            commands::library::library_scan_report,
+            commands::library::library_associate_folder,
+            commands::settings::folders_check,
             commands::services::igdb_status,
             commands::services::igdb_test,
             commands::services::igdb_save,

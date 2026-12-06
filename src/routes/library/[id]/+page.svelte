@@ -31,6 +31,7 @@
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import InstallBadges from '$lib/components/games/InstallBadges.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { installOf, isRunning } from '$lib/stores/installs.svelte';
@@ -308,7 +309,11 @@
         <div class="flex flex-wrap items-center gap-3">
           <h1 class="text-3xl font-semibold tracking-tight">{game.title}</h1>
           <StatusBadge status={game.status} releaseState={game.releaseState} />
+          <InstallBadges install={game.install} />
         </div>
+        {#if game.install?.foundByScan}
+          <p class="mt-2 text-sm text-muted">{t('games.foundByScanHint')}</p>
+        {/if}
         {#if game.status === 'error' && game.statusDetail}
           <p class="mt-2 text-sm text-danger">{game.statusDetail}</p>
         {/if}
