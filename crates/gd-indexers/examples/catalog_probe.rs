@@ -96,11 +96,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-            Err(error) => println!(
-                "[{id}] error after {:?}: {error} ({})",
-                started.elapsed(),
-                error.code()
-            ),
+            Err(error) => {
+                println!(
+                    "[{id}] error after {:?}: {error} ({})",
+                    started.elapsed(),
+                    error.code()
+                );
+                if let Some(link) = definition_link(&repository, &id).await {
+                    show_page(&link).await;
+                }
+            }
         }
     }
     Ok(())
@@ -126,6 +131,13 @@ async fn show_page(url: &str) {
                 .unwrap_or_default()
                 .to_owned();
             let body = response.text().await.unwrap_or_default();
+            let name: String = url
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .take(80)
+                .collect();
+            let _ = std::fs::create_dir_all("probe-pages");
+            let _ = std::fs::write(format!("probe-pages/{name}.html"), &body);
             let title = body
                 .find("<title>")
                 .map(|i| body[i..].chars().take(80).collect::<String>())

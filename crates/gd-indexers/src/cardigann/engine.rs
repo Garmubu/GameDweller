@@ -301,7 +301,43 @@ pub struct Indexer<T: Transport> {
     delay: Duration,
     cats: Vec<CatMapping>,
     default_cats: Vec<String>,
+    /// Hosts named by the definition besides the chosen address (`apiurl` settings).
+    named_hosts: Vec<String>,
     state: Mutex<State>,
+}
+
+/// Hosts of the definition addresses and of its address settings (`apiurl`, `api-url`).
+fn named_hosts(definition: &Definition, settings: &HashMap<String, String>) -> Vec<String> {
+    let mut hosts: Vec<String> = Vec::new();
+    let mut push = |value: &str| {
+        let value = value.trim();
+        if value.is_empty() || value.contains(char::is_whitespace) || !value.contains('.') {
+            return;
+        }
+        let url = if value.contains("://") {
+            value.to_owned()
+        } else {
+            format!("https://{value}")
+        };
+        if let Some(host) = urls::host(&url)
+            && !hosts.contains(&host)
+        {
+            hosts.push(host);
+        }
+    };
+    for link in definition.links.iter().chain(&definition.legacy_links) {
+        push(link);
+    }
+    for field in &definition.settings {
+        if field.kind == "text" && field.name.to_ascii_lowercase().contains("url") {
+            push(
+                settings
+                    .get(&field.name)
+                    .map_or(field.default.as_str(), String::as_str),
+            );
+        }
+    }
+    hosts
 }
 
 /// Magnet link of an info hash.
@@ -397,6 +433,7 @@ impl<T: Transport> Indexer<T> {
             }
         }
         let delay = Duration::from_secs_f64(definition.request_delay.clamp(0.5, 60.0));
+        let named_hosts = named_hosts(&definition, &settings);
         Self {
             id,
             name: if name.trim().is_empty() {
@@ -411,6 +448,7 @@ impl<T: Transport> Indexer<T> {
             delay,
             cats,
             default_cats,
+            named_hosts,
             state: Mutex::new(State::default()),
         }
     }
@@ -445,6 +483,18 @@ impl<T: Transport> Indexer<T> {
 
     fn site_host(&self) -> String {
         urls::host(&self.site_link()).unwrap_or_default()
+    }
+
+    /// Whether a request may go to `host`: the chosen address, or a host that the definition
+    /// itself names (an API on another domain, such as `apibay.org`).
+    fn allowed_host(&self, site: &str, host: &str) -> bool {
+        site.is_empty()
+            || host.is_empty()
+            || urls::same_site(site, host)
+            || self
+                .named_hosts
+                .iter()
+                .any(|named| urls::same_site(named, host))
     }
 
     fn resolve(&self, path: &str, base: Option<&str>) -> Result<String> {
@@ -581,7 +631,7 @@ impl<T: Transport> Indexer<T> {
         let site = self.site_host();
         for _ in 0..=MAX_REDIRECTS {
             let target = urls::host(&request.url).unwrap_or_default();
-            if !site.is_empty() && !target.is_empty() && !urls::same_site(&site, &target) {
+            if !self.allowed_host(&site, &target) {
                 return Err(EngineError::Redirect(target));
             }
             let response = self.send_once(&request).await?;

@@ -286,6 +286,39 @@ fn json_search() {
     );
 }
 
+#[test]
+fn api_on_a_domain_named_by_the_definition() {
+    let definition = JSON_DEFINITION
+        .replace(
+            "caps:\n",
+            "settings:\n  - name: apiurl\n    type: text\n    label: API URL\n    default: api.other.example\ncaps:\n",
+        )
+        .replace(
+            "    - path: api/list.json",
+            "    - path: \"https://{{ .Config.apiurl }}/list.json\"",
+        );
+    let fake = Fake::new(|request| {
+        if request
+            .url
+            .starts_with("https://api.other.example/list.json")
+        {
+            ok(r#"{"data":{"games":[]}}"#)
+        } else if request.url.contains("api.mirror.example") {
+            redirect("https://evil.example/")
+        } else {
+            None
+        }
+    });
+    let site = indexer(&definition, &[], fake.clone());
+    assert_eq!(block_on(site.search(&Query::default())), Ok(Vec::new()));
+    // The value chosen by the user replaces the default; other domains stay refused.
+    let mirror = indexer(&definition, &[("apiurl", "api.mirror.example")], fake);
+    assert!(matches!(
+        block_on(mirror.search(&Query::default())),
+        Err(EngineError::Redirect(_))
+    ));
+}
+
 const LOGIN_DEFINITION: &str = r#"---
 id: privatetracker
 name: Private Tracker
