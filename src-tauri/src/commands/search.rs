@@ -98,7 +98,7 @@ pub async fn search_releases(
                 name: indexer.name.clone(),
                 status: "error",
                 error: Some(error.message.clone()),
-                error_code: None,
+                error_code: Some(error.code.clone()),
                 error_detail: error.detail.clone(),
                 paused_until: None,
                 count: 0,

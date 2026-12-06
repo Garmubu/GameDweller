@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(created.categories, [DEFAULT_CATEGORY]);
         assert!(!created.trusted && !created.private);
 
-        let mut changed = input.clone();
+        let mut changed = site.clone();
         changed.url = String::new();
         let updated = update_catalog(&db, created.id, &changed, &[])
             .await
