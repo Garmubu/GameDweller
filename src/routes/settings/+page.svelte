@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { Update } from '@tauri-apps/plugin-updater';
 
@@ -13,6 +15,7 @@
   import { LANGUAGES, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { rememberStep } from '$lib/utils/setup';
   import { checkForUpdate, installUpdate } from '$lib/utils/updates';
   import { errorMessage } from '$lib/utils/errors';
 
@@ -30,6 +33,16 @@
     try {
       await saveSettings(patch);
       notify('success', t('common.saved'));
+    } catch (error) {
+      notify('error', errorMessage(error));
+    }
+  }
+
+  async function restartSetup() {
+    rememberStep(0);
+    try {
+      await saveSettings({ setupCompleted: false });
+      await goto(resolve('/setup'));
     } catch (error) {
       notify('error', errorMessage(error));
     }
@@ -85,6 +98,16 @@
 
   {#if tab === 'general'}
     <section class="card space-y-6 p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-sm font-medium">{t('setup.restartTitle')}</div>
+          <p class="mt-0.5 text-xs text-subtle">{t('setup.restartHelp')}</p>
+        </div>
+        <button class="btn btn-sm" onclick={restartSetup}>
+          <Icon name="refresh" size={14} />
+          {t('setup.restart')}
+        </button>
+      </div>
       <div class="grid grid-cols-2 gap-6">
         <div>
           <label class="label" for="language">{t('settings.general.language')}</label>

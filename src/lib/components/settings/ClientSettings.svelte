@@ -22,9 +22,11 @@
     onsaved?: (settings: ClientSettings) => void;
     /** Called after each test, and with `false` when the form changes. */
     ontested?: (ok: boolean) => void;
+    /** Shows the "Save" button (the assistant saves when it moves on). */
+    showSave?: boolean;
   }
 
-  let { embedded = false, onsaved, ontested }: Props = $props();
+  let { embedded = false, onsaved, ontested, showSave = true }: Props = $props();
 
   let kinds = $state<ClientDescription[]>([]);
   let kind = $state<ClientKind>('qbittorrent');
@@ -119,7 +121,8 @@
     }
   }
 
-  async function save() {
+  /** Saves the form; `false` when it was refused. */
+  export async function save(): Promise<boolean> {
     busy = 'save';
     try {
       const saved = await clientApi.save(form());
@@ -128,8 +131,10 @@
       password = '';
       notify('success', t('client.saved'));
       onsaved?.(saved);
+      return true;
     } catch (error) {
       result = { ok: false, text: errorMessage(error), warnings: [] };
+      return false;
     } finally {
       busy = null;
     }
@@ -255,10 +260,12 @@
         {#if busy === 'test'}<Spinner size={14} />{:else}<Icon name="flask" size={15} />{/if}
         {t('common.test')}
       </button>
-      <button class="btn btn-primary" onclick={save} disabled={busy !== null || url.trim() === ''}>
-        {#if busy === 'save'}<Spinner size={14} class="text-accent-fg" />{/if}
-        {t('common.save')}
-      </button>
+      {#if showSave}
+        <button class="btn btn-primary" onclick={save} disabled={busy !== null || url.trim() === ''}>
+          {#if busy === 'save'}<Spinner size={14} class="text-accent-fg" />{/if}
+          {t('common.save')}
+        </button>
+      {/if}
     </div>
     <p class="text-xs text-subtle">{t('services.secretsNote')}</p>
   {/if}

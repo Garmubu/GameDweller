@@ -36,6 +36,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   there"): games copied by hand are recognised from their folder name and added as "found by
   the analysis" (never tested), missing folders are flagged, unrecognised folders can be
   associated with a game. Changing the games folder moves the stored paths, not the files.
+- First-launch assistant, on the model of cinearr: language, torrent client (tested), games
+  folder (checked), indexers (public game sites suggested) and, optionally, Sandboxie. It
+  resumes where it was closed and can be run again from Settings › General; installations
+  of 0.1.0 that already have a client or an indexer skip it.
 - Games announced as coming soon can be added to the library: the torrent search becomes
   available on release, checked every day, with a notification when the game is out.
 
