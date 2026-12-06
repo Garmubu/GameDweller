@@ -1,6 +1,7 @@
-//! Maintainer tool: downloads the definition catalog and runs a search on some sites.
+//! Maintainer tool: downloads the definition catalog, builds the games index and runs a
+//! search (then a download) on some sites, with the engine debug logs.
 //!
-//! `cargo run -p gd-indexers --example catalog_probe -- <keywords> <definition id>...`
+//! `cargo run -p gd-indexers --example catalog_probe -- "Portal 2" thepiratebay nyaasi`
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -134,13 +135,6 @@ async fn show_page(url: &str) {
                 .unwrap_or_default()
                 .to_owned();
             let body = response.text().await.unwrap_or_default();
-            let name: String = url
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .take(80)
-                .collect();
-            let _ = std::fs::create_dir_all("probe-pages");
-            let _ = std::fs::write(format!("probe-pages/{name}.html"), &body);
             let title = body
                 .find("<title>")
                 .map(|i| body[i..].chars().take(80).collect::<String>())
