@@ -100,7 +100,7 @@ impl FolderContext {
         };
         let mut system_folders: Vec<PathBuf> = variables
             .iter()
-            .filter_map(|name| std::env::var_os(name))
+            .filter_map(std::env::var_os)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .collect();

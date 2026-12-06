@@ -46,8 +46,8 @@
     const pathMappings = mappings
       .split('\n')
       .map((line) => line.split('=>').map((part) => part.trim()))
-      .filter((parts) => parts.length === 2 && parts[0] !== '' && parts[1] !== '')
-      .map(([remote, local]) => ({ remote, local }));
+      .filter((parts) => parts.length === 2 && parts[0] && parts[1])
+      .map((parts) => ({ remote: parts[0] ?? '', local: parts[1] ?? '' }));
     void save({ pathMappings });
   }
 

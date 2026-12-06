@@ -10,6 +10,9 @@ const defaults: AppSettings = {
   sandboxInstallTimeoutSecs: 900,
   sandboxRunSecs: 180,
   sandboxIdleSecs: 120,
+  minFreeSpaceMb: 100,
+  afterInstall: 'keep',
+  pathMappings: [],
 };
 
 export const appState = $state<{
