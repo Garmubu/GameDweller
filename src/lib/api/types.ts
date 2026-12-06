@@ -16,6 +16,8 @@ export interface AppSettings {
   minFreeSpaceMb: number;
   afterInstall: AfterInstall;
   pathMappings: PathMapping[];
+  /** The first-launch assistant was completed. */
+  setupCompleted: boolean;
 }
 
 export type AfterInstall = 'keep' | 'remove_torrent' | 'remove_torrent_and_files';

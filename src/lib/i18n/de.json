@@ -887,5 +887,51 @@
       "untested": "Nicht getestet"
     },
     "foundByScanHint": "Dieses Spiel wurde im Spieleordner gefunden: GameDweller hat es weder heruntergeladen noch getestet."
+  },
+  "setup": {
+    "stepOf": "Schritt {n} / {total}",
+    "back": "Zurück",
+    "continue": "Weiter",
+    "finish": "Fertigstellen",
+    "restart": "Assistenten erneut starten",
+    "restartTitle": "Assistent für den ersten Start",
+    "restartHelp": "Geht Sprache, Torrent-Client, Spieleordner, Indexer und Sandboxie erneut durch.",
+    "welcome": {
+      "title": "Willkommen bei GameDweller",
+      "lead": "Suche ein Spiel: GameDweller findet das beste Release auf deinen Seiten, lässt es von deinem Torrent-Client herunterladen, testet es in einer isolierten Umgebung, installiert es und startet es.",
+      "steps": "Ein paar Minuten Einrichtung:",
+      "stepClient": "den Zugang zu deinem Torrent-Client (qBittorrent, Transmission, Deluge oder µTorrent)",
+      "stepGames": "den Ordner deiner Spiele",
+      "stepIndexers": "deine Seiten (Indexer)",
+      "stepSandboxie": "Sandboxie für die isolierten Tests (optional)"
+    },
+    "client": {
+      "title": "Torrent-Client",
+      "lead": "Wähle das Programm, das deine Torrents herunterlädt: GameDweller steuert es über seine Weboberfläche. Teste die Verbindung, um fortzufahren.",
+      "later": "Später einrichten",
+      "laterWarning": "Ohne Torrent-Client können keine Releases heruntergeladen werden. Richte ihn unter Einstellungen › Torrent-Client ein.",
+      "testFirst": "Teste zuerst die Verbindung (oder wähle „Später einrichten“)."
+    },
+    "games": {
+      "title": "Spieleordner",
+      "lead": "Der Ordner, in den GameDweller deine Spiele installiert, ein Unterordner pro Spiel. Bereits vorhandene Spiele findet die Analyse des Ordners.",
+      "tip": "Wähle eine Festplatte mit ausreichend Platz, am besten dieselbe wie für die Downloads."
+    },
+    "indexers": {
+      "title": "Deine Seiten",
+      "lead": "Indexer sind die Seiten, auf denen Releases gesucht werden. Hunderte Definitionen (öffentliche und private Seiten) aus dem Prowlarr-Projekt werden angeboten; öffentliche Spieleseiten werden zuerst vorgeschlagen.",
+      "noneWarning": "Die Torrent-Suche funktioniert erst, wenn ein Indexer hinzugefügt wurde."
+    },
+    "sandboxie": {
+      "title": "Isolierte Tests (optional)",
+      "lead": "Sandboxie ist die Software, die GameDweller für die Schaltfläche „Testen“ verwendet. Sie führt die Installation und das Spiel in einer isolierten Umgebung aus, ohne den Rest des Systems anzutasten, und erstellt vor der echten Installation einen Bericht. Ohne Sandboxie ist dieser Test nicht möglich.",
+      "ready": "Sandboxie ist bereit.",
+      "later": "Später",
+      "laterHint": "Du kannst es später unter Einstellungen › Sicherheit installieren. Bis dahin bleibt die Installation eines ungetesteten Spiels gesperrt, außer du erlaubst die Installation ohne Test."
+    },
+    "done": {
+      "welcome": "Einrichtung abgeschlossen. Deine Auswahl kannst du unter Einstellungen und Indexer ändern.",
+      "scan": "Spieleordner: {added, plural, =0 {kein Spiel hinzugefügt} one {# Spiel hinzugefügt} other {# Spiele hinzugefügt}}, {unknown, plural, =0 {alle erkannt} one {# Ordner nicht erkannt} other {# Ordner nicht erkannt}}."
+    }
   }
 }

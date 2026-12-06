@@ -887,5 +887,51 @@
       "untested": "Non provato"
     },
     "foundByScanHint": "Questo gioco è stato trovato nella cartella dei giochi: GameDweller non l'ha né scaricato né provato."
+  },
+  "setup": {
+    "stepOf": "Passo {n} / {total}",
+    "back": "Indietro",
+    "continue": "Continua",
+    "finish": "Fine",
+    "restart": "Riapri l'assistente",
+    "restartTitle": "Assistente del primo avvio",
+    "restartHelp": "Ripercorre la lingua, il client torrent, la cartella dei giochi, gli indexer e Sandboxie.",
+    "welcome": {
+      "title": "Benvenuto in GameDweller",
+      "lead": "Cerca un gioco: GameDweller trova la release migliore sui tuoi siti, la fa scaricare dal tuo client torrent, la prova in uno spazio isolato, poi la installa e la avvia.",
+      "steps": "Pochi minuti di configurazione:",
+      "stepClient": "l'accesso al tuo client torrent (qBittorrent, Transmission, Deluge o µTorrent)",
+      "stepGames": "la cartella dei tuoi giochi",
+      "stepIndexers": "i tuoi siti (indexer)",
+      "stepSandboxie": "Sandboxie per le prove isolate (facoltativo)"
+    },
+    "client": {
+      "title": "Client torrent",
+      "lead": "Scegli il programma che scarica i tuoi torrent: GameDweller lo controlla tramite la sua interfaccia web. Prova la connessione per continuare.",
+      "later": "Configura più tardi",
+      "laterWarning": "Senza client torrent, le release non possono essere scaricate. Configuralo in Impostazioni › Client torrent.",
+      "testFirst": "Prova prima la connessione (o scegli «Configura più tardi»)."
+    },
+    "games": {
+      "title": "Cartella dei giochi",
+      "lead": "La cartella in cui GameDweller installa i tuoi giochi, una sottocartella per gioco. I giochi già presenti vengono ritrovati dall'analisi della cartella.",
+      "tip": "Scegli un disco con spazio, preferibilmente lo stesso dei download."
+    },
+    "indexers": {
+      "title": "I tuoi siti",
+      "lead": "Gli indexer sono i siti in cui si cercano le release. Vengono proposte centinaia di definizioni (siti pubblici e privati) dal progetto Prowlarr; i siti pubblici di giochi sono suggeriti per primi.",
+      "noneWarning": "La ricerca dei torrent non funzionerà finché non viene aggiunto un indexer."
+    },
+    "sandboxie": {
+      "title": "Prove isolate (facoltative)",
+      "lead": "Sandboxie è il programma che GameDweller usa per il pulsante «Prova». Esegue l'installazione e il gioco in uno spazio isolato, senza toccare il resto del sistema, poi produce un rapporto prima dell'installazione vera e propria. Senza Sandboxie, questa prova non è possibile.",
+      "ready": "Sandboxie è pronto.",
+      "later": "Più tardi",
+      "laterHint": "Potrai installarlo più tardi in Impostazioni › Sicurezza. Finché non è installato, l'installazione di un gioco non provato resta bloccata, a meno che tu non consenta l'installazione senza prova."
+    },
+    "done": {
+      "welcome": "Configurazione completata. Le tue scelte si modificano in Impostazioni e Indexer.",
+      "scan": "Cartella dei giochi: {added, plural, =0 {nessun gioco aggiunto} one {# gioco aggiunto} other {# giochi aggiunti}}, {unknown, plural, =0 {tutti riconosciuti} one {# cartella non riconosciuta} other {# cartelle non riconosciute}}."
+    }
   }
 }

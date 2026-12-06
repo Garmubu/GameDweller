@@ -887,5 +887,51 @@
       "untested": "Not tested"
     },
     "foundByScanHint": "This game was found in the games folder: GameDweller neither downloaded nor tested it."
+  },
+  "setup": {
+    "stepOf": "Step {n} / {total}",
+    "back": "Back",
+    "continue": "Continue",
+    "finish": "Finish",
+    "restart": "Run the assistant again",
+    "restartTitle": "First-launch assistant",
+    "restartHelp": "Goes through the language, the torrent client, the games folder, the indexers and Sandboxie again.",
+    "welcome": {
+      "title": "Welcome to GameDweller",
+      "lead": "Search for a game: GameDweller finds the best release on your sites, has your torrent client download it, tests it in an isolated space, then installs it and starts it.",
+      "steps": "A few minutes of setup:",
+      "stepClient": "access to your torrent client (qBittorrent, Transmission, Deluge or µTorrent)",
+      "stepGames": "the folder of your games",
+      "stepIndexers": "your sites (indexers)",
+      "stepSandboxie": "Sandboxie for the isolated tests (optional)"
+    },
+    "client": {
+      "title": "Torrent client",
+      "lead": "Choose the software that downloads your torrents: GameDweller drives it through its web interface. Test the connection to continue.",
+      "later": "Set up later",
+      "laterWarning": "Without a torrent client, releases cannot be downloaded. Set it up in Settings › Torrent client.",
+      "testFirst": "Test the connection first (or choose “Set up later”)."
+    },
+    "games": {
+      "title": "Games folder",
+      "lead": "The folder where GameDweller installs your games, one subfolder per game. Games already in it are found by the analysis of the folder.",
+      "tip": "Choose a disk with room to spare, preferably the one of the downloads."
+    },
+    "indexers": {
+      "title": "Your sites",
+      "lead": "Indexers are the sites where releases are searched. Hundreds of definitions (public and private sites) are offered, from the Prowlarr project; public game sites are suggested first.",
+      "noneWarning": "The torrent search will not work until an indexer is added."
+    },
+    "sandboxie": {
+      "title": "Isolated tests (optional)",
+      "lead": "Sandboxie is the software GameDweller uses for the “Test” button. It runs the installation and the game in an isolated space, without touching the rest of the system, then produces a report before the real installation. Without Sandboxie, this test is not possible.",
+      "ready": "Sandboxie is ready.",
+      "later": "Later",
+      "laterHint": "You can install it later in Settings › Security. Until then, installing an untested game stays blocked, unless you allow installing without test."
+    },
+    "done": {
+      "welcome": "Setup complete. Your choices can be changed in Settings and Indexers.",
+      "scan": "Games folder: {added, plural, =0 {no game added} one {# game added} other {# games added}}, {unknown, plural, =0 {all recognised} one {# folder not recognised} other {# folders not recognised}}."
+    }
   }
 }

@@ -13,6 +13,8 @@ const defaults: AppSettings = {
   minFreeSpaceMb: 100,
   afterInstall: 'keep',
   pathMappings: [],
+  // Until the settings are loaded: the assistant is not shown by mistake.
+  setupCompleted: true,
 };
 
 export const appState = $state<{

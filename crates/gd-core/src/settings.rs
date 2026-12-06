@@ -125,6 +125,9 @@ pub struct AppSettings {
     pub after_install: AfterInstall,
     /// Paths of a torrent client running on another machine.
     pub path_mappings: Vec<PathMapping>,
+    /// The first-launch assistant was completed (or skipped by an installation of 0.1.0
+    /// that was already configured).
+    pub setup_completed: bool,
 }
 
 impl Default for AppSettings {
@@ -141,6 +144,7 @@ impl Default for AppSettings {
             min_free_space_mb: 100,
             after_install: AfterInstall::Keep,
             path_mappings: Vec::new(),
+            setup_completed: false,
         }
     }
 }
@@ -222,6 +226,17 @@ pub async fn is_stored(db: &Database, key: &str) -> CoreResult<bool> {
         .fetch_optional(db.pool())
         .await?;
     Ok(row.is_some())
+}
+
+/// Whether the assistant can be skipped on the first launch of this version: an installation
+/// of 0.1.0 that already has a torrent client or an indexer.
+pub async fn already_configured(db: &Database) -> CoreResult<bool> {
+    let (clients, indexers): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM download_clients), (SELECT COUNT(*) FROM indexers)",
+    )
+    .fetch_one(db.pool())
+    .await?;
+    Ok(clients > 0 || indexers > 0)
 }
 
 /// Validates then persists every setting.
@@ -323,6 +338,33 @@ mod tests {
         save(&db, &settings).await.unwrap();
         assert_eq!(load(&db).await.unwrap(), settings);
         assert!(is_stored(&db, "language").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn configured_installations_skip_the_assistant() {
+        let db = Database::in_memory().await.unwrap();
+        assert!(!already_configured(&db).await.unwrap());
+        sqlx::query(
+            "INSERT INTO indexers (name, kind, url, created_at, updated_at) \
+             VALUES ('Jackett', 'torznab', 'http://localhost:9117/api', 0, 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        assert!(already_configured(&db).await.unwrap());
+
+        let db = Database::in_memory().await.unwrap();
+        crate::download_clients::save_default(
+            &db,
+            &crate::download_clients::ClientInput {
+                kind: "qbittorrent".into(),
+                url: "http://localhost:8080".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(already_configured(&db).await.unwrap());
     }
 
     #[tokio::test]

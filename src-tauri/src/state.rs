@@ -62,11 +62,19 @@ impl AppState {
         let db = Database::open(&data_dir.join(DATABASE_FILE)).await?;
         let mut settings = settings::load(&db).await?;
         // First launch: the language of Windows when it is one of the five, otherwise English.
-        if !settings::is_stored(&db, "language").await? {
+        let new_language = !settings::is_stored(&db, "language").await?;
+        if new_language {
             settings.language = crate::locale::system_language().unwrap_or(Language::En);
-            if let Err(error) = settings::save(&db, &settings).await {
-                tracing::warn!(%error, "cannot save the initial language");
-            }
+        }
+        // First launch of 0.2: the assistant is skipped when 0.1 was already configured.
+        let new_setup = !settings::is_stored(&db, "setupCompleted").await?;
+        if new_setup {
+            settings.setup_completed = settings::already_configured(&db).await?;
+        }
+        if (new_language || new_setup)
+            && let Err(error) = settings::save(&db, &settings).await
+        {
+            tracing::warn!(%error, "cannot save the initial settings");
         }
         let interrupted = gd_core::security_reports::fail_interrupted(&db).await?;
         // The activity log keeps the last 180 days.
