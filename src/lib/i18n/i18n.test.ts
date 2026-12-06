@@ -5,7 +5,7 @@ import de from './de.json';
 import en from './en.json';
 import es from './es.json';
 import fr from './fr.json';
-import it from './it.json';
+import italian from './it.json';
 
 describe('lookup', () => {
   it('resolves nested keys', () => {
@@ -40,7 +40,7 @@ describe('interpolate', () => {
 });
 
 describe('translations', () => {
-  const languages = { fr, es, it, de };
+  const languages = { fr, es, it: italian, de };
 
   for (const [name, dictionary] of Object.entries(languages)) {
     it(`${name} defines the same keys as English`, () => {

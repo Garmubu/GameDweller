@@ -5,11 +5,11 @@ import de from './de.json';
 import en from './en.json';
 import es from './es.json';
 import fr from './fr.json';
-import it from './it.json';
+import italian from './it.json';
 
 export type { Locale };
 
-const dictionaries: Record<Locale, Dictionary> = { fr, en, es, it, de };
+const dictionaries: Record<Locale, Dictionary> = { fr, en, es, it: italian, de };
 
 /** The five languages, each named in its own language (like `UI_LANGUAGES` in cinearr). */
 export const LANGUAGES: { id: Locale; name: string }[] = [
