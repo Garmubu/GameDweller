@@ -30,7 +30,7 @@ Download → Test → Install** — with a strong focus on safety:
 2. **Search manually** across the sites you pick from the indexer catalog (the definitions
    published by the Prowlarr project, downloaded and cached by GameDweller), your own
    definitions, or Torznab feeds (Jackett, Prowlarr…).
-3. **Send** the chosen release to your torrent client (qBittorrent in 0.1).
+3. **Send** the chosen release to your torrent client (qBittorrent, Transmission, Deluge or µTorrent).
 4. **Check** the content before and after the download: dangerous file types are excluded
    before the transfer starts; executables are checked for an Authenticode signature,
    packers and anomalies, and scanned by Microsoft Defender when it is the active antivirus.
@@ -73,7 +73,9 @@ application updates itself from GitHub releases.
 ### Requirements
 
 - Windows 10 or 11, 64-bit (Home, Pro…)
-- [qBittorrent](https://www.qbittorrent.org/) 4.x or 5.x with the Web UI enabled
+- A torrent client with its web interface enabled: [qBittorrent](https://www.qbittorrent.org/)
+  4.x or 5.x, [Transmission](https://transmissionbt.com/) 2.40 or later,
+  [Deluge](https://deluge-torrent.org/) (WebUi plugin) or µTorrent (Web UI)
 - At least one indexer, picked in the **Indexers** tab: no Jackett or Prowlarr needed
 - For the **Test** feature: Sandboxie Classic, installed for you by GameDweller on first use
   (one UAC prompt — the official installer is bundled with GameDweller)

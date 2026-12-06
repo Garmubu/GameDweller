@@ -1,13 +1,174 @@
-//! Torrent client connectors behind a common trait (qBittorrent in version 0.1).
+//! Torrent client connectors behind a common trait: qBittorrent, Transmission, Deluge and
+//! µTorrent (the four clients of cinearr, themselves ports of Radarr's download clients).
 
+pub mod deluge;
 pub mod error;
+mod http;
 pub mod qbittorrent;
+#[cfg(test)]
+mod test_server;
+pub mod transmission;
+pub mod utorrent;
+
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+pub use deluge::Deluge;
 pub use error::{ClientError, ClientResult};
 pub use qbittorrent::{QBittorrent, QBittorrentConfig};
+pub use transmission::Transmission;
+pub use utorrent::UTorrent;
+
+/// Supported torrent clients.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum ClientKind {
+    #[default]
+    #[serde(rename = "qbittorrent")]
+    QBittorrent,
+    #[serde(rename = "transmission")]
+    Transmission,
+    #[serde(rename = "deluge")]
+    Deluge,
+    #[serde(rename = "utorrent")]
+    UTorrent,
+}
+
+impl ClientKind {
+    pub const ALL: [ClientKind; 4] = [
+        ClientKind::QBittorrent,
+        ClientKind::Transmission,
+        ClientKind::Deluge,
+        ClientKind::UTorrent,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ClientKind::QBittorrent => "qbittorrent",
+            ClientKind::Transmission => "transmission",
+            ClientKind::Deluge => "deluge",
+            ClientKind::UTorrent => "utorrent",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == value)
+    }
+
+    /// Description shown in the interface.
+    pub fn description(self) -> ClientDescription {
+        match self {
+            ClientKind::QBittorrent => ClientDescription {
+                kind: self,
+                name: "qBittorrent",
+                default_url: "http://127.0.0.1:8080",
+                username: UsernameMode::Required,
+                save_path: true,
+                stops_after_metadata: true,
+            },
+            ClientKind::Transmission => ClientDescription {
+                kind: self,
+                name: "Transmission",
+                default_url: "http://127.0.0.1:9091",
+                username: UsernameMode::Optional,
+                save_path: true,
+                stops_after_metadata: false,
+            },
+            ClientKind::Deluge => ClientDescription {
+                kind: self,
+                name: "Deluge",
+                default_url: "http://127.0.0.1:8112",
+                username: UsernameMode::None,
+                save_path: true,
+                stops_after_metadata: false,
+            },
+            ClientKind::UTorrent => ClientDescription {
+                kind: self,
+                name: "µTorrent",
+                default_url: "http://127.0.0.1:8080",
+                username: UsernameMode::Required,
+                save_path: false,
+                stops_after_metadata: false,
+            },
+        }
+    }
+}
+
+/// Whether a client asks for a user name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsernameMode {
+    Required,
+    Optional,
+    /// Password only (Deluge web interface).
+    None,
+}
+
+/// A supported client, for the interface. The help text is translated by the interface
+/// (`settings.client.help.<kind>`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientDescription {
+    pub kind: ClientKind,
+    pub name: &'static str,
+    pub default_url: &'static str,
+    pub username: UsernameMode,
+    /// The client honours a download folder given by GameDweller.
+    pub save_path: bool,
+    /// The client stops a magnet by itself once its metadata is received. Otherwise the
+    /// transfer starts and GameDweller stops it as soon as the file list is known.
+    pub stops_after_metadata: bool,
+}
+
+/// The clients, most used first.
+pub fn clients() -> Vec<ClientDescription> {
+    ClientKind::ALL
+        .into_iter()
+        .map(ClientKind::description)
+        .collect()
+}
+
+/// Everything needed to reach a client.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ClientConfig {
+    pub kind: ClientKind,
+    /// Web interface address, e.g. `http://127.0.0.1:8080`.
+    pub url: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    /// Category (qBittorrent), label (Transmission 4, Deluge with the Label plugin,
+    /// µTorrent) or sub-folder (older Transmission).
+    pub category: String,
+    /// Download folder given to the client, when it honours one.
+    pub save_path: Option<String>,
+}
+
+/// Builds the connector of the configured client.
+pub fn connect(config: ClientConfig) -> ClientResult<Arc<dyn TorrentClient>> {
+    let client: Arc<dyn TorrentClient> = match config.kind {
+        ClientKind::QBittorrent => Arc::new(QBittorrent::new(QBittorrentConfig {
+            url: config.url,
+            username: config.username,
+            password: config.password,
+            save_path: config.save_path,
+        })?),
+        ClientKind::Transmission => Arc::new(Transmission::new(config)?),
+        ClientKind::Deluge => Arc::new(Deluge::new(config)?),
+        ClientKind::UTorrent => Arc::new(UTorrent::new(config)?),
+    };
+    Ok(client)
+}
+
+/// What a connector can do by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    /// A magnet can be stopped by the client as soon as its metadata is received.
+    pub stop_after_metadata: bool,
+    /// A torrent can be added without starting (otherwise it is stopped right after).
+    pub add_stopped: bool,
+}
 
 /// What to add to the client.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,8 +186,11 @@ pub struct AddOptions {
     pub tags: Vec<String>,
     /// Add the torrent without starting the transfer.
     pub stopped: bool,
-    /// For magnets: start only to fetch the metadata, then stop automatically.
+    /// For magnets: start only to fetch the metadata, then stop automatically (when the
+    /// client cannot, the transfer starts and the caller stops it once the files are known).
     pub stop_after_metadata: bool,
+    /// Info hash of the torrent, known in advance (lower case hexadecimal).
+    pub info_hash: Option<String>,
 }
 
 /// A file of a torrent.
@@ -102,11 +266,22 @@ pub struct ClientInfo {
     pub name: String,
     pub version: String,
     pub api_version: String,
+    /// Codes of the warnings found by the test (`deluge_label_plugin`…), translated by the
+    /// interface.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 /// Operations GameDweller needs from a torrent client.
 #[async_trait]
 pub trait TorrentClient: Send + Sync {
+    /// What the connector can do by itself.
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            stop_after_metadata: true,
+            add_stopped: true,
+        }
+    }
     /// Checks the connection and returns the client version.
     async fn test(&self) -> ClientResult<ClientInfo>;
     /// Creates the category if it does not exist.
@@ -125,4 +300,51 @@ pub trait TorrentClient: Send + Sync {
     /// Status of the given torrents (missing torrents are absent from the result).
     async fn statuses(&self, hashes: &[String]) -> ClientResult<Vec<TorrentStatus>>;
     async fn remove(&self, hash: &str, delete_files: bool) -> ClientResult<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kinds_round_trip_and_descriptions() {
+        for kind in ClientKind::ALL {
+            assert_eq!(ClientKind::parse(kind.as_str()), Some(kind));
+            let json = serde_json::to_string(&kind).unwrap();
+            assert_eq!(json, format!("\"{}\"", kind.as_str()));
+        }
+        assert_eq!(ClientKind::parse("rtorrent"), None);
+        let list = clients();
+        assert_eq!(list.len(), 4);
+        assert_eq!(list[0].default_url, "http://127.0.0.1:8080");
+        assert_eq!(list[1].default_url, "http://127.0.0.1:9091");
+        assert_eq!(list[2].default_url, "http://127.0.0.1:8112");
+        assert_eq!(list[2].username, UsernameMode::None);
+        assert!(!list[3].save_path);
+        assert!(list[0].stops_after_metadata);
+    }
+
+    #[test]
+    fn every_client_can_be_built() {
+        for kind in ClientKind::ALL {
+            let client = connect(ClientConfig {
+                kind,
+                url: "http://127.0.0.1:1".into(),
+                category: "gamedweller".into(),
+                ..ClientConfig::default()
+            })
+            .unwrap();
+            assert_eq!(
+                client.capabilities().stop_after_metadata,
+                kind.description().stops_after_metadata
+            );
+        }
+        assert!(
+            connect(ClientConfig {
+                url: "127.0.0.1:8080".into(),
+                ..ClientConfig::default()
+            })
+            .is_err()
+        );
+    }
 }

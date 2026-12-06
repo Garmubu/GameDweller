@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gd_clients::{TorrentClient, TransferState};
+use gd_clients::TransferState;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download, Progress, state};
 use gd_core::games::{self, GameStatus};

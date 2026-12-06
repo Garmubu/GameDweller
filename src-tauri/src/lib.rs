@@ -100,6 +100,7 @@ pub fn run() {
             commands::indexers::indexers_open_custom_dir,
             commands::search::search_releases,
             commands::search::releases_for_game,
+            commands::client::client_kinds,
             commands::client::client_get,
             commands::client::client_test,
             commands::client::client_save,

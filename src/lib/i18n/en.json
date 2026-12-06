@@ -98,10 +98,16 @@
       "network": "The torrent client cannot be reached. Check that it runs and that its Web UI is enabled.",
       "auth": "The torrent client refused the user name or the password.",
       "forbidden": "The torrent client refused the request (banned IP address or CSRF protection).",
-      "status": "The torrent client answered with an error.",
+      "status": "The torrent client answered with an error (HTTP {detail}).",
       "add_failed": "The torrent client refused to add the torrent.",
       "parse": "Unexpected answer from the torrent client.",
-      "invalid": "Invalid torrent client configuration."
+      "invalid": "Invalid torrent client configuration.",
+      "not_found": "Address not found ({detail}): check the address and the port of the web interface.",
+      "redirect": "The address redirects to {detail}: check the address and the port of the web interface.",
+      "rpc": "The torrent client reported an error: {detail}",
+      "too_old": "This version of the torrent client ({detail}) is too old.",
+      "whitelist": "Transmission refuses the connection: add the address of this computer to the whitelist (“rpc-whitelist”) or disable it.",
+      "no_daemon": "Deluge: the web interface is not connected to any daemon; open it in a browser and connect it in the connection manager."
     },
     "download": {
       "invalid_magnet": "Invalid magnet link.",
@@ -446,14 +452,40 @@
     "resume": "Resume"
   },
   "client": {
-    "description": "GameDweller sends releases to qBittorrent (version 4.4 or later, Web UI enabled) and follows their progress.",
-    "url": "Web UI address",
-    "urlHelp": "qBittorrent → Options → Web UI. Example: http://localhost:8080",
+    "description": "GameDweller sends the releases to your torrent client and follows their progress. Choose your client, enable its web interface, then test the connection.",
+    "choose": "Torrent client",
+    "current": "Saved client",
+    "help": {
+      "qbittorrent": "In qBittorrent: Tools › Options › Web UI, tick “Web User Interface (Remote control)”, note the port and set a username and a password.",
+      "transmission": "In Transmission: Edit › Preferences › Remote, tick “Allow remote access” (port 9091). A username and a password are optional.",
+      "deluge": "In Deluge: Preferences › Plugins, enable “WebUi” (port 8112). The default password of the web interface is “deluge”. Also enable the “Label” plugin so that torrents are labelled.",
+      "utorrent": "In µTorrent: Options › Preferences › Advanced › Web UI, tick “Enable Web UI”, set a username and a password, and tick “Alternative listening port” (8080). The download folder is set in µTorrent."
+    },
+    "url": "Web interface address",
+    "urlHelp": "Address and port set in the client, for example {url}.",
     "username": "User name",
+    "optional": "optional",
     "password": "Password",
-    "category": "Category",
-    "categoryHelp": "Every torrent sent by GameDweller is filed under this category.",
-    "testOk": "Connected (qBittorrent {version}, API {api}).",
+    "categoryLabel": {
+      "qbittorrent": "Category",
+      "transmission": "Label",
+      "deluge": "Label",
+      "utorrent": "Label"
+    },
+    "categoryHelp": {
+      "qbittorrent": "Every torrent sent by GameDweller is filed in this category.",
+      "transmission": "A label with Transmission 4; a sub-folder of the download folder with older versions.",
+      "deluge": "Needs Deluge's “Label” plugin (lower case only).",
+      "utorrent": "Label given to the torrents sent by GameDweller."
+    },
+    "savePath": "Download folder",
+    "savePathHelp": "Optional: leave empty to use the folder set in the client.",
+    "magnetNote": "{name} cannot stop after the metadata: for a magnet link, the transfer starts until the file list is known, then GameDweller stops it before excluding the dangerous files. ",
+    "utorrentNote": "µTorrent cannot add a torrent stopped either: GameDweller stops it right after adding it.",
+    "testOk": "Connection successful ({name} {version}).",
+    "warnings": {
+      "deluge_label_plugin": "“Label” plugin disabled: torrents will not be labelled (enable it in Preferences › Plugins)."
+    },
     "saved": "Torrent client saved."
   },
   "downloadState": {
@@ -481,7 +513,7 @@
     "remove": "Remove",
     "removeTitle": "Remove this download?",
     "removeMessage": "{title} will no longer be followed by GameDweller.",
-    "removeFromClient": "Also remove the torrent from qBittorrent",
+    "removeFromClient": "Also remove the torrent from the torrent client",
     "deleteFiles": "Delete the downloaded files",
     "sent": "{title} was sent to the torrent client.",
     "riskyTitle": "Download despite the warnings?",

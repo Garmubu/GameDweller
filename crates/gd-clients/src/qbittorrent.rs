@@ -28,6 +28,8 @@ pub struct QBittorrentConfig {
     pub url: String,
     pub username: Option<String>,
     pub password: Option<String>,
+    /// Download folder; the category folder of qBittorrent is used otherwise.
+    pub save_path: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -306,6 +308,7 @@ impl TorrentClient for QBittorrent {
             name: "qBittorrent".into(),
             version: version.trim().to_owned(),
             api_version: format!("{}.{}.{}", api.0, api.1, api.2),
+            warnings: Vec::new(),
         })
     }
 
@@ -334,6 +337,16 @@ impl TorrentClient for QBittorrent {
                 let mut form = Form::new()
                     .text("category", options.category.clone())
                     .text("tags", options.tags.join(","));
+                if let Some(path) = this
+                    .config
+                    .save_path
+                    .as_deref()
+                    .filter(|path| !path.trim().is_empty())
+                {
+                    form = form
+                        .text("savepath", path.trim().to_owned())
+                        .text("autoTMM", "false");
+                }
                 let stopped_param = if Self::is_v5(version) {
                     "stopped"
                 } else {
@@ -520,6 +533,7 @@ mod tests {
                 url: "localhost:8080".into(),
                 username: None,
                 password: None,
+                save_path: None,
             })
             .is_err()
         );
@@ -527,6 +541,7 @@ mod tests {
             url: "http://localhost:8080/qbt".into(),
             username: None,
             password: None,
+            save_path: None,
         })
         .unwrap();
         assert_eq!(
@@ -541,8 +556,84 @@ mod tests {
             url: "http://127.0.0.1:9".into(),
             username: None,
             password: None,
+            save_path: None,
         })
         .unwrap();
         assert!(matches!(client.test().await, Err(ClientError::Network(_))));
+    }
+
+    #[tokio::test]
+    async fn login_add_stopped_and_start_with_qbittorrent_5() {
+        use crate::test_server::{Response, Server};
+        let server = Server::start(
+            |request| match request.path.split('?').next().unwrap_or("") {
+                "/api/v2/auth/login" => {
+                    if request.text().contains("password=secret") {
+                        Response::text(200, "Ok.").with_header("Set-Cookie", "SID=s1; path=/")
+                    } else {
+                        Response::text(200, "Fails.")
+                    }
+                }
+                _ if request.header("cookie") != Some("SID=s1") => Response::status(403),
+                "/api/v2/app/webapiVersion" => Response::text(200, "2.11.2"),
+                "/api/v2/app/version" => Response::text(200, "v5.0.2"),
+                "/api/v2/torrents/files" => Response::text(
+                    200,
+                    r#"[{"index":0,"name":"Game/setup.exe","size":10,"progress":0,"priority":1}]"#,
+                ),
+                _ => Response::text(200, "Ok."),
+            },
+        )
+        .await;
+        let client = QBittorrent::new(QBittorrentConfig {
+            url: server.url.clone(),
+            username: Some("admin".into()),
+            password: Some("secret".into()),
+            save_path: Some("D:\\Jeux\\Torrents".into()),
+        })
+        .unwrap();
+        let info = client.test().await.unwrap();
+        assert_eq!(info.version, "v5.0.2");
+        assert_eq!(info.api_version, "2.11.2");
+        let options = AddOptions {
+            category: "gamedweller".into(),
+            tags: vec!["gamedweller".into()],
+            stopped: true,
+            stop_after_metadata: false,
+            info_hash: None,
+        };
+        client
+            .add(
+                TorrentSource::File {
+                    name: "game.torrent".into(),
+                    bytes: b"d4:infoe".to_vec(),
+                },
+                &options,
+            )
+            .await
+            .unwrap();
+        assert_eq!(client.files("abc").await.unwrap().len(), 1);
+        client.start("abc").await.unwrap();
+        let requests = server.requests();
+        let add = requests
+            .iter()
+            .find(|r| r.path == "/api/v2/torrents/add")
+            .unwrap()
+            .text();
+        assert!(add.contains("name=\"stopped\"\r\n\r\ntrue"), "{add}");
+        assert!(
+            add.contains("name=\"savepath\"\r\n\r\nD:\\Jeux\\Torrents"),
+            "{add}"
+        );
+        assert!(requests.iter().any(|r| r.path == "/api/v2/torrents/start"));
+
+        let refused = QBittorrent::new(QBittorrentConfig {
+            url: server.url.clone(),
+            username: Some("admin".into()),
+            password: Some("wrong".into()),
+            save_path: None,
+        })
+        .unwrap();
+        assert_eq!(refused.test().await.map(|_| ()), Err(ClientError::Auth));
     }
 }

@@ -25,6 +25,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Discover shows only games: hardware (Steam Deck, Valve Index…), software, soundtracks,
   videos, demos and DLCs are left out of the highlights and of the search. The details of
   such a product say that it is not a game.
+- Torrent clients: Transmission, Deluge and µTorrent next to qBittorrent, with the help of
+  each client, its default address, a download folder and a category or label. Clients that
+  cannot stop a magnet after its metadata are stopped by GameDweller as soon as the file list
+  is known.
 - Games announced as coming soon can be added to the library: the torrent search becomes
   available on release, checked every day, with a notification when the game is out.
 
