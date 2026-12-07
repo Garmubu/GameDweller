@@ -38,6 +38,9 @@ describe('describeActivity', () => {
     expect(
       describeActivity(event('sandbox_test', { release: 'Hades-GRP', verdict: 'nothing_detected', shortened: true }), t, tOr),
     ).toBe('activity.message.sandbox_test_shortened {"release":"Hades-GRP","verdict":"verdict.sandbox.nothing_detected"}');
+    expect(
+      describeActivity(event('sandbox_test', { release: 'Hades-GRP', verdict: 'incomplete', incomplete: 'no_executable' }), t, tOr),
+    ).toBe('activity.message.sandbox_test_incomplete {"release":"Hades-GRP","reason":"test.incomplete.no_executable"}');
   });
 
   it('describes indexer changes, excluded files and errors', () => {

@@ -16,6 +16,7 @@
     malicious: { box: 'bg-danger/15 text-danger', dot: 'bg-danger' },
     suspicious: { box: 'bg-warning/15 text-warning', dot: 'bg-warning' },
     nothing_detected: { box: 'bg-elevated text-fg', dot: 'bg-white ring-1 ring-line' },
+    incomplete: { box: 'bg-warning/10 text-warning', dot: 'bg-subtle' },
     error: { box: 'bg-danger/10 text-danger', dot: 'bg-subtle' },
   };
 </script>

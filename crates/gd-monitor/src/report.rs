@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::boxfs::{self, LoggedMessage, PathMapping};
 use crate::hive::RegistryEntry;
-use crate::model::{MonitorEvent, MonitorOutput, ProbeResult};
+use crate::model::{MonitorEvent, MonitorOutput, NO_EXECUTABLE, ProbeResult};
 use crate::network::{self, NetworkAttempt, NetworkInput};
 use crate::rules::{self, Description, Observation, Rule, Source};
 
@@ -95,6 +95,46 @@ pub struct ResourceSummary {
     pub idle_cpu_process: Option<String>,
 }
 
+/// Why the game did not run during a test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IncompleteReason {
+    /// The user finished the test during the installation.
+    InstallInterrupted,
+    /// The installation failed (see the error of the probe).
+    InstallFailed,
+    /// The installation gave no executable (the error of the probe lists the files).
+    NoExecutable,
+    /// The game could not be started.
+    RunFailed,
+    /// The probe ended, or stopped answering, without running the game.
+    NotRun,
+}
+
+/// Why the game did not run, if it did not.
+pub fn incomplete_reason(phases: &Phases, probe: Option<&ProbeResult>) -> Option<IncompleteReason> {
+    if phases.install_interrupted {
+        return Some(IncompleteReason::InstallInterrupted);
+    }
+    let Some(probe) = probe else {
+        return Some(IncompleteReason::NotRun);
+    };
+    if let Some(error) = &probe.install_error {
+        return Some(if error.code == NO_EXECUTABLE {
+            IncompleteReason::NoExecutable
+        } else {
+            IncompleteReason::InstallFailed
+        });
+    }
+    if probe.run_error.is_some() {
+        return Some(IncompleteReason::RunFailed);
+    }
+    probe
+        .run_started_at
+        .is_none()
+        .then_some(IncompleteReason::NotRun)
+}
+
 /// Report of an isolated test, stored as JSON with the security report.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,6 +160,9 @@ pub struct SandboxReport {
     pub detections: Vec<Detection>,
     pub rules: BTreeMap<String, Description>,
     pub omitted: BTreeMap<String, usize>,
+    /// Set when the game did not run: the verdict is then "incomplete" unless something
+    /// was detected.
+    pub incomplete: Option<IncompleteReason>,
     pub verdict: Verdict,
 }
 
@@ -355,10 +398,15 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
 
     let evaluation = rules::evaluate(rules, &observations);
     let nothing_ran = input.probe.is_none() && process_count == 0 && files.is_empty();
-    let verdict = if nothing_ran {
-        Verdict::Error
-    } else {
-        Verdict::from_detections(&evaluation.detections)
+    let incomplete = incomplete_reason(&input.phases, input.probe.as_ref());
+    let verdict = match (
+        nothing_ran,
+        Verdict::from_detections(&evaluation.detections),
+    ) {
+        (true, _) => Verdict::Error,
+        // What was detected during the installation stays reported as it is.
+        (false, Verdict::NothingDetected) if incomplete.is_some() => Verdict::Incomplete,
+        (false, verdict) => verdict,
     };
     SandboxReport {
         box_name: input.box_name.clone(),
@@ -379,6 +427,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         detections: evaluation.detections,
         rules: evaluation.descriptions,
         omitted: evaluation.omitted,
+        incomplete,
         verdict,
     }
 }
@@ -386,7 +435,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ResourceSample;
+    use crate::model::{ProbeError, ResourceSample};
     use crate::rules::embedded_rules;
     use gd_security::severity::Severity;
 
@@ -395,6 +444,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// Result of a probe that installed and ran the game.
+    fn probe_ran() -> ProbeResult {
+        ProbeResult {
+            run_started_at: Some(2),
+            run_finished_at: Some(3),
+            ..ProbeResult::default()
+        }
     }
 
     fn sample(time: i64, pid: u32, cpu_ms: u64, has_window: bool) -> ResourceSample {
@@ -540,7 +598,7 @@ mod tests {
         std::fs::write(game.join("Hades.exe"), b"MZ").unwrap();
         let input = AnalysisInput {
             box_folder: folder.clone(),
-            probe: Some(ProbeResult::default()),
+            probe: Some(probe_ran()),
             registry: vec![RegistryEntry {
                 key: r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run".into(),
                 value: Some("SecurityHealth".into()),
@@ -569,7 +627,7 @@ mod tests {
         let input = AnalysisInput {
             box_name: "GD_Test_3".into(),
             box_folder: folder.clone(),
-            probe: Some(ProbeResult::default()),
+            probe: Some(probe_ran()),
             game_folders: vec![
                 r"D:\Games\Undertale".into(),
                 r"D:\Downloads\Undertale".into(),
@@ -649,6 +707,113 @@ mod tests {
             .unwrap();
         assert_eq!(indicator.severity, Severity::High);
         assert_eq!(report.verdict, Verdict::Suspicious);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    fn quiet_box(
+        name: &str,
+        probe: Option<ProbeResult>,
+        phases: Phases,
+    ) -> (PathBuf, SandboxReport) {
+        let folder = temp_box(name);
+        let installed = folder
+            .join("drive")
+            .join("D")
+            .join("Games")
+            .join("Hollow Knight");
+        std::fs::create_dir_all(&installed).unwrap();
+        std::fs::write(installed.join("webcache.dat"), b"x").unwrap();
+        let input = AnalysisInput {
+            box_folder: folder.clone(),
+            probe,
+            phases,
+            ..AnalysisInput::default()
+        };
+        (folder, analyze(&input, &embedded_rules().unwrap()))
+    }
+
+    #[test]
+    fn a_test_that_did_not_run_the_game_is_incomplete() {
+        let install_error = |code: &str| ProbeResult {
+            install_error: Some(ProbeError {
+                code: code.into(),
+                message: "x".into(),
+                ..ProbeError::default()
+            }),
+            ..ProbeResult::default()
+        };
+        // Hollow Knight v1.5.78: `webcache.zip` taken for the archive to install.
+        let cases = [
+            (
+                "nothing",
+                Some(install_error("install_nothing")),
+                IncompleteReason::InstallFailed,
+            ),
+            (
+                "no-exe",
+                Some(install_error(NO_EXECUTABLE)),
+                IncompleteReason::NoExecutable,
+            ),
+            (
+                "run-error",
+                Some(ProbeResult {
+                    run_started_at: Some(2),
+                    run_error: Some("cannot start".into()),
+                    ..ProbeResult::default()
+                }),
+                IncompleteReason::RunFailed,
+            ),
+            ("no-result", None, IncompleteReason::NotRun),
+        ];
+        for (name, probe, reason) in cases {
+            let (folder, report) = quiet_box(name, probe, Phases::default());
+            assert_eq!(report.verdict, Verdict::Incomplete, "{name}");
+            assert_eq!(report.incomplete, Some(reason), "{name}");
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
+        let interrupted = Phases {
+            install_interrupted: true,
+            ..Phases::default()
+        };
+        let (folder, report) = quiet_box("interrupted", Some(ProbeResult::default()), interrupted);
+        assert_eq!(
+            report.incomplete,
+            Some(IncompleteReason::InstallInterrupted)
+        );
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        let (folder, report) = quiet_box("ran", Some(probe_ran()), Phases::default());
+        assert_eq!(report.incomplete, None);
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn detections_of_the_installation_keep_their_verdict() {
+        let folder = temp_box("installer-only");
+        let input = AnalysisInput {
+            box_folder: folder.clone(),
+            monitor: Some(MonitorOutput {
+                etw: true,
+                events: vec![MonitorEvent::ProcessStart {
+                    time: 1,
+                    pid: 11,
+                    parent_pid: 10,
+                    image: "powershell.exe".into(),
+                    command_line: "powershell -c Add-MpPreference -ExclusionPath C:\\".into(),
+                }],
+                ..MonitorOutput::default()
+            }),
+            probe: Some(ProbeResult {
+                run_error: Some("cannot start".into()),
+                ..ProbeResult::default()
+            }),
+            ..AnalysisInput::default()
+        };
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.verdict, Verdict::Malicious);
+        assert_eq!(report.incomplete, Some(IncompleteReason::RunFailed));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

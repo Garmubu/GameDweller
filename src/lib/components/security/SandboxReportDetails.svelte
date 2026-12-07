@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SandboxReportDetails } from '$lib/api';
-  import { t, tOr } from '$lib/i18n/index.svelte';
-  import { formatDuration } from '$lib/utils/format';
+  import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
+  import { formatBytes, formatDuration } from '$lib/utils/format';
   import { groupNetworkAttempts, networkAttemptCount } from '$lib/utils/network';
 
   interface Props {
@@ -28,20 +28,17 @@
   const installError = $derived(details.probe?.installError ?? null);
   const endReason = $derived(details.probe?.endReason ?? null);
   const networkGroups = $derived(groupNetworkAttempts(details.network ?? []));
+  const installedFiles = $derived(installError?.files ?? []);
 </script>
 
 <div class="space-y-5 text-sm">
-  {#if details.phases.installInterrupted || details.phases.shortened}
+  {#if details.phases.shortened && !details.phases.installInterrupted}
     <div class="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
       <p class="font-medium">
-        {#if details.phases.installInterrupted}
-          {t('test.installInterrupted')}
-        {:else}
-          {t('test.shortened', {
-            run: formatDuration(details.phases.runActualSecs ?? 0),
-            planned: formatDuration(details.phases.runSecs),
-          })}
-        {/if}
+        {t('test.shortened', {
+          run: formatDuration(details.phases.runActualSecs ?? 0),
+          planned: formatDuration(details.phases.runSecs),
+        })}
       </p>
       <p class="mt-0.5">{t('test.finishHelp')}</p>
     </div>
@@ -77,6 +74,10 @@
         <span class="font-mono text-xs break-all">{install.executable}</span>
         {#if details.probe?.openedByInstaller}<span class="chip ml-1">{t('test.openedByInstaller')}</span>{/if}
       </dd>
+    {/if}
+    {#if details.probe?.runError}
+      <dt class="text-muted">{t('test.runError')}</dt>
+      <dd class="text-xs break-all text-warning">{details.probe.runError}</dd>
     {/if}
     {#if endReason}
       <dt class="text-muted">{t('test.endReason')}</dt>
@@ -155,6 +156,20 @@
         {/each}
       </ul>
     </div>
+  {/if}
+
+  {#if installedFiles.length > 0}
+    <details>
+      <summary class="label cursor-pointer">{t('test.installedFiles', { count: installedFiles.length })}</summary>
+      <ul class="mt-2 max-h-64 space-y-0.5 overflow-y-auto font-mono text-xs">
+        {#each installedFiles as file (file.path)}
+          <li class="flex justify-between gap-3">
+            <span class="break-all">{file.path}</span>
+            <span class="shrink-0 text-muted">{formatBytes(file.size, getLocale())}</span>
+          </li>
+        {/each}
+      </ul>
+    </details>
   {/if}
 
   {#if details.messages.length > 0}

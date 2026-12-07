@@ -67,6 +67,10 @@ pub struct TestStatus {
     pub phase_ends_at: Option<i64>,
     /// The user asked to finish the test now (the analysis still runs).
     pub finish_requested: bool,
+    /// Executable chosen by the user (relative to the installation folder), after a test
+    /// that found none.
+    #[serde(skip)]
+    executable: Option<String>,
 }
 
 /// Queue of the tests.
@@ -107,6 +111,13 @@ impl TestQueue {
 
     fn is_cancelled(&self, report_id: i64) -> bool {
         lock(&self.cancelled).contains(&report_id)
+    }
+
+    fn executable(&self, report_id: i64) -> Option<String> {
+        lock(&self.statuses)
+            .iter()
+            .find(|status| status.report_id == report_id)
+            .and_then(|status| status.executable.clone())
     }
 
     fn is_finish_requested(&self, report_id: i64) -> bool {
@@ -158,8 +169,21 @@ fn probe_path(app: &AppHandle) -> Option<PathBuf> {
     })
 }
 
-/// Queues the test of a completed download. Returns the report id.
-pub async fn queue_test(app: &AppHandle, download_id: i64) -> CommandResult<i64> {
+/// Queues the test of a completed download, with the executable to run when the user
+/// chose one (path relative to the installation folder). Returns the report id.
+pub async fn queue_test(
+    app: &AppHandle,
+    download_id: i64,
+    executable: Option<String>,
+) -> CommandResult<i64> {
+    if let Some(relative) = &executable
+        && gd_install::fsops::safe_join(Path::new("game"), relative).is_err()
+    {
+        return Err(CommandError::new(
+            "test.invalid_executable",
+            "The executable must be inside the installation folder.",
+        ));
+    }
     let state = app.state::<AppState>();
     let download = downloads::get(&state.db, download_id).await?;
     if download.state != downloads::state::COMPLETED {
@@ -205,6 +229,7 @@ pub async fn queue_test(app: &AppHandle, download_id: i64) -> CommandResult<i64>
         phase_started_at: now_ms(),
         phase_ends_at: None,
         finish_requested: false,
+        executable,
     });
     lock(&state.tests.pending).push_back(report_id);
     state.tests.wake.notify_one();
@@ -261,6 +286,8 @@ struct TestPlan {
     install_timeout: u64,
     run_secs: u64,
     idle_secs: u64,
+    /// Executable chosen by the user, relative to `target`.
+    executable: Option<String>,
 }
 
 fn system_drive() -> String {
@@ -318,6 +345,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         install_timeout: settings.sandbox_install_timeout_secs,
         run_secs: settings.sandbox_run_secs,
         idle_secs: settings.sandbox_idle_secs,
+        executable: state.tests.executable(report_id),
         download,
     })
 }
@@ -358,6 +386,21 @@ fn game_running(sandboxie: &Sandboxie, box_name: &str) -> bool {
     }
 }
 
+/// Duration of the idle observation: none when the game did not run (nothing to observe
+/// once it is closed), 30 seconds at most for a test finished early by the user.
+fn idle_secs(planned: u64, shortened: bool, probe: Option<&ProbeResult>) -> u64 {
+    let game_ran = probe.is_some_and(|result| {
+        result.run_started_at.is_some()
+            && result.run_error.is_none()
+            && result.install_error.is_none()
+    });
+    match (game_ran, shortened) {
+        (false, _) => 0,
+        (true, true) => planned.min(SHORT_IDLE_SECS),
+        (true, false) => planned,
+    }
+}
+
 fn seconds_between(start: Option<i64>, end: Option<i64>) -> Option<u64> {
     let (start, end) = (start?, end?);
     u64::try_from((end - start).max(0) / 1000).ok()
@@ -395,6 +438,10 @@ async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
     for path in &plan.excluded {
         arguments.push("--exclude".to_owned());
         arguments.push(path.display().to_string());
+    }
+    if let Some(executable) = &plan.executable {
+        arguments.push("--executable".to_owned());
+        arguments.push(executable.clone());
     }
     let mut last_error = String::new();
     for _ in 0..3 {
@@ -612,11 +659,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
 
     // Idle observation: what keeps running once the game is closed. A test finished early
     // keeps a short one: some programs only act once the game is closed.
-    let idle_secs = if shortened {
-        plan.idle_secs.min(SHORT_IDLE_SECS)
-    } else {
-        plan.idle_secs
-    };
+    let idle_secs = idle_secs(plan.idle_secs, shortened, probe_result.as_ref());
     if !cancelled && !interrupted && idle_secs > 0 {
         set_phase(
             app,
@@ -843,13 +886,17 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
         tracing::error!(%error, "could not store the test report");
     }
     let game_id = plan.download.game_id;
-    if report.verdict != Verdict::Error
+    if security_reports::is_complete_test(report.verdict.as_str())
         && let Ok(game) = games::get(&state.db, game_id).await
         && game.status != GameStatus::Installed
     {
         let _ = games::set_status(&state.db, game_id, GameStatus::Tested, None).await;
     }
     let level = crate::analysis::activity_level(report.verdict);
+    let install_error = report
+        .probe
+        .as_ref()
+        .and_then(|probe| probe.install_error.as_ref());
     activity::record_quietly(
         &state.db,
         NewActivity::new(
@@ -869,7 +916,45 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
             "detections": report.detections.len(),
             "reportId": plan.report_id,
             "shortened": report.phases.shortened,
+            "incomplete": report.incomplete,
+            "code": install_error.map(|error| error.code.as_str()),
+            "path": install_error.and_then(|error| error.path.as_deref()),
+            "detail": install_error.and_then(|error| error.detail.as_deref()),
+            "runError": report.probe.as_ref().and_then(|probe| probe.run_error.as_deref()),
         })),
     )
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_observation_only_after_the_game_ran() {
+        let ran = ProbeResult {
+            run_started_at: Some(1),
+            run_finished_at: Some(2),
+            ..ProbeResult::default()
+        };
+        assert_eq!(idle_secs(120, false, Some(&ran)), 120);
+        assert_eq!(idle_secs(120, true, Some(&ran)), SHORT_IDLE_SECS);
+        assert_eq!(idle_secs(10, true, Some(&ran)), 10);
+        // The game did not run: no idle observation.
+        assert_eq!(idle_secs(120, false, Some(&ProbeResult::default())), 0);
+        let failed = ProbeResult {
+            run_started_at: Some(1),
+            run_error: Some("cannot start".to_owned()),
+            ..ProbeResult::default()
+        };
+        assert_eq!(idle_secs(120, false, Some(&failed)), 0);
+        assert_eq!(idle_secs(120, false, None), 0);
+    }
+
+    #[test]
+    fn durations_in_seconds() {
+        assert_eq!(seconds_between(Some(1_000), Some(49_500)), Some(48));
+        assert_eq!(seconds_between(Some(5_000), Some(1_000)), Some(0));
+        assert_eq!(seconds_between(None, Some(1_000)), None);
+    }
 }

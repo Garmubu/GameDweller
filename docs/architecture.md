@@ -138,8 +138,9 @@ are rebased on the new folder (the files are not moved) and the folder is read a
    5 seconds (the host lists the box processes with `Start.exe /listpids`), or
    `finish_requested` when the user chose "Finish the test now". The probe then stops the
    game (its Job object and the programs of the game folder) and records the reason. A
-   test finished early keeps an idle observation of 30 seconds at most; a test finished
-   during the installation is analysed as it is, without running the game;
+   test finished early keeps an idle observation of 30 seconds at most; when the game did
+   not run (installation failed or interrupted, no executable, start error), there is no
+   idle observation and the verdict is "incomplete" unless something was detected;
 5. after the idle observation, the box is terminated, the collector stopped, and
    `gd-monitor` analyses the box files, the box registry hive (loaded offline and
    compared with the machine registry), the events and the messages against

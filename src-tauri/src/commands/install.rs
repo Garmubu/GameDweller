@@ -168,7 +168,8 @@ pub async fn installation_forget(
                 security_reports::latest_for_download(&state.db, download.id, KIND_SANDBOX)
                     .await?
                     .is_some_and(|report| {
-                        report.finished_at.is_some() && report.verdict != "error"
+                        report.finished_at.is_some()
+                            && security_reports::is_complete_test(&report.verdict)
                     });
             if tested {
                 GameStatus::Tested

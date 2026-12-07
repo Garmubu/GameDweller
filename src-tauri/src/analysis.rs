@@ -119,7 +119,7 @@ async fn run_static_analysis(
 pub(crate) fn activity_level(verdict: Verdict) -> ActivityLevel {
     match verdict {
         Verdict::Malicious | Verdict::Error => ActivityLevel::Error,
-        Verdict::Suspicious => ActivityLevel::Warning,
+        Verdict::Suspicious | Verdict::Incomplete => ActivityLevel::Warning,
         Verdict::NothingDetected => ActivityLevel::Success,
     }
 }

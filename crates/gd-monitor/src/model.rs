@@ -88,12 +88,32 @@ pub struct MonitorOutput {
 }
 
 /// Error reported by the probe.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ProbeError {
     pub code: String,
     pub message: String,
+    /// File concerned (archive that could not be read…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Underlying message, without the path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Files obtained when no executable was found (relative paths, first ones only).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ProbeFile>,
 }
+
+/// A file installed in the box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeFile {
+    pub path: String,
+    pub size: u64,
+}
+
+/// Code of the probe error written when the installation gave no executable to run.
+pub const NO_EXECUTABLE: &str = "install_no_executable";
 
 /// Outcome of the installation performed by the probe in the box.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

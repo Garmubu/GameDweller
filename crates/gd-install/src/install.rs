@@ -38,6 +38,8 @@ pub struct InstallRequest {
     pub installer_timeout: Option<Duration>,
     /// Downloaded files that must be ignored (excluded dangerous files).
     pub excluded: Vec<PathBuf>,
+    /// Disc images are mounted. Not in the isolated test: a box cannot mount an image.
+    pub mount_images: bool,
 }
 
 /// Result of an installation.
@@ -152,6 +154,9 @@ fn process(
             result
         }
         InstallerKind::Iso => {
+            if !request.mount_images {
+                return Err(InstallError::DiscImageInSandbox);
+            }
             observer.progress(Progress::new(Phase::Mounting));
             let image = platform::mount_iso(&detected.entry)?;
             process(request, image.root(), false, depth + 1, observer, state)
@@ -235,6 +240,7 @@ mod tests {
             run_as_invoker: false,
             installer_timeout: None,
             excluded,
+            mount_images: true,
         }
     }
 
@@ -348,6 +354,31 @@ mod tests {
         let request = request(&root, download, Vec::new());
         let error = install(&request, &crate::progress::Silent).unwrap_err();
         assert_eq!(error.code(), "install_nothing");
+        assert!(error.path().is_some());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn disc_images_are_not_mounted_in_the_sandbox() {
+        let root = temp_dir("iso");
+        let download = root.join("download");
+        fs::create_dir_all(&download).unwrap();
+        fs::write(download.join("game.iso"), vec![0u8; 4096]).unwrap();
+        let mut request = request(&root, download, Vec::new());
+        request.mount_images = false;
+        let error = install(&request, &crate::progress::Silent).unwrap_err();
+        assert_eq!(error.code(), "install_iso_sandbox");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn errors_give_their_file_and_detail() {
+        let error = InstallError::Archive {
+            path: PathBuf::from("Game.rar"),
+            message: "bad header".to_owned(),
+        };
+        assert_eq!(error.path(), Some(Path::new("Game.rar")));
+        assert_eq!(error.detail().as_deref(), Some("bad header"));
+        assert_eq!(InstallError::TooDeep.detail(), None);
     }
 }

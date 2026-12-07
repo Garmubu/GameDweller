@@ -41,6 +41,9 @@ pub enum Verdict {
     Suspicious,
     /// Nothing suspicious detected (which does not prove the absence of a threat).
     NothingDetected,
+    /// Isolated test during which the game was not run (installation failed, no
+    /// executable, start failed): nothing suspicious detected, but the test says little.
+    Incomplete,
     /// The analysis could not be completed.
     Error,
 }
@@ -51,6 +54,7 @@ impl Verdict {
             Verdict::Malicious => "malicious",
             Verdict::Suspicious => "suspicious",
             Verdict::NothingDetected => "nothing_detected",
+            Verdict::Incomplete => "incomplete",
             Verdict::Error => "error",
         }
     }

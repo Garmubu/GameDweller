@@ -75,7 +75,8 @@
       "not_completed": "The download is not complete.",
       "already_queued": "This download is already being tested.",
       "probe_missing": "The test probe is not included in this build.",
-      "io": "The test folder could not be prepared."
+      "io": "The test folder could not be prepared.",
+      "invalid_executable": "The chosen program must be inside the installation folder."
     },
     "analysis": {
       "no_files": "The location of the downloaded files is unknown."
@@ -175,7 +176,9 @@
       "data_folder": "{detail} contains the data of GameDweller or is inside it: choose another folder, for example D:\\Games.",
       "program_folder": "{detail} is the folder of the GameDweller program: choose another folder, for example D:\\Games.",
       "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them."
-    }
+    },
+    "install_no_executable": "No executable was found after the installation.",
+    "install_iso_sandbox": "A disc image cannot be tested in the sandbox."
   },
   "settings": {
     "title": "Settings",
@@ -534,7 +537,8 @@
       "malicious": "Malicious behaviour detected",
       "suspicious": "Suspicious behaviours",
       "nothing_detected": "Nothing suspicious detected during the test",
-      "error": "Test interrupted"
+      "error": "Test interrupted",
+      "incomplete": "Incomplete test: the game was not run"
     }
   },
   "security": {
@@ -725,7 +729,6 @@
     "finishHelp": "Some malicious programs wait several minutes before acting. A shortened test makes them less likely to be detected.",
     "finishing": "Finish requested: the game is being stopped, then a short idle observation follows.",
     "shortened": "Shortened test: game run for {run} of the planned {planned}",
-    "installInterrupted": "Installation interrupted: the game was not run.",
     "endReason": "End of the execution",
     "endReasons": {
       "duration_elapsed": "planned duration elapsed",
@@ -762,7 +765,19 @@
         "public_ip_service": "public IP address service"
       },
       "startedBy": "started by {parent}"
-    }
+    },
+    "incomplete": {
+      "install_interrupted": "Installation interrupted: the game was not run.",
+      "install_failed": "The installation failed: {error}",
+      "archive": "The {format} archive could not be extracted: {message}",
+      "no_executable": "No executable was found after the installation.",
+      "run_failed": "The game could not start: {message}",
+      "not_run": "The game was not run during the test."
+    },
+    "runError": "Start error",
+    "installedFiles": "{count, plural, one {# file obtained by the installation} other {# files obtained by the installation}}",
+    "rerun": "Run the test again",
+    "chooseExecutableHelp": "The test is run again with the chosen program."
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",
@@ -827,7 +842,8 @@
       "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed",
       "game_released": "{title} is out",
       "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised",
-      "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}"
+      "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}",
+      "sandbox_test_incomplete": "Incomplete isolated test of {release}: {reason}"
     }
   },
   "catalog": {
