@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::games::{self, GameStatus};
 use gd_core::installations::{self, NewInstallation};
@@ -88,19 +89,15 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    fn lock(&self) -> std::sync::MutexGuard<'_, ScanReport> {
-        self.report
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     pub fn report(&self) -> ScanReport {
-        self.lock().clone()
+        lock(&self.report).clone()
     }
 
     /// Removes a folder from the unrecognised list (it was associated with a game).
     pub fn forget_unknown(&self, path: &str) {
-        self.lock().unknown.retain(|folder| folder.path != path);
+        lock(&self.report)
+            .unknown
+            .retain(|folder| folder.path != path);
     }
 }
 

@@ -89,11 +89,7 @@ async fn run_static_analysis(
     )
     .await?;
 
-    let level = match report.verdict {
-        Verdict::Malicious | Verdict::Error => ActivityLevel::Error,
-        Verdict::Suspicious => ActivityLevel::Warning,
-        Verdict::NothingDetected => ActivityLevel::Success,
-    };
+    let level = activity_level(report.verdict);
     activity::record_quietly(
         &state.db,
         NewActivity::new(
@@ -117,4 +113,13 @@ async fn run_static_analysis(
     .await;
     let _ = app.emit(events::SECURITY_CHANGED, download.game_id);
     Ok(())
+}
+
+/// Level of the activity entry that records a verdict.
+pub(crate) fn activity_level(verdict: Verdict) -> ActivityLevel {
+    match verdict {
+        Verdict::Malicious | Verdict::Error => ActivityLevel::Error,
+        Verdict::Suspicious => ActivityLevel::Warning,
+        Verdict::NothingDetected => ActivityLevel::Success,
+    }
 }

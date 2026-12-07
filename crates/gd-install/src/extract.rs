@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::detect::InstallerKind;
@@ -117,32 +117,10 @@ fn write_stream(
     target: &Path,
     progress: &mut ByteProgress<'_>,
 ) -> Result<()> {
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|error| InstallError::io(parent, error))?;
-    }
-    let mut output = File::create(target).map_err(|error| InstallError::io(target, error))?;
-    let mut buffer = vec![0u8; 1024 * 1024];
-    loop {
-        if progress.cancelled() {
-            return Err(InstallError::Cancelled);
-        }
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| InstallError::Archive {
-                path: target.to_path_buf(),
-                message: error.to_string(),
-            })?;
-        if read == 0 {
-            break;
-        }
-        output
-            .write_all(&buffer[..read])
-            .map_err(|error| InstallError::io(target, error))?;
-        progress.add(read as u64);
-    }
-    output
-        .flush()
-        .map_err(|error| InstallError::io(target, error))
+    crate::fsops::write_stream(reader, target, progress, |error| InstallError::Archive {
+        path: target.to_path_buf(),
+        message: error.to_string(),
+    })
 }
 
 fn check_space(destination: &Path, needed: u64) -> Result<()> {

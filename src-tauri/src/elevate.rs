@@ -41,32 +41,16 @@ pub fn command_line(arguments: &[String]) -> String {
         .join(" ")
 }
 
-/// Why an elevated program did not start.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ElevateError {
-    /// The user refused the UAC prompt.
-    Refused,
-    Failed(String),
-}
+/// Why an elevated program did not start (`Refused` when the user refused the UAC prompt).
+pub use gd_common::win::ElevationError as ElevateError;
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-
-    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, WAIT_OBJECT_0};
+    use gd_common::win::start_elevated;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-        ShellExecuteExW,
-    };
-    use windows::core::{HRESULT, PCWSTR};
 
     use super::*;
-
-    fn wide(value: &OsStr) -> Vec<u16> {
-        value.encode_wide().chain(std::iter::once(0)).collect()
-    }
 
     /// An elevated process; its handle value is kept as an integer so that the value can
     /// move between threads.
@@ -79,30 +63,8 @@ mod imp {
 
         /// Starts `program` through the UAC prompt (blocks until the prompt is answered).
         pub fn spawn(program: &Path, arguments: &[String]) -> Result<Self, ElevateError> {
-            let verb = wide(OsStr::new("runas"));
-            let file = wide(program.as_os_str());
-            let parameters = wide(OsStr::new(&command_line(arguments)));
-            let mut info = SHELLEXECUTEINFOW {
-                cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-                fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-                lpVerb: PCWSTR(verb.as_ptr()),
-                lpFile: PCWSTR(file.as_ptr()),
-                lpParameters: PCWSTR(parameters.as_ptr()),
-                nShow: 0,
-                ..Default::default()
-            };
-            // SAFETY: every string outlives the call.
-            if let Err(error) = unsafe { ShellExecuteExW(&mut info) } {
-                return Err(if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
-                    ElevateError::Refused
-                } else {
-                    ElevateError::Failed(error.message())
-                });
-            }
-            if info.hProcess.is_invalid() {
-                return Err(ElevateError::Failed("no process was created".to_owned()));
-            }
-            Ok(ElevatedProcess(info.hProcess.0 as isize))
+            let process = start_elevated(program, &command_line(arguments), None, false)?;
+            Ok(ElevatedProcess(process.0 as isize))
         }
 
         /// Waits for the process to exit; `false` when it is still running.

@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
+use gd_common::sync::lock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use url::Url;
@@ -71,12 +72,6 @@ impl Deluge {
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     /// One JSON-RPC call: result, or the error reported by Deluge.
     async fn raw(&self, method: &str, params: Value) -> ClientResult<Result<Value, RpcError>> {
         let id = self.id.fetch_add(1, Ordering::Relaxed) + 1;
@@ -103,7 +98,7 @@ impl Deluge {
     }
 
     async fn login(&self) -> ClientResult<()> {
-        if self.lock().authenticated {
+        if lock(&self.state).authenticated {
             return Ok(());
         }
         let password = self.config.password.clone().unwrap_or_default();
@@ -112,7 +107,7 @@ impl Deluge {
             _ => return Err(ClientError::Auth),
         }
         self.connect_daemon().await?;
-        self.lock().authenticated = true;
+        lock(&self.state).authenticated = true;
         Ok(())
     }
 
@@ -152,7 +147,7 @@ impl Deluge {
                 Ok(result) => return Ok(result),
                 // 1: not authenticated; 2: unknown method / session timeout.
                 Err(error) if attempt == 0 && matches!(error.code, 1 | 2) => {
-                    self.lock().authenticated = false;
+                    lock(&self.state).authenticated = false;
                 }
                 Err(error) => return Err(ClientError::Rpc(error.message)),
             }
@@ -161,7 +156,7 @@ impl Deluge {
     }
 
     async fn prepare(&self) -> ClientResult<()> {
-        if !self.lock().prepared {
+        if !lock(&self.state).prepared {
             self.test().await?;
         }
         Ok(())
@@ -269,7 +264,7 @@ impl TorrentClient for Deluge {
     }
 
     async fn test(&self) -> ClientResult<ClientInfo> {
-        self.lock().authenticated = false;
+        lock(&self.state).authenticated = false;
         let methods: Vec<String> =
             serde_json::from_value(self.call("system.listMethods", json!([])).await?)
                 .unwrap_or_default();
@@ -302,7 +297,7 @@ impl TorrentClient for Deluge {
             Some(wanted)
         };
         {
-            let mut state = self.lock();
+            let mut state = lock(&self.state);
             state.label = label;
             state.version_2 = version.starts_with('2');
             state.prepared = true;
@@ -351,7 +346,7 @@ impl TorrentClient for Deluge {
             .or_else(|| options.info_hash.clone())
             .ok_or(ClientError::AddFailed)?
             .to_ascii_lowercase();
-        let label = self.lock().label.clone();
+        let label = lock(&self.state).label.clone();
         if let Some(label) = label
             && let Err(error) = self.call("label.set_torrent", json!([hash, label])).await
         {
@@ -419,7 +414,7 @@ impl TorrentClient for Deluge {
             .cloned()
             .and_then(|p| serde_json::from_value(p).ok())
             .unwrap_or_default();
-        let normal = if self.lock().version_2 { 4 } else { 1 };
+        let normal = if lock(&self.state).version_2 { 4 } else { 1 };
         let value = if priority == 0 { 0 } else { normal };
         for &index in indexes {
             if let Some(slot) = priorities.get_mut(index) {

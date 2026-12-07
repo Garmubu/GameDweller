@@ -114,7 +114,7 @@ impl Collected {
 #[cfg(windows)]
 mod imp {
     use std::path::Path;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use ferrisetw::EventRecord;
@@ -122,6 +122,7 @@ mod imp {
     use ferrisetw::provider::{Provider, kernel_providers};
     use ferrisetw::schema_locator::SchemaLocator;
     use ferrisetw::trace::{KernelTrace, UserTrace};
+    use gd_common::sync::lock;
     use gd_sandbox::api::SbieApi;
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
@@ -145,12 +146,6 @@ mod imp {
     const INJECTION_RIGHTS: u32 = 0x0002 | 0x0008 | 0x0020;
     /// Interval between two resource samples.
     const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
-
-    fn lock(state: &Mutex<Collected>) -> MutexGuard<'_, Collected> {
-        state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
 
     struct Process(HANDLE);
 

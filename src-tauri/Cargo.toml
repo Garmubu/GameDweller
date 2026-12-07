@@ -19,6 +19,7 @@ crate-type = ["rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+gd-common.workspace = true
 gd-core.workspace = true
 gd-metadata.workspace = true
 gd-indexers.workspace = true
@@ -40,7 +41,6 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
-futures.workspace = true
 url.workspace = true
 
 [target.'cfg(windows)'.dependencies]

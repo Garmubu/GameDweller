@@ -89,10 +89,6 @@ pub fn by_name(name: &str) -> Option<i64> {
         .map(|(id, _)| *id)
 }
 
-/// Categories GameDweller searches by default: PC games, then the whole PC and Console
-/// ranges as a fallback when the site has no PC/Games category.
-pub const GAME_CATEGORIES: &[i64] = &[4050, 4000, 1000];
-
 #[cfg(test)]
 mod tests {
     use super::*;

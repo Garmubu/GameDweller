@@ -3,9 +3,10 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
@@ -66,12 +67,6 @@ pub struct TestQueue {
     pending: Mutex<VecDeque<i64>>,
     cancelled: Mutex<HashSet<i64>>,
     wake: tokio::sync::Notify,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl TestQueue {
@@ -750,11 +745,7 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
     {
         let _ = games::set_status(&state.db, game_id, GameStatus::Tested, None).await;
     }
-    let level = match report.verdict {
-        Verdict::Malicious | Verdict::Error => ActivityLevel::Error,
-        Verdict::Suspicious => ActivityLevel::Warning,
-        Verdict::NothingDetected => ActivityLevel::Success,
-    };
+    let level = crate::analysis::activity_level(report.verdict);
     activity::record_quietly(
         &state.db,
         NewActivity::new(

@@ -32,15 +32,12 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     use std::time::Instant;
 
-    use windows::Win32::Foundation::{
-        CloseHandle, ERROR_CANCELLED, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
-    };
+    use gd_common::win::{ElevationError, start_elevated, wide};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0};
     use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, QueryDosDeviceW};
     use windows::Win32::Storage::Vhd::{
         ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY, AttachVirtualDisk, DETACH_VIRTUAL_DISK_FLAG_NONE,
@@ -51,22 +48,12 @@ mod imp {
     use windows::Win32::System::Threading::{
         GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
     };
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-        ShellExecuteExW,
-    };
-    use windows::core::{HRESULT, PCWSTR, PWSTR};
+    use windows::core::{PCWSTR, PWSTR};
 
     use super::*;
 
     /// `ERROR_ELEVATION_REQUIRED`.
     const ELEVATION_REQUIRED: i32 = 740;
-    /// `SW_SHOWNORMAL`.
-    const SHOW_NORMAL: i32 = 1;
-
-    fn wide(value: &OsStr) -> Vec<u16> {
-        value.encode_wide().chain(std::iter::once(0)).collect()
-    }
 
     /// Process handle closed on drop.
     struct OwnedHandle(HANDLE);
@@ -139,33 +126,12 @@ mod imp {
     }
 
     fn run_elevated(program: &Path, arguments: &str, working_dir: &Path) -> Result<OwnedHandle> {
-        let verb = wide(OsStr::new("runas"));
-        let file = wide(program.as_os_str());
-        let parameters = wide(OsStr::new(arguments));
-        let directory = wide(working_dir.as_os_str());
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-            lpVerb: PCWSTR(verb.as_ptr()),
-            lpFile: PCWSTR(file.as_ptr()),
-            lpParameters: PCWSTR(parameters.as_ptr()),
-            lpDirectory: PCWSTR(directory.as_ptr()),
-            nShow: SHOW_NORMAL,
-            ..Default::default()
-        };
-        // SAFETY: every string outlives the call and `info` is fully initialised.
-        if let Err(error) = unsafe { ShellExecuteExW(&mut info) } {
-            if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
-                return Err(InstallError::ElevationRefused);
-            }
-            return Err(InstallError::Launch(error.message()));
-        }
-        if info.hProcess.is_invalid() {
-            return Err(InstallError::Launch(
-                "no process was created by the elevated launch".to_owned(),
-            ));
-        }
-        Ok(OwnedHandle(info.hProcess))
+        start_elevated(program, arguments, Some(working_dir), true)
+            .map(OwnedHandle)
+            .map_err(|error| match error {
+                ElevationError::Refused => InstallError::ElevationRefused,
+                ElevationError::Failed(message) => InstallError::Launch(message),
+            })
     }
 
     fn wait(
@@ -252,7 +218,7 @@ mod imp {
     fn drive_of_device(number: &str) -> Option<PathBuf> {
         let expected = format!("\\DEVICE\\CDROM{number}");
         for letter in 'A'..='Z' {
-            let name = wide(OsStr::new(&format!("{letter}:")));
+            let name = wide(&format!("{letter}:"));
             let mut target = vec![0u16; 512];
             // SAFETY: valid null-terminated name and output buffer.
             let length = unsafe { QueryDosDeviceW(PCWSTR(name.as_ptr()), Some(&mut target)) };

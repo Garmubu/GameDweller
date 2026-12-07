@@ -146,13 +146,10 @@ pub fn read_pin(path: &Path) -> Result<InstallerPin> {
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
     use std::time::Instant;
 
-    use windows::Win32::Foundation::{
-        CloseHandle, ERROR_CANCELLED, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
-    };
+    use gd_common::win::{start_elevated, wide};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0};
     use windows::Win32::Storage::FileSystem::{
         GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
     };
@@ -165,21 +162,13 @@ mod imp {
         SERVICE_STOPPED,
     };
     use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-        ShellExecuteExW,
-    };
-    use windows::core::{HRESULT, PCWSTR};
+    use windows::core::PCWSTR;
 
     use super::*;
 
-    pub(crate) fn wide(value: &OsStr) -> Vec<u16> {
-        value.encode_wide().chain(std::iter::once(0)).collect()
-    }
-
     fn registry_string(subkey: &str, value: &str) -> Option<String> {
-        let subkey = wide(OsStr::new(subkey));
-        let value = wide(OsStr::new(value));
+        let subkey = wide(subkey);
+        let value = wide(value);
         let mut size = 0u32;
         // SAFETY: first call only asks for the size.
         let status = unsafe {
@@ -228,7 +217,7 @@ mod imp {
         // SAFETY: the buffer has the size returned above.
         unsafe { GetFileVersionInfoW(PCWSTR(file.as_ptr()), None, size, data.as_mut_ptr().cast()) }
             .ok()?;
-        let root = wide(OsStr::new("\\"));
+        let root = wide("\\");
         let mut info: *mut core::ffi::c_void = std::ptr::null_mut();
         let mut length = 0u32;
         // SAFETY: `data` holds a version resource; the returned pointer points into it.
@@ -252,7 +241,7 @@ mod imp {
     }
 
     fn service_state(name: &str) -> ServiceState {
-        let service_name = wide(OsStr::new(name));
+        let service_name = wide(name);
         // SAFETY: local service manager, read-only access; handles are closed below.
         unsafe {
             let Ok(manager) = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT)
@@ -314,33 +303,8 @@ mod imp {
     }
 
     pub fn run_installer(path: &Path, timeout: Duration) -> Result<()> {
-        let verb = wide(OsStr::new("runas"));
-        let file = wide(path.as_os_str());
-        let parameters = wide(OsStr::new("/S"));
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-            lpVerb: PCWSTR(verb.as_ptr()),
-            lpFile: PCWSTR(file.as_ptr()),
-            lpParameters: PCWSTR(parameters.as_ptr()),
-            nShow: 0,
-            ..Default::default()
-        };
-        // SAFETY: every string outlives the call.
-        if let Err(error) = unsafe { ShellExecuteExW(&mut info) } {
-            if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
-                return Err(SandboxError::InstallFailed(
-                    "the administrator rights request was refused".to_owned(),
-                ));
-            }
-            return Err(SandboxError::InstallFailed(error.message()));
-        }
-        let process: HANDLE = info.hProcess;
-        if process.is_invalid() {
-            return Err(SandboxError::InstallFailed(
-                "the installer did not start".to_owned(),
-            ));
-        }
+        let process: HANDLE = start_elevated(path, "/S", None, false)
+            .map_err(|error| SandboxError::InstallFailed(error.to_string()))?;
         let started = Instant::now();
         let result = loop {
             // SAFETY: valid process handle.
@@ -379,8 +343,6 @@ mod imp {
     }
 }
 
-#[cfg(windows)]
-pub(crate) use imp::wide;
 pub use imp::{detect, run_installer};
 
 /// Runs the bundled installer (with the UAC prompt) after checking it, then waits until

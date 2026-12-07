@@ -134,19 +134,30 @@ pub fn is_empty_dir(path: &Path) -> bool {
 }
 
 fn copy_file(source: &Path, target: &Path, progress: &mut ByteProgress<'_>) -> Result<()> {
+    let mut input = fs::File::open(source).map_err(|error| InstallError::io(source, error))?;
+    write_stream(&mut input, target, progress, |error| {
+        InstallError::io(source, error)
+    })
+}
+
+/// Writes everything `reader` gives to `target` (created with its folders), counting the
+/// bytes in `progress` and stopping when it is cancelled. `read_error` describes a failed read.
+pub(crate) fn write_stream(
+    reader: &mut dyn Read,
+    target: &Path,
+    progress: &mut ByteProgress<'_>,
+    read_error: impl Fn(std::io::Error) -> InstallError,
+) -> Result<()> {
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|error| InstallError::io(parent, error))?;
     }
-    let mut input = fs::File::open(source).map_err(|error| InstallError::io(source, error))?;
     let mut output = fs::File::create(target).map_err(|error| InstallError::io(target, error))?;
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         if progress.cancelled() {
             return Err(InstallError::Cancelled);
         }
-        let read = input
-            .read(&mut buffer)
-            .map_err(|error| InstallError::io(source, error))?;
+        let read = reader.read(&mut buffer).map_err(&read_error)?;
         if read == 0 {
             break;
         }

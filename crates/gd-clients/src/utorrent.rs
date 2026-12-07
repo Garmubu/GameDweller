@@ -11,6 +11,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use gd_common::sync::lock;
 use reqwest::multipart::{Form, Part};
 use serde::Deserialize;
 use serde_json::Value;
@@ -66,12 +67,6 @@ impl UTorrent {
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     fn credentials(&self) -> (String, String) {
         (
             self.config.username.clone().unwrap_or_default(),
@@ -80,7 +75,7 @@ impl UTorrent {
     }
 
     async fn token(&self) -> ClientResult<String> {
-        if let Some(token) = self.lock().token.clone() {
+        if let Some(token) = lock(&self.state).token.clone() {
             return Ok(token);
         }
         let url = self
@@ -97,7 +92,7 @@ impl UTorrent {
         let html = http::check(response)?.text().await?;
         let token = parse_token(&html)
             .ok_or_else(|| ClientError::Parse("Web UI token not found".into()))?;
-        self.lock().token = Some(token.clone());
+        lock(&self.state).token = Some(token.clone());
         Ok(token)
     }
 
@@ -138,7 +133,7 @@ impl UTorrent {
                 .await?;
             // An expired token answers 400 (or 401 after a restart of µTorrent).
             if attempt == 0 && matches!(response.status().as_u16(), 400 | 401) {
-                self.lock().token = None;
+                lock(&self.state).token = None;
                 continue;
             }
             let text = http::check(response)?.text().await?;
@@ -285,7 +280,7 @@ impl TorrentClient for UTorrent {
     }
 
     async fn test(&self) -> ClientResult<ClientInfo> {
-        self.lock().token = None;
+        lock(&self.state).token = None;
         let answer = self
             .request(&[("action", "getsettings".to_owned())], None)
             .await?;

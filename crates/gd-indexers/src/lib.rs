@@ -22,13 +22,27 @@ pub use relevance::{LOW_RELEVANCE, release_relevance, relevance, year_of};
 /// HTTP client crate used by the indexer functions (re-exported for the application).
 pub use reqwest;
 
+/// User agent of the requests to Torznab feeds, download links and the definition server.
+pub const USER_AGENT: &str = concat!("GameDweller/", env!("CARGO_PKG_VERSION"));
+
+/// Client builder with the GameDweller user agent and the given time limits.
+pub(crate) fn client_builder(
+    connect: std::time::Duration,
+    total: std::time::Duration,
+) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(connect)
+        .timeout(total)
+}
+
 /// HTTP client for indexers and torrent clients: generous timeouts, no cookie sharing.
 pub fn http_client() -> IndexerResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(concat!("GameDweller/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(60))
-        .gzip(true)
-        .build()
-        .map_err(|e| IndexerError::Network(e.to_string()))
+    client_builder(
+        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(60),
+    )
+    .gzip(true)
+    .build()
+    .map_err(|e| IndexerError::Network(e.to_string()))
 }

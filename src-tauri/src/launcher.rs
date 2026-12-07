@@ -3,9 +3,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use gd_common::sync::lock;
 use gd_core::installations;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -35,14 +36,8 @@ pub struct RunningGames {
 }
 
 impl RunningGames {
-    fn lock(&self) -> MutexGuard<'_, HashMap<i64, i64>> {
-        self.games
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     fn insert(&self, game_id: i64) -> bool {
-        let mut games = self.lock();
+        let mut games = lock(&self.games);
         if games.contains_key(&game_id) {
             return false;
         }
@@ -51,11 +46,11 @@ impl RunningGames {
     }
 
     fn remove(&self, game_id: i64) {
-        self.lock().remove(&game_id);
+        lock(&self.games).remove(&game_id);
     }
 
     pub fn list(&self) -> Vec<i64> {
-        let mut games: Vec<i64> = self.lock().keys().copied().collect();
+        let mut games: Vec<i64> = lock(&self.games).keys().copied().collect();
         games.sort_unstable();
         games
     }
@@ -75,10 +70,9 @@ pub fn executable_path(install_path: &str, executable: &str) -> PathBuf {
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
+    use gd_common::win::{start_elevated, wide};
     use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
@@ -90,20 +84,10 @@ mod imp {
         CREATE_SUSPENDED, CreateProcessW, PROCESS_INFORMATION, ResumeThread, STARTUPINFOW,
         WaitForSingleObject,
     };
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-        ShellExecuteExW,
-    };
     use windows::core::{HRESULT, PCWSTR, PWSTR};
 
     /// `ERROR_ELEVATION_REQUIRED`.
     const ELEVATION_REQUIRED: u32 = 740;
-    /// `SW_SHOWNORMAL`.
-    const SHOW_NORMAL: i32 = 1;
-
-    fn wide(value: &OsStr) -> Vec<u16> {
-        value.encode_wide().chain(std::iter::once(0)).collect()
-    }
 
     struct Owned(HANDLE);
 
@@ -187,7 +171,7 @@ mod imp {
             }
             _ => format!("\"{}\"", exe.display()),
         };
-        let mut command_line = wide(OsStr::new(&line));
+        let mut command_line = wide(&line);
         let working_dir = wide(directory.as_os_str());
         let startup = STARTUPINFOW {
             cb: std::mem::size_of::<STARTUPINFOW>() as u32,
@@ -230,26 +214,9 @@ mod imp {
         arguments: Option<&str>,
         directory: &Path,
     ) -> Result<Tracked, String> {
-        let verb = wide(OsStr::new("runas"));
-        let file = wide(exe.as_os_str());
-        let parameters = wide(OsStr::new(arguments.unwrap_or_default()));
-        let working_dir = wide(directory.as_os_str());
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-            lpVerb: PCWSTR(verb.as_ptr()),
-            lpFile: PCWSTR(file.as_ptr()),
-            lpParameters: PCWSTR(parameters.as_ptr()),
-            lpDirectory: PCWSTR(working_dir.as_ptr()),
-            nShow: SHOW_NORMAL,
-            ..Default::default()
-        };
-        // SAFETY: every string outlives the call and `info` is fully initialised.
-        unsafe { ShellExecuteExW(&mut info) }.map_err(|error| error.message())?;
-        if info.hProcess.is_invalid() {
-            return Err("the game did not start".to_owned());
-        }
-        let process = Owned(info.hProcess);
+        let process = start_elevated(exe, arguments.unwrap_or_default(), Some(directory), true)
+            .map(Owned)
+            .map_err(|error| error.to_string())?;
         let job = attach(create_job(), &process);
         Ok(Tracked { process, job })
     }

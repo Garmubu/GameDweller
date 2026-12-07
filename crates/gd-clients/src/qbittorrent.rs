@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
 use url::Url;
 
 use crate::error::{ClientError, ClientResult};
+use crate::http;
 use crate::{
     AddOptions, ClientInfo, TorrentClient, TorrentFile, TorrentSource, TorrentStatus, TransferState,
 };
@@ -153,13 +154,7 @@ pub fn parse_torrents(json: &str) -> ClientResult<Vec<TorrentStatus>> {
 
 impl QBittorrent {
     pub fn new(config: QBittorrentConfig) -> ClientResult<Self> {
-        let mut base = Url::parse(config.url.trim())
-            .map_err(|e| ClientError::Invalid(format!("invalid Web UI address: {e}")))?;
-        if !matches!(base.scheme(), "http" | "https") {
-            return Err(ClientError::Invalid(
-                "the Web UI address must use http or https".into(),
-            ));
-        }
+        let mut base = http::parse_base(&config.url)?;
         if !base.path().ends_with('/') {
             let path = format!("{}/", base.path());
             base.set_path(&path);

@@ -10,17 +10,14 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+gd-common.workspace = true
 lava_torrent.workspace = true
 goblin.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
-tokio.workspace = true
-tracing.workspace = true
 zip.workspace = true
 sevenz-rust2.workspace = true
 unrar.workspace = true
-sha2.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
