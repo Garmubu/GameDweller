@@ -122,7 +122,7 @@ async fn definition_link(repository: &Repository, id: &str) -> Option<String> {
 /// Prints the status, server and the start of a page (diagnosis of failures).
 async fn show_page(url: &str) {
     let client = reqwest::Client::builder()
-        .user_agent("GameDweller/0.2.0")
+        .user_agent(gd_indexers::USER_AGENT)
         .build();
     let Ok(client) = client else { return };
     match client.get(url).send().await {

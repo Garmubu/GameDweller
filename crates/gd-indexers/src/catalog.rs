@@ -150,10 +150,7 @@ impl Repository {
         let dir = data_dir.join("definitions");
         let _ = std::fs::create_dir_all(dir.join("custom"));
         // redirections must stay on HTTPS (the test server itself may be plain HTTP)
-        let client = reqwest::Client::builder()
-            .user_agent(concat!("GameDweller/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
+        let client = crate::client_builder(Duration::from_secs(10), Duration::from_secs(30))
             .gzip(true)
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.url().scheme() != "https" {

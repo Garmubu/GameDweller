@@ -2,7 +2,8 @@
   import type { DefinitionMeta } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { typeClass } from '$lib/utils/catalog';
+
+  import DefinitionChips from './DefinitionChips.svelte';
 
   interface Props {
     definitions: DefinitionMeta[];
@@ -51,8 +52,7 @@
             <div class="line-clamp-2 text-xs text-muted">{definition.description}</div>
           {/if}
           <div class="mt-1.5 flex flex-wrap gap-1">
-            {#if definition.language}<span class="chip">{definition.language}</span>{/if}
-            <span class={['chip', typeClass(definition.type)]}>{t(`catalog.types.${definition.type}`)}</span>
+            <DefinitionChips {definition} />
           </div>
         </div>
         {#if isAdded}

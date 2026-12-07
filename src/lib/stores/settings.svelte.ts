@@ -1,5 +1,6 @@
 import { type AppInfo, type AppSettings, appApi, settingsApi, type Theme } from '$lib/api';
-import { setLocale } from '$lib/i18n/index.svelte';
+import { setLocale, t } from '$lib/i18n/index.svelte';
+import { notify, notifyError } from '$lib/stores/toasts.svelte';
 
 const defaults: AppSettings = {
   libraryDir: null,
@@ -66,4 +67,16 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<AppSett
   appState.settings = saved;
   apply(saved);
   return saved;
+}
+
+/** Saves part of the settings and confirms it in a notification (or shows the error). */
+export async function saveSettingsWithNotice(patch: Partial<AppSettings>): Promise<boolean> {
+  try {
+    await saveSettings(patch);
+    notify('success', t('common.saved'));
+    return true;
+  } catch (error) {
+    notifyError(error);
+    return false;
+  }
 }

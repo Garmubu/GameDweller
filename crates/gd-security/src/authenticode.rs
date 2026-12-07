@@ -86,9 +86,9 @@ pub fn verify(_path: &Path) -> SignatureInfo {
 #[cfg(windows)]
 mod windows_impl {
     use std::ffi::c_void;
-    use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
+    use gd_common::win::wide;
     use windows::Win32::Foundation::{HANDLE, HWND};
     use windows::Win32::Security::Cryptography::{
         CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW,
@@ -104,14 +104,10 @@ mod windows_impl {
     use super::{SignatureInfo, status_from_code};
 
     pub fn verify(path: &Path) -> SignatureInfo {
-        let wide: Vec<u16> = path
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
+        let file = wide(path);
         let mut file_info = WINTRUST_FILE_INFO {
             cbStruct: u32::try_from(std::mem::size_of::<WINTRUST_FILE_INFO>()).unwrap_or(0),
-            pcwszFilePath: PCWSTR(wide.as_ptr()),
+            pcwszFilePath: PCWSTR(file.as_ptr()),
             hFile: HANDLE::default(),
             pgKnownSubject: std::ptr::null_mut(),
         };

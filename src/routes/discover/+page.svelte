@@ -16,7 +16,7 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { ui } from '$lib/stores/ui.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
@@ -100,7 +100,7 @@
       markAdded(item.source, item.sourceId, game.id);
       notify('success', t('discover.added', { title: game.title }));
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     } finally {
       adding = null;
     }
@@ -119,6 +119,23 @@
     }
   });
 </script>
+
+{#snippet gameGrid(items: GameSummary[])}
+  <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
+    {#each items as item (keyOf(item))}
+      <GameCard
+        title={item.title}
+        cover={item.cover}
+        coverFallback={item.coverFallback}
+        libraryId={item.libraryId}
+        subtitle={item.source === 'igdb' ? 'IGDB' : null}
+        adding={adding === keyOf(item)}
+        onopen={() => (target = { source: item.source, id: item.sourceId })}
+        onadd={() => add(item)}
+      />
+    {/each}
+  </div>
+{/snippet}
 
 <div class="mx-auto max-w-7xl px-8 py-7">
   <PageHeader title={t('discover.title')} subtitle={t('discover.subtitle')} />
@@ -176,20 +193,7 @@
       {#if results.items.length === 0}
         <EmptyState icon="search" title={t('discover.noResults', { query: query.trim() })} description={results.igdb.state === 'disabled' ? t('discover.igdbHint') : undefined} />
       {:else}
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
-          {#each results.items as item (keyOf(item))}
-            <GameCard
-              title={item.title}
-              cover={item.cover}
-              coverFallback={item.coverFallback}
-              libraryId={item.libraryId}
-              subtitle={item.source === 'igdb' ? 'IGDB' : null}
-              adding={adding === keyOf(item)}
-              onopen={() => (target = { source: item.source, id: item.sourceId })}
-              onadd={() => add(item)}
-            />
-          {/each}
-        </div>
+        {@render gameGrid(results.items)}
         {#if results.igdb.state === 'disabled'}
           <p class="mt-6 text-center text-xs text-subtle">{t('discover.igdbHint')}</p>
         {/if}
@@ -227,19 +231,7 @@
       {#each featured.sections as section (section.id)}
         <section>
           <h2 class="mb-4 text-lg font-semibold">{t(`discover.sections.${section.id}`)}</h2>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
-            {#each section.items.slice(0, SECTION_SIZE) as item (keyOf(item))}
-              <GameCard
-                title={item.title}
-                cover={item.cover}
-                coverFallback={item.coverFallback}
-                libraryId={item.libraryId}
-                adding={adding === keyOf(item)}
-                onopen={() => (target = { source: item.source, id: item.sourceId })}
-                onadd={() => add(item)}
-              />
-            {/each}
-          </div>
+          {@render gameGrid(section.items.slice(0, SECTION_SIZE))}
         </section>
       {/each}
     </div>

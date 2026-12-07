@@ -1,0 +1,6 @@
+//! Small helpers shared by the GameDweller crates. No dependency except the Windows API, so
+//! that every crate, including the sandbox probe, can use it.
+
+pub mod sync;
+pub mod time;
+pub mod win;

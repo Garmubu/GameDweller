@@ -67,26 +67,6 @@ export function formatPlaytime(seconds: number): string {
   return `${minutes} min`;
 }
 
-/** Relative time from `now`, e.g. `il y a 3 heures`. */
-export function formatRelative(
-  timestampMs: number | null | undefined,
-  locale: Locale = 'en',
-  now: number = Date.now(),
-): string {
-  if (timestampMs === null || timestampMs === undefined) {
-    return '—';
-  }
-  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
-  const diffSeconds = Math.round((timestampMs - now) / 1000);
-  const abs = Math.abs(diffSeconds);
-  if (abs < 60) return formatter.format(diffSeconds, 'second');
-  if (abs < 3600) return formatter.format(Math.round(diffSeconds / 60), 'minute');
-  if (abs < 86_400) return formatter.format(Math.round(diffSeconds / 3600), 'hour');
-  if (abs < 30 * 86_400) return formatter.format(Math.round(diffSeconds / 86_400), 'day');
-  if (abs < 365 * 86_400) return formatter.format(Math.round(diffSeconds / (30 * 86_400)), 'month');
-  return formatter.format(Math.round(diffSeconds / (365 * 86_400)), 'year');
-}
-
 /** Age of something published at `timestampMs`, e.g. `3 j` or `5 h`. */
 export function formatAge(timestampMs: number | null | undefined, now: number = Date.now()): string {
   if (timestampMs === null || timestampMs === undefined) {

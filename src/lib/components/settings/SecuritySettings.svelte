@@ -3,28 +3,17 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Toggle from '$lib/components/Toggle.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { appState, saveSettings } from '$lib/stores/settings.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage } from '$lib/utils/errors';
-
+  import { appState, saveSettingsWithNotice } from '$lib/stores/settings.svelte';
+  
   import SandboxieCard from './SandboxieCard.svelte';
 
   let confirmUntested = $state(false);
-
-  async function save(patch: Partial<AppSettings>) {
-    try {
-      await saveSettings(patch);
-      notify('success', t('common.saved'));
-    } catch (error) {
-      notify('error', errorMessage(error));
-    }
-  }
 
   function toggleUntested(enabled: boolean) {
     if (enabled) {
       confirmUntested = true;
     } else {
-      void save({ allowInstallWithoutTest: false });
+      void saveSettingsWithNotice({ allowInstallWithoutTest: false });
     }
   }
 
@@ -41,7 +30,7 @@
     const clamped = Math.min(max, Math.max(min, Math.round(minutes)));
     const patch: Partial<AppSettings> = {};
     patch[key] = clamped * 60;
-    void save(patch);
+    void saveSettingsWithNotice(patch);
   }
 </script>
 
@@ -99,7 +88,7 @@
   danger
   onconfirm={() => {
     confirmUntested = false;
-    void save({ allowInstallWithoutTest: true });
+    void saveSettingsWithNotice({ allowInstallWithoutTest: true });
   }}
   oncancel={() => (confirmUntested = false)}
 />

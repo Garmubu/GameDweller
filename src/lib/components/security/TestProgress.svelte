@@ -5,9 +5,8 @@
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage } from '$lib/utils/errors';
-  import { formatDuration } from '$lib/utils/format';
+  import { notifyError } from '$lib/stores/toasts.svelte';
+    import { formatDuration } from '$lib/utils/format';
 
   interface Props {
     status: TestStatus;
@@ -32,7 +31,7 @@
     try {
       await testsApi.cancel(status.reportId);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
       cancelling = false;
     }
   }

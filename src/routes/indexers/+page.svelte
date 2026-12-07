@@ -6,27 +6,20 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import type { CatalogChoice } from '$lib/components/indexers/CatalogBrowser.svelte';
-  import CatalogModal from '$lib/components/indexers/CatalogModal.svelte';
-  import IndexerFormModal from '$lib/components/indexers/IndexerFormModal.svelte';
-  import SiteFormModal from '$lib/components/indexers/SiteFormModal.svelte';
+  import IndexerDialogs from '$lib/components/indexers/IndexerDialogs.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import Toggle from '$lib/components/Toggle.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { configuredDefinitions } from '$lib/utils/catalog';
-  import { errorMessage, translateError } from '$lib/utils/errors';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
+  import { configuredDefinitions, failedTest, testSentence } from '$lib/utils/catalog';
+  import { errorMessage } from '$lib/utils/errors';
   import { SUGGESTED_SITES } from '$lib/utils/setup';
 
   let indexers = $state<Indexer[] | null>(null);
   let statuses = $state<Record<string, IndexerStatus>>({});
   let error = $state<string | null>(null);
-  let catalogOpen = $state(false);
-  let torznabOpen = $state(false);
-  let siteOpen = $state(false);
-  let editing = $state<Indexer | null>(null);
-  let siteDefinition = $state<string | null>(null);
+  let dialogs = $state<ReturnType<typeof IndexerDialogs> | null>(null);
   let toDelete = $state<Indexer | null>(null);
   let deleting = $state(false);
   let testing = $state<Record<number, boolean>>({});
@@ -70,7 +63,7 @@
       const updated = await indexersApi.setEnabled(indexer.id, enabled);
       indexers = (indexers ?? []).map((item) => (item.id === updated.id ? updated : item));
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     }
   }
 
@@ -81,10 +74,7 @@
       results = { ...results, [indexer.id]: result };
       if (result.ok) statuses = await indexersApi.status();
     } catch (err) {
-      results = {
-        ...results,
-        [indexer.id]: { ok: false, message: errorMessage(err), code: null, detail: null, serverTitle: null, results: null },
-      };
+      results = { ...results, [indexer.id]: failedTest(err) };
     } finally {
       testing = { ...testing, [indexer.id]: false };
     }
@@ -95,14 +85,8 @@
       await indexersApi.resume(indexer.id);
       statuses = await indexersApi.status();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     }
-  }
-
-  function testMessage(indexer: Indexer, result: IndexerTestResult): string {
-    if (!result.ok) return translateError(result.code, result.message ?? '', result.detail);
-    if (indexer.kind === 'cardigann') return t('catalog.testOk', { count: result.results ?? 0 });
-    return t('indexers.testOk', { server: result.serverTitle ?? 'Torznab' });
   }
 
   async function confirmDelete() {
@@ -114,36 +98,13 @@
       toDelete = null;
       await load();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       deleting = false;
     }
   }
 
-  function pick(choice: CatalogChoice) {
-    catalogOpen = false;
-    editing = null;
-    if (choice.kind === 'torznab') {
-      torznabOpen = true;
-    } else {
-      siteDefinition = choice.id;
-      siteOpen = true;
-    }
-  }
-
-  function edit(indexer: Indexer) {
-    editing = indexer;
-    if (indexer.kind === 'cardigann') {
-      siteDefinition = indexer.definitionId;
-      siteOpen = true;
-    } else {
-      torznabOpen = true;
-    }
-  }
-
   function saved(indexer: Indexer) {
-    torznabOpen = false;
-    siteOpen = false;
     notify('success', t('indexers.saved', { name: indexer.name }));
     void load();
   }
@@ -160,7 +121,7 @@
 <div class="mx-auto max-w-6xl px-8 py-7">
   <PageHeader title={t('indexers.title')} subtitle={t('indexers.subtitle')}>
     {#snippet actions()}
-      <button class="btn btn-primary" onclick={() => (catalogOpen = true)}>
+      <button class="btn btn-primary" onclick={() => dialogs?.openCatalog()}>
         <Icon name="plus" size={16} />
         {t('indexers.add')}
       </button>
@@ -175,7 +136,7 @@
     <div class="flex justify-center py-20"><Spinner size={26} /></div>
   {:else if indexers.length === 0}
     <EmptyState icon="indexers" title={t('indexers.empty')} description={t('indexers.emptyHint')}>
-      <button class="btn btn-primary" onclick={() => (catalogOpen = true)}>
+      <button class="btn btn-primary" onclick={() => dialogs?.openCatalog()}>
         <Icon name="plus" size={16} />
         {t('indexers.add')}
       </button>
@@ -230,7 +191,7 @@
                 {#if result}
                   <p class={['mt-1 flex items-center gap-1 text-xs', result.ok ? 'text-success' : 'text-danger']}>
                     <Icon name={result.ok ? 'check' : 'alert'} size={12} />
-                    {testMessage(indexer, result)}
+                    {testSentence(indexer.kind, result)}
                   </p>
                 {/if}
               </td>
@@ -255,7 +216,7 @@
                     {#if testing[indexer.id]}<Spinner size={13} />{:else}<Icon name="flask" size={14} />{/if}
                     {t('common.test')}
                   </button>
-                  <button class="btn btn-ghost btn-sm" onclick={() => edit(indexer)} aria-label={t('common.edit')}>
+                  <button class="btn btn-ghost btn-sm" onclick={() => dialogs?.edit(indexer)} aria-label={t('common.edit')}>
                     <Icon name="settings" size={14} />
                   </button>
                   <button
@@ -275,21 +236,10 @@
   {/if}
 </div>
 
-<CatalogModal
-  open={catalogOpen}
-  onclose={() => (catalogOpen = false)}
-  onpick={pick}
+<IndexerDialogs
+  bind:this={dialogs}
   suggested={SUGGESTED_SITES}
   added={configuredDefinitions(indexers ?? [])}
-/>
-
-<IndexerFormModal open={torznabOpen} indexer={editing} onclose={() => (torznabOpen = false)} onsaved={saved} />
-
-<SiteFormModal
-  open={siteOpen}
-  definitionId={siteDefinition}
-  indexer={editing}
-  onclose={() => (siteOpen = false)}
   onsaved={saved}
 />
 

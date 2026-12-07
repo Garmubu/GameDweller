@@ -90,9 +90,7 @@ pub fn format_data(kind: u32, data: &[u8]) -> String {
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-
+    use gd_common::win::wide;
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, REG_PROCESS_APPKEY,
@@ -102,13 +100,6 @@ mod imp {
     use windows::core::{PCWSTR, PWSTR};
 
     use super::*;
-
-    fn wide(value: &str) -> Vec<u16> {
-        OsStr::new(value)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
-    }
 
     struct Key(HKEY);
 
@@ -248,7 +239,7 @@ mod imp {
 
     /// Reads the keys and values of a box hive file.
     pub fn read_box_registry(hive: &Path) -> Result<Vec<RegistryEntry>, String> {
-        let path = wide(&hive.to_string_lossy());
+        let path = wide(hive);
         let mut root = HKEY::default();
         // SAFETY: valid null-terminated path and output pointer; the hive is private
         // to this process and unloaded when the key is closed.

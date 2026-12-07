@@ -53,19 +53,6 @@ impl GameStatus {
             .into_iter()
             .find(|status| status.as_str() == value)
     }
-
-    /// Position in the life cycle, used to sort by status.
-    pub fn rank(self) -> u8 {
-        match self {
-            GameStatus::Wanted => 0,
-            GameStatus::Searching => 1,
-            GameStatus::Downloading => 2,
-            GameStatus::ToAnalyze => 3,
-            GameStatus::Tested => 4,
-            GameStatus::Installed => 5,
-            GameStatus::Error => 6,
-        }
-    }
 }
 
 /// Availability of a game added to the library before its release.
@@ -563,15 +550,6 @@ pub async fn index(db: &Database) -> CoreResult<LibraryIndex> {
     Ok(index)
 }
 
-/// Number of games per status.
-pub async fn count_by_status(db: &Database) -> CoreResult<HashMap<String, i64>> {
-    let rows: Vec<(String, i64)> =
-        sqlx::query_as("SELECT status, COUNT(*) FROM games GROUP BY status")
-            .fetch_all(db.pool())
-            .await?;
-    Ok(rows.into_iter().collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -808,7 +786,6 @@ mod tests {
         let updated = get(&db, game.id).await.unwrap();
         assert_eq!(updated.status, GameStatus::Error);
         assert_eq!(updated.status_detail.as_deref(), Some("disk full"));
-        assert_eq!(count_by_status(&db).await.unwrap().get("error"), Some(&1));
 
         delete(&db, game.id).await.unwrap();
         assert!(matches!(

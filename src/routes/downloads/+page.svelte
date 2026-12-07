@@ -11,7 +11,7 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
   let downloads = $state<Download[] | null>(null);
@@ -41,7 +41,7 @@
       toRemove = null;
       await load();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       removing = false;
     }

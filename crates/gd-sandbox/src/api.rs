@@ -73,7 +73,7 @@ mod imp {
     impl SbieApi {
         /// Loads `SbieDll.dll` from the Sandboxie folder.
         pub fn load(root: &Path) -> Result<Self> {
-            let path = crate::install::wide(root.join("SbieDll.dll").as_os_str());
+            let path = gd_common::win::wide(root.join("SbieDll.dll"));
             // SAFETY: valid null-terminated path; the module is released on drop.
             let module = unsafe {
                 LoadLibraryExW(PCWSTR(path.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH)

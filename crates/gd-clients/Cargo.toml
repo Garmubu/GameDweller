@@ -10,6 +10,7 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+gd-common.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

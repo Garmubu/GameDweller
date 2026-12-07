@@ -57,10 +57,6 @@ impl FileCheck {
     pub fn excludes_everything(&self, file_count: usize) -> bool {
         file_count > 0 && self.excluded.len() >= file_count
     }
-
-    pub fn highest_severity(&self) -> Option<Severity> {
-        self.findings.iter().map(|flag| flag.severity).max()
-    }
 }
 
 fn file_name(path: &str) -> &str {
@@ -237,7 +233,10 @@ mod tests {
             ("Game/readme.txt.scr", 300_000),
         ]));
         assert_eq!(codes(&check), ["double_extension", "double_extension"]);
-        assert_eq!(check.highest_severity(), Some(Severity::Critical));
+        assert_eq!(
+            check.findings.iter().map(|flag| flag.severity).max(),
+            Some(Severity::Critical)
+        );
         assert_eq!(check.excluded, [1, 2]);
     }
 

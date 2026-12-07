@@ -13,6 +13,12 @@ use tokio::sync::RwLock;
 
 use crate::error::StartupError;
 
+/// The activity log keeps the last 180 days.
+const ACTIVITY_RETENTION_MS: i64 = 180 * 24 * 3600 * 1000;
+/// Metadata expired for more than 30 days is removed at startup (until then it is shown
+/// when the sources cannot be reached).
+const CACHE_GRACE_MS: i64 = 30 * 24 * 3600 * 1000;
+
 /// File name of the SQLite database inside the application data folder.
 const DATABASE_FILE: &str = "gamedweller.db";
 
@@ -77,12 +83,15 @@ impl AppState {
             tracing::warn!(%error, "cannot save the initial settings");
         }
         let interrupted = gd_core::security_reports::fail_interrupted(&db).await?;
-        // The activity log keeps the last 180 days.
-        let retention_ms: i64 = 180 * 24 * 3600 * 1000;
-        if let Err(error) =
-            activity::prune_before(&db, gd_core::time::now_ms() - retention_ms).await
-        {
+        let now = gd_core::time::now_ms();
+        if let Err(error) = activity::prune_before(&db, now - ACTIVITY_RETENTION_MS).await {
             tracing::warn!(%error, "could not prune the activity log");
+        }
+        // Expired metadata still serves offline; entries expired long ago are removed.
+        if let Err(error) =
+            gd_core::metadata_cache::purge_expired_before(&db, now - CACHE_GRACE_MS).await
+        {
+            tracing::warn!(%error, "could not purge the metadata cache");
         }
         if interrupted > 0 {
             tracing::warn!(interrupted, "analyses interrupted by the previous shutdown");

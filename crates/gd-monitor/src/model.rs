@@ -126,12 +126,7 @@ pub struct ProbeResult {
 }
 
 /// Current time in milliseconds since the Unix epoch.
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
-}
+pub use gd_common::time::now_ms;
 
 #[cfg(test)]
 mod tests {

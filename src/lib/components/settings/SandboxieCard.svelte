@@ -6,7 +6,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
   let view = $state<SandboxieView | null>(null);
@@ -32,7 +32,7 @@
       view = await sandboxApi.install();
       notify('success', t('settings.security.sandboxie.installed'));
     } catch (err) {
-      notify('error', errorMessage(err), { durationMs: 0 });
+      notifyError(err, { durationMs: 0 });
       await load();
     } finally {
       installing = false;

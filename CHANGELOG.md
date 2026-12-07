@@ -7,6 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Instructions for AI coding assistants: `AGENTS.md`, with generated copies `CLAUDE.md`,
+  `GEMINI.md` and `.github/copilot-instructions.md` (`scripts/sync_agent_docs.py`, checked
+  by the CI).
+
+### Changed
+
+- Refactoring: dead code and unused dependencies removed; helpers written several times
+  now shared (new `gd-common` crate for time, locks, Windows strings and elevated starts;
+  shared indexer form parts, dialogs and error notifications in the interface).
+- The metadata cache drops, at startup, entries expired for more than 30 days.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

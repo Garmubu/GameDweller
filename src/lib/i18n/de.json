@@ -1,8 +1,4 @@
 {
-  "app": {
-    "name": "GameDweller",
-    "tagline": "Deine PC-Spielebibliothek"
-  },
   "nav": {
     "discover": "Entdecken",
     "library": "Bibliothek",
@@ -18,18 +14,11 @@
     "close": "Schließen",
     "delete": "Löschen",
     "edit": "Bearbeiten",
-    "add": "Hinzufügen",
     "test": "Testen",
     "retry": "Erneut versuchen",
     "loading": "Wird geladen…",
     "browse": "Durchsuchen…",
-    "default": "Standard",
-    "enabled": "Aktiviert",
-    "disabled": "Deaktiviert",
-    "yes": "Ja",
-    "no": "Nein",
     "unknown": "Unbekannt",
-    "comingSoon": "Dieser Bereich wird in einem späteren Entwicklungsschritt verfügbar sein.",
     "clear": "Leeren"
   },
   "errors": {
@@ -205,13 +194,6 @@
         "dark": "Dunkel",
         "light": "Hell",
         "system": "System"
-      },
-      "languages": {
-        "fr": "Français",
-        "en": "English",
-        "es": "Español",
-        "it": "Italiano",
-        "de": "Deutsch"
       }
     },
     "about": {
@@ -433,7 +415,6 @@
     "title": "Indexer",
     "subtitle": "Die von manuellen Suchen abgefragten Seiten: Definitionskatalog oder Torznab-Feeds.",
     "add": "Indexer hinzufügen",
-    "addTitle": "Indexer hinzufügen",
     "editTitle": "Indexer bearbeiten",
     "empty": "Kein Indexer",
     "emptyHint": "Füge mindestens eine Seite hinzu: Die Liste stammt aus dem Prowlarr-Projekt und aktualisiert sich selbst. GameDweller liefert standardmäßig keine mit.",

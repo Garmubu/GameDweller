@@ -12,6 +12,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use gd_common::sync::lock;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
@@ -74,12 +75,6 @@ impl Transmission {
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     /// Sends an RPC request and returns its `arguments`.
     async fn call(&self, method: &str, arguments: Value) -> ClientResult<Value> {
         let body = json!({ "method": method, "arguments": arguments });
@@ -94,7 +89,7 @@ impl Transmission {
             if !username.is_empty() || !password.is_empty() {
                 request = request.basic_auth(username, Some(password));
             }
-            if let Some(session) = self.lock().session.clone() {
+            if let Some(session) = lock(&self.state).session.clone() {
                 request = request.header(SESSION_HEADER, session);
             }
             let response = request.send().await?;
@@ -106,7 +101,7 @@ impl Transmission {
                     .filter(|value| !value.is_empty())
                     .ok_or_else(|| ClientError::Parse("no session id".into()))?
                     .to_owned();
-                self.lock().session = Some(session);
+                lock(&self.state).session = Some(session);
                 continue;
             }
             let response = match http::check(response) {
@@ -159,7 +154,7 @@ impl Transmission {
             }
             None => None,
         };
-        let mut state = self.lock();
+        let mut state = lock(&self.state);
         state.labels = labels;
         state.download_dir = download_dir;
         state.prepared = true;
@@ -167,7 +162,7 @@ impl Transmission {
     }
 
     async fn prepare(&self) -> ClientResult<()> {
-        if !self.lock().prepared {
+        if !lock(&self.state).prepared {
             self.session().await?;
         }
         Ok(())
@@ -333,7 +328,7 @@ impl TorrentClient for Transmission {
             TorrentSource::Magnet(link) => arguments["filename"] = json!(link),
         }
         let (labels, download_dir) = {
-            let state = self.lock();
+            let state = lock(&self.state);
             (state.labels, state.download_dir.clone())
         };
         if let Some(dir) = download_dir {

@@ -122,6 +122,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 pnpm check; pnpm lint; pnpm test
+python scripts/sync_agent_docs.py --check
 ```
 
 To use the **Test** feature from a development build, build the probe as well
@@ -131,6 +132,10 @@ See [docs/architecture.md](docs/architecture.md) for the code organisation,
 [docs/security-rules.md](docs/security-rules.md) for the security checks and rules,
 [docs/sandboxie.md](docs/sandboxie.md) for the Sandboxie integration and
 [docs/contributing.md](docs/contributing.md) for the Git workflow.
+
+Contributing with an AI coding assistant? [AGENTS.md](AGENTS.md) gives it the project, the
+commands and the rules; Claude Code, Gemini CLI and GitHub Copilot read the same text from
+`CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`.
 
 ## Roadmap
 

@@ -1,3 +1,5 @@
+import { errorMessage } from '$lib/utils/errors';
+
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
 export interface ToastAction {
@@ -33,4 +35,9 @@ export function notify(
     setTimeout(() => dismissToast(id), duration);
   }
   return id;
+}
+
+/** Shows the translated message of an error (thrown by a command or anything else). */
+export function notifyError(error: unknown, options: { durationMs?: number } = {}): number {
+  return notify('error', errorMessage(error), options);
 }

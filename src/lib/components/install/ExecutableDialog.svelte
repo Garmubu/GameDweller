@@ -6,7 +6,7 @@
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
   import { formatBytes } from '$lib/utils/format';
 
@@ -67,7 +67,7 @@
       onsaved();
       onclose();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       saving = false;
     }

@@ -24,11 +24,8 @@ pub enum TorrentPayload {
 
 /// HTTP client that does not follow redirects (see [`fetch_torrent`]).
 pub fn no_redirect_client() -> IndexerResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(concat!("GameDweller/", env!("CARGO_PKG_VERSION")))
+    crate::client_builder(Duration::from_secs(10), TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(TIMEOUT)
         .build()
         .map_err(|e| IndexerError::Network(e.to_string()))
 }

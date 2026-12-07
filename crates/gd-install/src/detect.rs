@@ -44,16 +44,6 @@ impl InstallerKind {
             InstallerKind::Zip | InstallerKind::SevenZip | InstallerKind::Rar
         )
     }
-
-    pub fn is_installer(self) -> bool {
-        matches!(
-            self,
-            InstallerKind::InnoSetup
-                | InstallerKind::Nsis
-                | InstallerKind::Msi
-                | InstallerKind::OtherInstaller
-        )
-    }
 }
 
 /// The detected release: its kind and the file (or folder) to process.

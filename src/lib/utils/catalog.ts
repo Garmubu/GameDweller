@@ -1,4 +1,8 @@
-import type { DefinitionMeta } from '$lib/api';
+import type { DefinitionMeta, IndexerTestResult } from '$lib/api';
+
+import { t } from '$lib/i18n/index.svelte';
+
+import { errorMessage, translateError } from './errors';
 
 /** Filters of the catalog of indexer definitions. */
 export interface CatalogFilter {
@@ -42,4 +46,16 @@ export function typeClass(kind: string): string {
   if (kind === 'public') return 'border-success/40 text-success';
   if (kind === 'private') return 'border-danger/40 text-danger';
   return 'border-warning/40 text-warning';
+}
+
+/** Result of an indexer test that could not run (the command itself failed). */
+export function failedTest(error: unknown): IndexerTestResult {
+  return { ok: false, message: errorMessage(error), code: null, detail: null, serverTitle: null, results: null };
+}
+
+/** Sentence of an indexer test: what the indexer answered, or the translated error. */
+export function testSentence(kind: string, result: IndexerTestResult): string {
+  if (!result.ok) return translateError(result.code, result.message ?? '', result.detail);
+  if (kind === 'cardigann') return t('catalog.testOk', { count: result.results ?? 0 });
+  return t('indexers.testOk', { server: result.serverTitle ?? 'Torznab' });
 }

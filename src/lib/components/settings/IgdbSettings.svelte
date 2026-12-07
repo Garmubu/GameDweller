@@ -6,7 +6,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
   const TWITCH_CONSOLE = 'https://dev.twitch.tv/console/apps/create';
@@ -61,7 +61,7 @@
       configured = (await servicesApi.igdbClear()).configured;
       notify('success', t('services.igdb.cleared'));
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     } finally {
       busy = null;
     }

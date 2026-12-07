@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
@@ -26,12 +27,6 @@ const INSTALLER_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
 
 /// Name of the temporary folder created in the library for extractions.
 const WORK_FOLDER: &str = ".gamedweller-work";
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 /// An installation in progress.
 pub struct InstallJob {

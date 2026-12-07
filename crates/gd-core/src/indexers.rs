@@ -45,8 +45,6 @@ impl IndexerSource {
     }
 }
 
-/// Kind of a Torznab feed.
-pub const KIND_TORZNAB: &str = "torznab";
 /// Kind of a site of the catalog.
 pub const KIND_CARDIGANN: &str = "cardigann";
 
@@ -172,10 +170,7 @@ fn default_true() -> bool {
 impl IndexerInput {
     /// Trims and validates the input.
     pub fn normalized(&self) -> CoreResult<IndexerInput> {
-        let name = self.name.trim().to_owned();
-        if name.is_empty() {
-            return Err(CoreError::Invalid("the indexer needs a name".into()));
-        }
+        let name = valid_name(&self.name)?;
         let url = self.url.trim().trim_end_matches('?').to_owned();
         let lower = url.to_ascii_lowercase();
         if !(lower.starts_with("http://") || lower.starts_with("https://")) || url.len() < 10 {
@@ -183,11 +178,7 @@ impl IndexerInput {
                 "the indexer URL must start with http:// or https://".into(),
             ));
         }
-        if !(1..=50).contains(&self.priority) {
-            return Err(CoreError::Invalid(
-                "the priority must be between 1 and 50".into(),
-            ));
-        }
+        check_priority(self.priority)?;
         Ok(IndexerInput {
             name,
             url,
@@ -197,6 +188,26 @@ impl IndexerInput {
             trusted: self.trusted,
             private: self.private,
         })
+    }
+}
+
+/// Trimmed name of an indexer; refused when empty.
+fn valid_name(name: &str) -> CoreResult<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(CoreError::Invalid("the indexer needs a name".into()));
+    }
+    Ok(name.to_owned())
+}
+
+/// Priorities go from 1 (first) to 50.
+fn check_priority(priority: i64) -> CoreResult<()> {
+    if (1..=50).contains(&priority) {
+        Ok(())
+    } else {
+        Err(CoreError::Invalid(
+            "the priority must be between 1 and 50".into(),
+        ))
     }
 }
 
@@ -234,10 +245,7 @@ pub struct CatalogInput {
 
 impl CatalogInput {
     pub fn normalized(&self) -> CoreResult<CatalogInput> {
-        let name = self.name.trim().to_owned();
-        if name.is_empty() {
-            return Err(CoreError::Invalid("the indexer needs a name".into()));
-        }
+        let name = valid_name(&self.name)?;
         let definition_id = self.definition_id.trim().to_owned();
         if definition_id.is_empty() || definition_id.contains(['/', '\\', '.']) {
             return Err(CoreError::Invalid("invalid definition id".into()));
@@ -252,11 +260,7 @@ impl CatalogInput {
                 url.push('/');
             }
         }
-        if !(1..=50).contains(&self.priority) {
-            return Err(CoreError::Invalid(
-                "the priority must be between 1 and 50".into(),
-            ));
-        }
+        check_priority(self.priority)?;
         Ok(CatalogInput {
             definition_id,
             name,
@@ -432,21 +436,6 @@ pub async fn list_enabled(db: &Database) -> CoreResult<Vec<Indexer>> {
         .collect())
 }
 
-pub async fn find_by_external_id(
-    db: &Database,
-    source: IndexerSource,
-    external_id: i64,
-) -> CoreResult<Option<Indexer>> {
-    let row: Option<IndexerRow> = sqlx::query_as(&format!(
-        "SELECT {COLUMNS} FROM indexers WHERE source = ?1 AND external_id = ?2"
-    ))
-    .bind(source.as_str())
-    .bind(external_id)
-    .fetch_optional(db.pool())
-    .await?;
-    Ok(row.map(Indexer::from))
-}
-
 pub async fn delete(db: &Database, id: i64) -> CoreResult<()> {
     let result = sqlx::query("DELETE FROM indexers WHERE id = ?1")
         .bind(id)
@@ -524,11 +513,6 @@ mod tests {
 
         set_enabled(&db, created.id, false).await.unwrap();
         assert_eq!(list_enabled(&db).await.unwrap().len(), 1);
-
-        let found = find_by_external_id(&db, IndexerSource::Prowlarr, 3)
-            .await
-            .unwrap();
-        assert_eq!(found.map(|i| i.name).as_deref(), Some("A"));
 
         delete(&db, created.id).await.unwrap();
         assert!(matches!(

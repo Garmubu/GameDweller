@@ -45,6 +45,9 @@ jobs:
       - name: Unit tests (Vitest)
         run: pnpm test
 
+      - name: Instruction files of the AI assistants up to date
+        run: python scripts/sync_agent_docs.py --check
+
   rust:
     name: Rust (fmt, clippy, test)
     runs-on: windows-latest

@@ -20,7 +20,7 @@
   import Spinner from '$lib/components/Spinner.svelte';
   import VirtualList from '$lib/components/VirtualList.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notifyError } from '$lib/stores/toasts.svelte';
   import { ACTIVITY_GROUPS, describeActivity, reportOf } from '$lib/utils/activity';
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime } from '$lib/utils/format';
@@ -65,7 +65,7 @@
       events = [...events, ...page];
       complete = page.length < PAGE_SIZE;
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       loadingMore = false;
     }
@@ -93,7 +93,7 @@
     try {
       report = await securityApi.get(id);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       openingReport = null;
     }

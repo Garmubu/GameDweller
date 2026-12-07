@@ -3,15 +3,21 @@
 
   import { listen } from '@tauri-apps/api/event';
 
-  import { type AfterInstall, libraryApi, type ScanReport, type UnknownFolder } from '$lib/api';
+  import {
+    type AfterInstall,
+    type AppSettings,
+    libraryApi,
+    type ScanReport,
+    type UnknownFolder,
+  } from '$lib/api';
   import AssociateFolderDialog from '$lib/components/games/AssociateFolderDialog.svelte';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { appState, saveSettings } from '$lib/stores/settings.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage, translateError } from '$lib/utils/errors';
+  import { appState, saveSettingsWithNotice } from '$lib/stores/settings.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
+  import { translateError } from '$lib/utils/errors';
   import { formatDateTime } from '$lib/utils/format';
 
   let folder = $state(appState.settings.libraryDir ?? '');
@@ -21,15 +27,10 @@
   let associating = $state<UnknownFolder | null>(null);
   let saving = $state(false);
 
-  async function save(patch: Parameters<typeof saveSettings>[0]) {
+  async function save(patch: Partial<AppSettings>) {
     saving = true;
     try {
-      await saveSettings(patch);
-      notify('success', t('common.saved'));
-      return true;
-    } catch (error) {
-      notify('error', errorMessage(error));
-      return false;
+      return await saveSettingsWithNotice(patch);
     } finally {
       saving = false;
     }
@@ -56,7 +57,7 @@
       const started = await libraryApi.scanStart();
       if (!started) notify('info', t('games.scanRunning'));
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     }
   }
 

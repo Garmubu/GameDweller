@@ -2,9 +2,8 @@
   import { installApi, type InstallStatus } from '$lib/api';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage } from '$lib/utils/errors';
-  import { formatBytes } from '$lib/utils/format';
+  import { notifyError } from '$lib/stores/toasts.svelte';
+    import { formatBytes } from '$lib/utils/format';
 
   interface Props {
     status: InstallStatus;
@@ -23,7 +22,7 @@
     try {
       await installApi.cancel(status.gameId);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     }
   }
 </script>
