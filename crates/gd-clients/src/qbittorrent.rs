@@ -200,7 +200,8 @@ impl QBittorrent {
             .send()
             .await?;
         match response.status().as_u16() {
-            200 => {
+            // qBittorrent 5.2 answers 204 (no content) where older versions said "Ok.".
+            200..=299 => {
                 let text = response.text().await?;
                 if text.trim().eq_ignore_ascii_case("Fails.") {
                     Err(ClientError::Auth)
@@ -241,7 +242,7 @@ impl QBittorrent {
             .send()
             .await?;
         match response.status().as_u16() {
-            200 => {}
+            200..=299 => {}
             401 | 403 => {
                 session.logged_in = false;
                 return Err(if self.config.username.is_some() {
@@ -560,6 +561,67 @@ mod tests {
         })
         .unwrap();
         assert!(matches!(client.test().await, Err(ClientError::Network(_))));
+    }
+
+    #[tokio::test]
+    async fn qbittorrent_5_2_answers_204_without_content() {
+        use crate::test_server::{Response, Server};
+        let server = Server::start(
+            |request| match request.path.split('?').next().unwrap_or("") {
+                "/api/v2/auth/login" => {
+                    if request.text().contains("password=secret") {
+                        Response::status(204).with_header("Set-Cookie", "SID=s52; path=/")
+                    } else {
+                        Response::status(401)
+                    }
+                }
+                _ if request.header("cookie") != Some("SID=s52") => Response::status(403),
+                "/api/v2/app/webapiVersion" => Response::text(200, "2.12.0"),
+                "/api/v2/app/version" => Response::text(200, "v5.2.0"),
+                "/api/v2/torrents/info" => Response::text(200, "[]"),
+                // every action without data: category, add, start, stop, priorities
+                _ => Response::status(204),
+            },
+        )
+        .await;
+        let client = QBittorrent::new(QBittorrentConfig {
+            url: server.url.clone(),
+            username: Some("admin".into()),
+            password: Some("secret".into()),
+            save_path: None,
+        })
+        .unwrap();
+        let info = client.test().await.unwrap();
+        assert_eq!(info.version, "v5.2.0");
+        client.ensure_category("gamedweller").await.unwrap();
+        let options = AddOptions {
+            category: "gamedweller".into(),
+            tags: vec!["gamedweller".into()],
+            stopped: true,
+            stop_after_metadata: false,
+            info_hash: None,
+        };
+        client
+            .add(
+                TorrentSource::Magnet("magnet:?xt=urn:btih:abc".into()),
+                &options,
+            )
+            .await
+            .unwrap();
+        client.set_file_priority("abc", &[0], 0).await.unwrap();
+        client.start("abc").await.unwrap();
+        client.stop("abc").await.unwrap();
+        assert!(client.statuses(&["abc".into()]).await.unwrap().is_empty());
+        client.remove("abc", false).await.unwrap();
+
+        let refused = QBittorrent::new(QBittorrentConfig {
+            url: server.url.clone(),
+            username: Some("admin".into()),
+            password: Some("wrong".into()),
+            save_path: None,
+        })
+        .unwrap();
+        assert_eq!(refused.test().await.map(|_| ()), Err(ClientError::Auth));
     }
 
     #[tokio::test]
