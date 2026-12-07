@@ -19,7 +19,9 @@
     "loading": "Cargando…",
     "browse": "Examinar…",
     "unknown": "Desconocido",
-    "clear": "Borrar"
+    "clear": "Borrar",
+    "copy": "Copiar",
+    "copied": "Copiado en el portapapeles."
   },
   "errors": {
     "generic": "Algo ha fallado.",
@@ -780,7 +782,31 @@
     "chooseExecutableHelp": "La prueba se repite con el programa elegido.",
     "skippedArchive": "{name} omitido: nada que instalar",
     "droppedFiles": "{count, plural, one {# archivo de enlace o nota de las carpetas contenedoras no copiado} other {# archivos de enlace o nota de las carpetas contenedoras no copiados}}",
-    "rootKept": "Carpetas contenedoras conservadas: no se encontró ningún programa del juego dentro."
+    "rootKept": "Carpetas contenedoras conservadas: no se encontró ningún programa del juego dentro.",
+    "registry": {
+      "title": "Registro ({count, plural, one {# cambio} other {# cambios}})",
+      "total": "({count} en total)",
+      "help": "El registro es la base de configuración de Windows. Los cambios hechos durante la prueba se quedan en la caja de arena y no afectan a su sistema.",
+      "detections": "Detecciones",
+      "category": {
+        "autostart": "Inicio automático",
+        "service": "Servicios",
+        "security_policy": "Políticas de seguridad",
+        "uninstall": "Información de desinstalación",
+        "file_association": "Asociaciones de archivos",
+        "game_setting": "Ajustes del juego",
+        "other": "Otros cambios"
+      },
+      "gameSettingHelp": "El juego guarda sus ajustes: es normal.",
+      "background": "Cambios habituales de Windows y de la caja de arena ({count})",
+      "backgroundHelp": "Estos cambios aparecen en todas las pruebas, sea cual sea el juego: Windows los hace al iniciar cualquier programa, Sandboxie al crear la caja de arena.",
+      "keyItself": "(clave)",
+      "defaultValue": "(valor predeterminado)",
+      "kind": {
+        "created": "creada",
+        "modified": "modificada"
+      }
+    }
   },
   "activity": {
     "subtitle": "Registro de todo lo que hace GameDweller.",

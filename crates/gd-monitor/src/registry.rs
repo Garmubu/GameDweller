@@ -27,7 +27,8 @@ pub struct BackgroundPattern {
     /// Key pattern (`HKCU\Software\…\MuiCache\*`): `*` stands for any text, `{SID}` for a
     /// security identifier (`S-1-5-21-…`). Case is ignored.
     pub key: String,
-    /// Value name pattern; without it, the key and all its values match.
+    /// Value name pattern; without it, all the values of the key match. The key itself
+    /// always matches.
     #[serde(default)]
     pub value: Option<String>,
     /// Keys under the pattern that are not background (`…\Explorer\*` but not `…\Run`).
@@ -116,9 +117,8 @@ impl BackgroundPattern {
             return false;
         }
         match (&self.value, value) {
-            (None, _) => true,
             (Some(pattern), Some(value)) => glob_match(pattern, value),
-            (Some(_), None) => false,
+            (None, _) | (Some(_), None) => true,
         }
     }
 }
@@ -198,9 +198,9 @@ fn is_game_setting(key: &str, game: &str) -> bool {
     })
 }
 
-/// Category of a change, from its key (`game` is the title of the game). Autostart,
-/// services, security policies and uninstall information are recognised before the
-/// background list, so that they are never taken for background noise.
+/// Category of a change, from its key (`game` is the title of the game). Autostart keys and
+/// services are recognised before the background list, so that they are never taken for
+/// background noise (Sandboxie itself sets a few policies in every box).
 pub fn category(key: &str, value: Option<&str>, game: &str) -> RegistryCategory {
     let lower = key.to_lowercase();
     let has = |part: &str| lower.contains(part);
@@ -222,14 +222,14 @@ pub fn category(key: &str, value: Option<&str>, game: &str) -> RegistryCategory 
     if lower.starts_with("hklm\\system\\currentcontrolset\\services\\") {
         return RegistryCategory::Service;
     }
+    if baseline().iter().any(|pattern| pattern.matches(key, value)) {
+        return RegistryCategory::Background;
+    }
     if has("\\policies\\") || has("\\windows defender") || has("\\firewallpolicy") {
         return RegistryCategory::SecurityPolicy;
     }
     if has("\\currentversion\\uninstall\\") {
         return RegistryCategory::Uninstall;
-    }
-    if baseline().iter().any(|pattern| pattern.matches(key, value)) {
-        return RegistryCategory::Background;
     }
     let classes = (lower.starts_with("hkcu\\software\\classes\\")
         || lower.starts_with("hklm\\software\\classes\\"))
@@ -421,6 +421,58 @@ mod tests {
         assert_eq!(
             generalize_sids(r"HKLM\SOFTWARE\X\S-1-5-21-1-2-3-1001\S-1-5-21-1-2-3-1001_Classes"),
             r"HKLM\SOFTWARE\X\{SID}\{SID}_Classes"
+        );
+    }
+
+    #[test]
+    fn the_settings_of_sandboxie_are_background() {
+        // Measured on the GitHub runner with a program that does nothing.
+        let measured = [
+            (
+                r"HKCU\software\Microsoft\Windows\CurrentVersion\Explorer\BrowseNewProcess",
+                Some("BrowseNewProcess"),
+            ),
+            (
+                r"HKCU\software\Microsoft\Windows\CurrentVersion\Shell Extensions\Cached",
+                Some(
+                    "{289AF617-1CC3-42A6-926C-E6A863F0E3BA} {ADD8BA80-002B-11D0-8F0F-00C04FD7D062} 0xFFFF",
+                ),
+            ),
+            (r"HKCU\software\SandboxAutoExec", Some("")),
+            (
+                r"HKLM\software\Classes\Unknown\shell\Open\command",
+                Some("DelegateExecute"),
+            ),
+            (r"HKLM\software\microsoft\ole", Some("EnableDCOM")),
+            (r"HKLM\software\policies\microsoft\Edge", None),
+            (
+                r"HKLM\software\policies\microsoft\Edge",
+                Some("StartupBoostEnabled"),
+            ),
+            (
+                r"HKLM\software\policies\microsoft\windows\Installer",
+                Some("Logging"),
+            ),
+            (
+                r"HKLM\software\policies\microsoft\windows\WinRM\Client",
+                Some("AllowNegotiate"),
+            ),
+        ];
+        for (key, value) in measured {
+            assert_eq!(
+                category(key, value, "Game"),
+                RegistryCategory::Background,
+                "{key} {value:?}"
+            );
+        }
+        // Another policy under the same key is not background.
+        assert_eq!(
+            category(
+                r"HKLM\software\policies\microsoft\Edge",
+                Some("ExtensionInstallForcelist"),
+                "Game"
+            ),
+            RegistryCategory::SecurityPolicy
         );
     }
 
