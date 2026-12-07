@@ -27,6 +27,9 @@ pub enum Source {
     ProcessAccess,
     Message,
     Resource,
+    /// Network activity of one program, or a sequence of network attempts (see
+    /// [`crate::network`]).
+    NetworkActivity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +65,13 @@ pub struct Rule {
     pub threshold: Option<f64>,
     #[serde(default)]
     pub exclude: Vec<String>,
+    /// The observation carries at least one of these tags (program of the game, system
+    /// tool, destination of the indicator list…).
+    #[serde(default)]
+    pub tag: Vec<String>,
+    /// The observation carries none of these tags.
+    #[serde(default)]
+    pub not_tag: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,7 +112,10 @@ pub fn parse_rules(text: &str) -> Result<Vec<Rule>, RuleError> {
         lower(&mut rule.value);
         lower(&mut rule.data);
         lower(&mut rule.exclude);
+        lower(&mut rule.tag);
+        lower(&mut rule.not_tag);
         let has_condition = !(rule.image.is_empty()
+            && rule.tag.is_empty()
             && rule.command_line.is_empty()
             && rule.path.is_empty()
             && rule.extension.is_empty()
@@ -144,6 +157,8 @@ pub struct Observation {
     pub data: String,
     pub code: Option<u32>,
     pub metric: Option<(String, f64)>,
+    /// Facts established by the analysis (`game`, `system_tool`, `indicator`…).
+    pub tags: Vec<String>,
     /// Evidence shown in the report.
     pub evidence: Value,
 }
@@ -160,6 +175,7 @@ impl Observation {
             data: String::new(),
             code: None,
             metric: None,
+            tags: Vec::new(),
             evidence,
         }
     }
@@ -274,6 +290,16 @@ impl Rule {
             if name != metric || *measured < self.threshold.unwrap_or(0.0) {
                 return false;
             }
+        }
+        if !self.tag.is_empty() && !self.tag.iter().any(|tag| observation.tags.contains(tag)) {
+            return false;
+        }
+        if self
+            .not_tag
+            .iter()
+            .any(|tag| observation.tags.contains(tag))
+        {
+            return false;
         }
         if !self.exclude.is_empty() {
             let haystacks = [

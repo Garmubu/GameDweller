@@ -123,17 +123,17 @@ mod imp {
     use ferrisetw::schema_locator::SchemaLocator;
     use ferrisetw::trace::{KernelTrace, UserTrace};
     use gd_common::sync::lock;
+    use gd_common::win::process_image;
     use gd_sandbox::api::SbieApi;
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::{
-        GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        QueryFullProcessImageNameW,
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
     };
-    use windows::core::{BOOL, PWSTR};
+    use windows::core::BOOL;
 
     use super::*;
     use crate::model::now_ms;
@@ -161,22 +161,6 @@ mod imp {
         unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
             .ok()
             .map(Process)
-    }
-
-    fn image_path(process: &Process) -> Option<String> {
-        let mut buffer = vec![0u16; 1024];
-        let mut size = buffer.len() as u32;
-        // SAFETY: the size is given in characters.
-        unsafe {
-            QueryFullProcessImageNameW(
-                process.0,
-                PROCESS_NAME_WIN32,
-                PWSTR(buffer.as_mut_ptr()),
-                &raw mut size,
-            )
-        }
-        .ok()?;
-        Some(String::from_utf16_lossy(&buffer[..size as usize]))
     }
 
     fn filetime_ms(time: &FILETIME) -> u64 {
@@ -313,9 +297,7 @@ mod imp {
         if lock(state).known.contains(&target_pid) {
             return;
         }
-        let target_image = open_process(target_pid)
-            .and_then(|process| image_path(&process))
-            .unwrap_or_default();
+        let target_image = process_image(target_pid).unwrap_or_default();
         lock(state).push_event(MonitorEvent::ProcessAccess {
             time: now_ms(),
             pid,
@@ -416,7 +398,7 @@ mod imp {
                     };
                     let image = images
                         .entry(*pid)
-                        .or_insert_with(|| image_path(&process).unwrap_or_default())
+                        .or_insert_with(|| process_image(*pid).unwrap_or_default())
                         .clone();
                     if let Some((cpu_ms, working_set)) = cpu_and_memory(&process) {
                         samples.push(ResourceSample {

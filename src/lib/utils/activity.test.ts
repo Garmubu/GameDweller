@@ -35,6 +35,9 @@ describe('describeActivity', () => {
     expect(describeActivity(event('installation', { title: 'Hades', cancelled: true }), t, tOr)).toBe(
       'activity.message.installation_cancelled {"title":"Hades"}',
     );
+    expect(
+      describeActivity(event('sandbox_test', { release: 'Hades-GRP', verdict: 'nothing_detected', shortened: true }), t, tOr),
+    ).toBe('activity.message.sandbox_test_shortened {"release":"Hades-GRP","verdict":"verdict.sandbox.nothing_detected"}');
   });
 
   it('describes indexer changes, excluded files and errors', () => {

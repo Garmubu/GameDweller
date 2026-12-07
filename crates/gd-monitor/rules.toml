@@ -13,9 +13,24 @@
 #   code          Sandboxie message numbers
 #   metric        computed measure (resource rules), compared to `threshold`
 #   exclude       substrings that cancel the match (path, command line or value data)
+#   tag           facts established by the analysis, at least one present (see below)
+#   not_tag       facts that cancel the match
 #
 # Sources: process, file, registry, registry_key, dns, network, process_access, message,
-# resource.
+# resource, network_activity (network activity of one program, or a sequence).
+#
+# Tags of the network observations (dns, network, message 1307, network_activity):
+#   game          the program is in the game folder or in the downloaded files
+#   system_tool   powershell, cmd, rundll32, mshta, wscript, cscript, certutil, bitsadmin,
+#                 regsvr32
+#   temp_program  the program runs from a temporary folder or from AppData
+#   other         any other program
+#   indicator     the destination is in network-indicators.toml
+#   direct_ip     connection to a public address without any name resolution before it
+#   private       local network or loopback address
+#   burst         more than 20 distinct destinations within one minute (network_activity)
+#   then_execute  network attempt, then a new program or script written in the box is
+#                 executed (network_activity)
 #
 # The verdict is "malicious" with at least one critical detection, "suspicious" with high
 # or medium detections, "nothing detected" otherwise. Info detections never change the
@@ -368,23 +383,46 @@ description.en = "Program or script dropped in AppData or ProgramData"
 # Network
 # ----------------------------------------------------------------------------------------
 
+# Internet access is blocked during the test. What matters is which program tried to
+# reach the network and where: a game contacting its publisher or Steam is common.
+
+[[rules]]
+id = "game_network"
+category = "network"
+severity = "info"
+source = "network_activity"
+tag = ["game"]
+description.fr = "Le jeu a tenté d'accéder à Internet (bloqué pendant le test)"
+description.en = "The game tried to reach the Internet (blocked during the test)"
+
+[[rules]]
+id = "game_direct_ip"
+category = "network"
+severity = "medium"
+source = "network"
+tag = ["direct_ip"]
+not_tag = ["other", "system_tool", "temp_program"]
+description.fr = "Le jeu a tenté de joindre une adresse IP publique sans résolution de nom"
+description.en = "The game tried to reach a public IP address without resolving a name"
+
 [[rules]]
 id = "dns_query"
 category = "network"
 severity = "medium"
 source = "dns"
+not_tag = ["game", "system_tool", "temp_program"]
 exclude = ["localhost", ".local"]
-description.fr = "Tentative de résolution DNS (accès Internet bloqué pendant le test)"
-description.en = "DNS resolution attempt (Internet access blocked during the test)"
+description.fr = "Résolution DNS par un programme extérieur au jeu (accès Internet bloqué pendant le test)"
+description.en = "DNS resolution by a program outside the game (Internet access blocked during the test)"
 
 [[rules]]
 id = "network_connection"
 category = "network"
 severity = "medium"
 source = "network"
-exclude = ["127.0.0.1", "::1"]
-description.fr = "Tentative de connexion réseau (bloquée pendant le test)"
-description.en = "Network connection attempt (blocked during the test)"
+not_tag = ["game", "system_tool", "temp_program", "private"]
+description.fr = "Tentative de connexion par un programme extérieur au jeu (bloquée pendant le test)"
+description.en = "Connection attempt by a program outside the game (blocked during the test)"
 
 [[rules]]
 id = "internet_blocked"
@@ -392,8 +430,54 @@ category = "network"
 severity = "medium"
 source = "message"
 code = [1307]
-description.fr = "Accès à Internet bloqué par Sandboxie"
-description.en = "Internet access blocked by Sandboxie"
+not_tag = ["game", "system_tool", "temp_program"]
+description.fr = "Accès à Internet bloqué par Sandboxie pour un programme extérieur au jeu"
+description.en = "Internet access blocked by Sandboxie for a program outside the game"
+
+[[rules]]
+id = "network_burst"
+category = "network"
+severity = "medium"
+source = "network_activity"
+tag = ["burst"]
+description.fr = "Plus de 20 destinations réseau différentes en moins d'une minute"
+description.en = "More than 20 different network destinations within one minute"
+
+[[rules]]
+id = "network_indicator"
+category = "network"
+severity = "high"
+source = "dns"
+tag = ["indicator"]
+description.fr = "Destination souvent utilisée par des programmes malveillants (site de partage de texte, raccourcisseur d'adresse, DNS dynamique, tunnel, webhook, API Telegram, service d'adresse IP publique)"
+description.en = "Destination often used by malicious programs (paste site, URL shortener, dynamic DNS, tunnel, webhook, Telegram API, public IP service)"
+
+[[rules]]
+id = "network_system_tool"
+category = "network"
+severity = "high"
+source = "network_activity"
+tag = ["system_tool"]
+description.fr = "Accès au réseau par un outil système (PowerShell, cmd, rundll32, mshta, wscript…)"
+description.en = "Network access by a system tool (PowerShell, cmd, rundll32, mshta, wscript…)"
+
+[[rules]]
+id = "network_temp_program"
+category = "network"
+severity = "high"
+source = "network_activity"
+tag = ["temp_program"]
+description.fr = "Accès au réseau par un programme lancé depuis un dossier temporaire ou AppData"
+description.en = "Network access by a program started from a temporary folder or AppData"
+
+[[rules]]
+id = "network_then_execute"
+category = "network"
+severity = "critical"
+source = "network_activity"
+tag = ["then_execute"]
+description.fr = "Accès au réseau suivi de l'exécution d'un nouveau programme ou script écrit dans la boîte"
+description.en = "Network access followed by the execution of a new program or script written in the box"
 
 # ----------------------------------------------------------------------------------------
 # Blocked actions reported by Sandboxie

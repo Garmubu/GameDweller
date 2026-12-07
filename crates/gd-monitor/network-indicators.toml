@@ -1,0 +1,117 @@
+# Destinations often used by malicious programs: an isolated test reports a name resolved
+# by a program of the box when it is one of these names or one of their sub-domains.
+#
+# The list stays short and local (no download): each category groups services that a
+# game has little reason to contact, and that malicious programs use to fetch a payload,
+# hide their server or send stolen data. Only the host name is visible during a test (no
+# path), so a whole service is listed even when only a part of it is misused (Discord
+# webhooks).
+#
+# Lower-case host names, without scheme or path. Every category is named in
+# docs/security-rules.md.
+
+# Text sharing sites (payloads and addresses stored as text).
+paste_site = [
+    "pastebin.com",
+    "paste.ee",
+    "hastebin.com",
+    "ghostbin.co",
+    "rentry.co",
+    "rentry.org",
+    "controlc.com",
+    "privatebin.net",
+    "pastecode.io",
+    "justpaste.it",
+    "paste.rs",
+    "dpaste.org",
+    "dpaste.com",
+    "0bin.net",
+]
+
+# Link shorteners (hide the real destination).
+url_shortener = [
+    "bit.ly",
+    "tinyurl.com",
+    "is.gd",
+    "v.gd",
+    "cutt.ly",
+    "rb.gy",
+    "goo.gl",
+    "shorturl.at",
+    "tiny.cc",
+    "ow.ly",
+    "t.ly",
+    "rebrand.ly",
+    "s.id",
+]
+
+# Dynamic DNS (home servers whose address changes).
+dynamic_dns = [
+    "duckdns.org",
+    "no-ip.com",
+    "no-ip.org",
+    "no-ip.biz",
+    "noip.com",
+    "ddns.net",
+    "hopto.org",
+    "zapto.org",
+    "sytes.net",
+    "servebeer.com",
+    "serveftp.com",
+    "myftp.biz",
+    "myftp.org",
+    "dynu.net",
+    "dyndns.org",
+    "afraid.org",
+    "3utilities.com",
+    "chickenkiller.com",
+    "linkpc.net",
+    "kozow.com",
+]
+
+# Tunnels exposing a local server on the Internet.
+tunnel = [
+    "ngrok.io",
+    "ngrok.app",
+    "ngrok-free.app",
+    "ngrok-free.dev",
+    "trycloudflare.com",
+    "serveo.net",
+    "localhost.run",
+    "loca.lt",
+    "portmap.io",
+    "pinggy.io",
+    "localtonet.com",
+]
+
+# Discord (webhooks receive stolen data; only the host name is visible).
+discord_webhook = [
+    "discord.com",
+    "discordapp.com",
+]
+
+# Telegram bot interface (sends stolen data to a chat).
+telegram_api = [
+    "api.telegram.org",
+]
+
+# Services returning the public IP address (location of the victim).
+public_ip_service = [
+    "ipify.org",
+    "ipinfo.io",
+    "icanhazip.com",
+    "ifconfig.me",
+    "ifconfig.co",
+    "ip-api.com",
+    "checkip.amazonaws.com",
+    "checkip.dyndns.org",
+    "myexternalip.com",
+    "wtfismyip.com",
+    "ipecho.net",
+    "ident.me",
+    "api.myip.com",
+    "ipapi.co",
+    "ipwho.is",
+    "geoplugin.net",
+    "freegeoip.app",
+]

@@ -718,7 +718,50 @@
     "deleteDownloadTitle": "Eliminare questo download?",
     "deleteDownloadMessage": "Il torrent viene rimosso dal client e i suoi file vengono eliminati dal disco.",
     "downloadDeleted": "Download eliminato.",
-    "searchAnother": "Cerca un'altra release"
+    "searchAnother": "Cerca un'altra release",
+    "finishNow": "Termina il test ora",
+    "finishNowTitle": "Terminare il test ora?",
+    "finishDuringInstall": "L'installazione non è terminata; il gioco non verrà eseguito durante il test.",
+    "finishHelp": "Alcuni programmi dannosi aspettano diversi minuti prima di agire. Un test abbreviato riduce le probabilità di rilevarli.",
+    "finishing": "Fine del test richiesta: il gioco viene chiuso, poi segue una breve osservazione a riposo.",
+    "shortened": "Test abbreviato: gioco eseguito per {run} sui {planned} previsti",
+    "installInterrupted": "Installazione interrotta: il gioco non è stato eseguito.",
+    "endReason": "Fine dell'esecuzione",
+    "endReasons": {
+      "duration_elapsed": "durata prevista trascorsa",
+      "all_processes_exited": "il gioco si è chiuso (nessuno dei suoi programmi è rimasto nella sandbox)",
+      "finish_requested": "arresto richiesto"
+    },
+    "openedByInstaller": "Gioco aperto dal programma di installazione",
+    "network": {
+      "title": "Rete",
+      "blocked": "Durante il test Sandboxie bloccava l'accesso a Internet: nessuna connessione è andata a buon fine.",
+      "unknownProgram": "Programma sconosciuto",
+      "roles": {
+        "game": "gioco",
+        "system_tool": "strumento di sistema",
+        "temp_program": "cartella temporanea",
+        "other": "altro programma"
+      },
+      "summary": {
+        "game": "Il gioco ha tentato di accedere a Internet. È comune: aggiornamenti, statistiche, servizi della piattaforma.",
+        "system_tool": "Uno strumento di sistema ha tentato di accedere alla rete: comportamento frequente dei programmi dannosi.",
+        "temp_program": "Un programma avviato da una cartella temporanea o da AppData ha tentato di accedere alla rete.",
+        "other": "Un programma esterno alla cartella del gioco ha tentato di accedere alla rete."
+      },
+      "destinations": "{count, plural, =0 {Destinazione sconosciuta} one {# destinazione} other {# destinazioni}}",
+      "blockedCount": "{count, plural, one {# accesso bloccato da Sandboxie} other {# accessi bloccati da Sandboxie}}",
+      "directIp": "indirizzo IP senza risoluzione del nome",
+      "indicators": {
+        "paste_site": "sito di condivisione di testo",
+        "url_shortener": "accorciatore di link",
+        "dynamic_dns": "DNS dinamico",
+        "tunnel": "tunnel",
+        "discord_webhook": "Discord (webhook)",
+        "telegram_api": "API di Telegram",
+        "public_ip_service": "servizio di indirizzo IP pubblico"
+      }
+    }
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",
@@ -782,7 +825,8 @@
       "indexer_deleted": "Indexer {name} eliminato",
       "prowlarr_sync": "Sincronizzazione con Prowlarr: {added} aggiunti, {updated} modificati, {removed} rimossi",
       "game_released": "{title} è uscito",
-      "library_scan": "Analisi della cartella dei giochi: {added} aggiunti, {missing} scomparsi, {unknown} non riconosciuti"
+      "library_scan": "Analisi della cartella dei giochi: {added} aggiunti, {missing} scomparsi, {unknown} non riconosciuti",
+      "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}"
     }
   },
   "catalog": {

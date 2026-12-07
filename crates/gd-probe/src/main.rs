@@ -2,7 +2,9 @@
 //!
 //! * `gd-probe install …` runs inside the Sandboxie box: it performs the real
 //!   installation procedure (`gd-install`, as in production), then launches the detected
-//!   main executable for the execution phase.
+//!   main executable for the execution phase (or observes it when the installer already
+//!   started it). The phase ends after `--run-secs`, or earlier when the application writes
+//!   a [`FINISH_FILE`] next to the result.
 //! * `gd-probe monitor …` runs elevated outside the box and records the behaviour of the
 //!   box processes (ETW, resource usage, Sandboxie messages).
 //!
@@ -12,11 +14,14 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use gd_install::{InstallMode, InstallRequest};
-use gd_monitor::model::{ProbeError, ProbeInstall, ProbeResult, now_ms};
+use gd_monitor::model::{FINISH_FILE, ProbeError, ProbeInstall, ProbeResult, RunEndReason, now_ms};
+
+/// Time given to a setup program to start the game once it has ended.
+const INSTALLER_GAME_WAIT: Duration = Duration::from_secs(10);
 
 /// Command line options: `--name value` pairs (repeatable).
 struct Options(HashMap<String, Vec<String>>);
@@ -111,6 +116,9 @@ fn install(options: &Options) -> Result<()> {
     write_json(&result_path, &result)?;
     let outcome = gd_install::install(&request, &gd_install::progress::Silent);
     result.install_finished_at = Some(now_ms());
+    let ran_installer = outcome
+        .as_ref()
+        .is_ok_and(|outcome| outcome.ran_installer());
     let executable = match outcome {
         Ok(outcome) => {
             let best = outcome.executables.best().map(|exe| exe.path.clone());
@@ -133,13 +141,30 @@ fn install(options: &Options) -> Result<()> {
     write_json(&result_path, &result)?;
 
     if let Some(executable) = executable {
+        // A setup program may start the game itself: a second instance would often
+        // refuse to start, so the running one is observed instead.
+        let wait = if ran_installer {
+            INSTALLER_GAME_WAIT
+        } else {
+            Duration::ZERO
+        };
+        result.opened_by_installer = game_started_within(&request.target, wait);
         result.run_started_at = Some(now_ms());
         write_json(&result_path, &result)?;
-        match game::run(
-            &executable,
-            Duration::from_secs(options.seconds("run-secs", 180)),
-        ) {
-            Ok(still_running) => result.still_running = still_running,
+        let finish = result_path.with_file_name(FINISH_FILE);
+        let duration = Duration::from_secs(options.seconds("run-secs", 180));
+        let launched = if result.opened_by_installer {
+            Ok(None)
+        } else {
+            game::launch(&executable).map(Some)
+        };
+        match launched {
+            Ok(launched) => {
+                let reason = wait_for_end(&finish, duration);
+                let launched_running = game::stop(launched);
+                result.still_running = stop_programs_in(&request.target) || launched_running;
+                result.end_reason = Some(reason);
+            }
             Err(error) => result.run_error = Some(format!("{error:#}")),
         }
         result.run_finished_at = Some(now_ms());
@@ -148,10 +173,66 @@ fn install(options: &Options) -> Result<()> {
     write_json(&result_path, &result)
 }
 
+/// Programs of `folder` running (other than the probe).
+fn running_in(folder: &Path) -> Vec<u32> {
+    use gd_common::win::{path_in_folder, process_image, processes};
+
+    let own = std::process::id();
+    let folder = folder.display().to_string();
+    processes()
+        .into_iter()
+        .map(|(pid, _)| pid)
+        .filter(|pid| *pid != own)
+        .filter(|pid| process_image(*pid).is_some_and(|image| path_in_folder(&image, &folder)))
+        .collect()
+}
+
+/// Stops the programs of the game folder. Returns whether some were running.
+fn stop_programs_in(folder: &Path) -> bool {
+    let running = running_in(folder);
+    for pid in &running {
+        gd_common::win::terminate_process(*pid);
+    }
+    !running.is_empty()
+}
+
+/// Whether a program of the game folder runs, checked until `wait` elapses.
+fn game_started_within(folder: &Path, wait: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if !running_in(folder).is_empty() {
+            return true;
+        }
+        if started.elapsed() >= wait {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// The end of the execution phase asked by the application, if any.
+fn finish_reason(path: &Path) -> Option<RunEndReason> {
+    RunEndReason::parse(&std::fs::read_to_string(path).ok()?)
+}
+
+/// Waits until `duration` elapses or the application asks to end the phase.
+fn wait_for_end(finish: &Path, duration: Duration) -> RunEndReason {
+    let started = Instant::now();
+    loop {
+        if let Some(reason) = finish_reason(finish) {
+            return reason;
+        }
+        if started.elapsed() >= duration {
+            return RunEndReason::DurationElapsed;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
 #[cfg(windows)]
 mod game {
     use std::path::Path;
-    use std::time::{Duration, Instant};
+    use std::process::Child;
 
     use anyhow::{Context, Result};
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -169,13 +250,18 @@ mod game {
         }
     }
 
-    /// Runs the game for `duration`, then stops its process tree. Returns whether it
-    /// was still running.
-    pub fn run(executable: &Path, duration: Duration) -> Result<bool> {
+    /// The started game and the job holding its process tree.
+    pub struct Launched {
+        child: Child,
+        job: Option<Job>,
+    }
+
+    /// Starts the game in a job, so that its whole process tree can be stopped.
+    pub fn launch(executable: &Path) -> Result<Launched> {
         use std::os::windows::io::AsRawHandle;
 
         let directory = executable.parent().unwrap_or(executable);
-        let mut child = std::process::Command::new(executable)
+        let child = std::process::Command::new(executable)
             .current_dir(directory)
             .env("__COMPAT_LAYER", "RunAsInvoker")
             .spawn()
@@ -188,32 +274,38 @@ mod game {
             // SAFETY: valid job and process handles.
             let _ = unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) };
         }
-        let started = Instant::now();
-        while started.elapsed() < duration {
-            if child.try_wait()?.is_some() && job.is_none() {
-                return Ok(false);
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-        let still_running = child.try_wait()?.is_none();
-        if let Some(job) = &job {
+        Ok(Launched { child, job })
+    }
+
+    /// Stops the launched game and its process tree. Returns whether it was running.
+    pub fn stop(launched: Option<Launched>) -> bool {
+        let Some(mut launched) = launched else {
+            return false;
+        };
+        let running = matches!(launched.child.try_wait(), Ok(None));
+        if let Some(job) = &launched.job {
             // SAFETY: valid job handle.
             let _ = unsafe { TerminateJobObject(job.0, 1) };
         }
-        let _ = child.kill();
-        Ok(still_running)
+        let _ = launched.child.kill();
+        running
     }
 }
 
 #[cfg(not(windows))]
 mod game {
     use std::path::Path;
-    use std::time::Duration;
 
     use anyhow::{Result, bail};
 
-    pub fn run(_executable: &Path, _duration: Duration) -> Result<bool> {
+    pub enum Launched {}
+
+    pub fn launch(_executable: &Path) -> Result<Launched> {
         bail!("games can only be started on Windows")
+    }
+
+    pub fn stop(_launched: Option<Launched>) -> bool {
+        false
     }
 }
 
@@ -381,5 +473,71 @@ mod tests {
         assert!(options.get("target").is_err());
         assert!(Options::parse(["oops"].into_iter().map(String::from)).is_err());
         assert!(Options::parse(["--source"].into_iter().map(String::from)).is_err());
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gd-probe-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_application_ends_the_execution_phase() {
+        let dir = temp_dir("finish");
+        let finish = dir.join(FINISH_FILE);
+        assert_eq!(
+            wait_for_end(&finish, Duration::from_millis(10)),
+            RunEndReason::DurationElapsed
+        );
+        std::fs::write(&finish, "all_processes_exited").unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            wait_for_end(&finish, Duration::from_secs(60)),
+            RunEndReason::AllProcessesExited
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+        std::fs::write(&finish, "finish_requested").unwrap();
+        assert_eq!(finish_reason(&finish), Some(RunEndReason::FinishRequested));
+        // A partly written signal is read again later.
+        std::fs::write(&finish, "").unwrap();
+        assert_eq!(finish_reason(&finish), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_game_folder_runs_nothing() {
+        let dir = temp_dir("empty");
+        assert!(!game_started_within(&dir, Duration::ZERO));
+        assert!(!stop_programs_in(&dir));
+        assert!(!game::stop(None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Program used as a "game" started by an installer (see below).
+    #[test]
+    fn sleeps_when_asked() {
+        if std::env::var_os("GD_PROBE_TEST_SLEEP").is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_game_started_by_the_installer_is_observed_then_stopped() {
+        let dir = temp_dir("installer-game");
+        let game = dir.join("game.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &game).unwrap();
+        let mut child = std::process::Command::new(&game)
+            .args(["tests::sleeps_when_asked", "--exact"])
+            .env("GD_PROBE_TEST_SLEEP", "1")
+            .spawn()
+            .unwrap();
+        assert!(game_started_within(&dir, Duration::from_secs(10)));
+        assert!(stop_programs_in(&dir));
+        let status = child.wait().unwrap();
+        assert!(!status.success());
+        assert!(!game_started_within(&dir, Duration::ZERO));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

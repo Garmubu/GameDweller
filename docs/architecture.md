@@ -128,12 +128,23 @@ are rebased on the new folder (the files are not moved) and the folder is read a
    Sandboxie service to log its messages to the test folder;
 3. `gd-probe install` is started in the box with `Start.exe`: it runs the real
    installation (`gd-install`), writes its result inside the box, then runs the main
-   executable for the execution phase;
-4. after the idle observation, the box is terminated, the collector stopped, and
+   executable for the execution phase. After a setup program, the probe waits up to
+   10 seconds: when a program of the game folder is already running (started by the
+   installer), it is observed instead of being started a second time;
+4. the execution phase ends after its planned duration, or earlier when the application
+   writes a `finish` file next to the probe result (seen in the box as
+   `C:\gd-probe-<id>\finish`), holding the reason: `all_processes_exited` when no
+   program other than the probe and the Sandboxie helpers has run in the box for
+   5 seconds (the host lists the box processes with `Start.exe /listpids`), or
+   `finish_requested` when the user chose "Finish the test now". The probe then stops the
+   game (its Job object and the programs of the game folder) and records the reason. A
+   test finished early keeps an idle observation of 30 seconds at most; a test finished
+   during the installation is analysed as it is, without running the game;
+5. after the idle observation, the box is terminated, the collector stopped, and
    `gd-monitor` analyses the box files, the box registry hive (loaded offline and
    compared with the machine registry), the events and the messages against
    `rules.toml` ([security-rules.md](security-rules.md));
-5. the report is stored with the download, the box and the test folder are deleted.
+6. the report is stored with the download, the box and the test folder are deleted.
 
 **Installation.** `gd-install` detects the release type, extracts archives with its own
 libraries, mounts ISO images, runs installers silently (interactive fallback) and ranks

@@ -718,7 +718,50 @@
     "deleteDownloadTitle": "Supprimer ce téléchargement ?",
     "deleteDownloadMessage": "Le torrent est retiré du client et ses fichiers sont supprimés du disque.",
     "downloadDeleted": "Téléchargement supprimé.",
-    "searchAnother": "Chercher une autre release"
+    "searchAnother": "Chercher une autre release",
+    "finishNow": "Terminer le test maintenant",
+    "finishNowTitle": "Terminer le test maintenant ?",
+    "finishDuringInstall": "L'installation n'est pas terminée ; le jeu ne sera pas exécuté pendant le test.",
+    "finishHelp": "Certains programmes malveillants attendent plusieurs minutes avant d'agir. Un test écourté réduit les chances de les détecter.",
+    "finishing": "Fin du test demandée : arrêt du jeu puis courte observation au repos.",
+    "shortened": "Test écourté : jeu exécuté {run} sur {planned} prévues",
+    "installInterrupted": "Installation interrompue : le jeu n'a pas été exécuté.",
+    "endReason": "Fin de l'exécution",
+    "endReasons": {
+      "duration_elapsed": "durée prévue écoulée",
+      "all_processes_exited": "le jeu s'est fermé (plus aucun de ses programmes dans la boîte)",
+      "finish_requested": "arrêt demandé"
+    },
+    "openedByInstaller": "Jeu ouvert par l'installeur",
+    "network": {
+      "title": "Réseau",
+      "blocked": "L'accès à Internet était bloqué par Sandboxie pendant le test : aucune connexion n'a abouti.",
+      "unknownProgram": "Programme inconnu",
+      "roles": {
+        "game": "jeu",
+        "system_tool": "outil système",
+        "temp_program": "dossier temporaire",
+        "other": "autre programme"
+      },
+      "summary": {
+        "game": "Le jeu a tenté d'accéder à Internet. C'est courant : mises à jour, statistiques, services de la plateforme.",
+        "system_tool": "Un outil système a tenté d'accéder au réseau : comportement fréquent des programmes malveillants.",
+        "temp_program": "Un programme lancé depuis un dossier temporaire ou AppData a tenté d'accéder au réseau.",
+        "other": "Un programme extérieur au dossier du jeu a tenté d'accéder au réseau."
+      },
+      "destinations": "{count, plural, =0 {Destination inconnue} one {# destination} other {# destinations}}",
+      "blockedCount": "{count, plural, one {# accès bloqué par Sandboxie} other {# accès bloqués par Sandboxie}}",
+      "directIp": "adresse IP sans résolution de nom",
+      "indicators": {
+        "paste_site": "site de partage de texte",
+        "url_shortener": "raccourcisseur de lien",
+        "dynamic_dns": "DNS dynamique",
+        "tunnel": "tunnel",
+        "discord_webhook": "Discord (webhooks)",
+        "telegram_api": "API Telegram",
+        "public_ip_service": "service d'adresse IP publique"
+      }
+    }
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",
@@ -782,7 +825,8 @@
       "indexer_deleted": "Indexeur {name} supprimé",
       "prowlarr_sync": "Synchronisation Prowlarr : {added} ajouté(s), {updated} mis à jour, {removed} supprimé(s)",
       "game_released": "{title} est sorti",
-      "library_scan": "Analyse du dossier des jeux : {added, plural, =0 {aucun ajouté} one {# ajouté} other {# ajoutés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}"
+      "library_scan": "Analyse du dossier des jeux : {added, plural, =0 {aucun ajouté} one {# ajouté} other {# ajoutés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}",
+      "sandbox_test_shortened": "Test isolé écourté de {release} : {verdict}"
     }
   },
   "catalog": {

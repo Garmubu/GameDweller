@@ -28,12 +28,20 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
-    use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess,
+    };
     use windows::Win32::UI::Shell::{
         SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         ShellExecuteExW,
     };
-    use windows::core::{HRESULT, PCWSTR};
+    use windows::core::{HRESULT, PCWSTR, PWSTR};
 
     use super::ElevationError;
 
@@ -89,10 +97,134 @@ mod imp {
         }
         Ok(info.hProcess)
     }
+
+    /// Handle closed when dropped.
+    struct Owned(HANDLE);
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            // SAFETY: the handle is owned and closed once.
+            let _ = unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    /// Full path of the program of a process, when it can be read.
+    pub fn process_image(pid: u32) -> Option<String> {
+        // SAFETY: read-only query access; the handle is closed by `Owned`.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+            .ok()
+            .map(Owned)?;
+        let mut buffer = vec![0u16; 1024];
+        let mut size = buffer.len() as u32;
+        // SAFETY: the size is given in characters.
+        unsafe {
+            QueryFullProcessImageNameW(
+                process.0,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &raw mut size,
+            )
+        }
+        .ok()?;
+        Some(String::from_utf16_lossy(&buffer[..size as usize]))
+    }
+
+    /// Process ids of the running processes with their program file name.
+    pub fn processes() -> Vec<(u32, String)> {
+        // SAFETY: snapshot of the processes; the handle is closed by `Owned`.
+        let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+            return Vec::new();
+        };
+        let snapshot = Owned(snapshot);
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut list = Vec::new();
+        // SAFETY: valid snapshot handle and correctly sized entry.
+        let mut found = unsafe { Process32FirstW(snapshot.0, &raw mut entry) }.is_ok();
+        while found {
+            let length = entry
+                .szExeFile
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            list.push((
+                entry.th32ProcessID,
+                String::from_utf16_lossy(&entry.szExeFile[..length]),
+            ));
+            // SAFETY: same snapshot and entry.
+            found = unsafe { Process32NextW(snapshot.0, &raw mut entry) }.is_ok();
+        }
+        list
+    }
+
+    /// Stops a process. Returns whether it was stopped.
+    pub fn terminate_process(pid: u32) -> bool {
+        // SAFETY: the handle is closed by `Owned`.
+        let Ok(process) = (unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }) else {
+            return false;
+        };
+        let process = Owned(process);
+        // SAFETY: valid process handle with the terminate right.
+        unsafe { TerminateProcess(process.0, 1) }.is_ok()
+    }
 }
 
 #[cfg(windows)]
-pub use imp::{start_elevated, wide};
+pub use imp::{process_image, processes, start_elevated, terminate_process, wide};
+
+/// Stubs for the other systems, where no process is ever found.
+#[cfg(not(windows))]
+mod stub {
+    pub fn process_image(_pid: u32) -> Option<String> {
+        None
+    }
+
+    pub fn processes() -> Vec<(u32, String)> {
+        Vec::new()
+    }
+
+    pub fn terminate_process(_pid: u32) -> bool {
+        false
+    }
+}
+
+#[cfg(not(windows))]
+pub use stub::{process_image, processes, terminate_process};
+
+/// Whether `path` is inside `folder`, as seen from the host or from inside a Sandboxie box
+/// (`…\drive\D\Games\X` for `D:\Games\X`). Case and `\\?\` prefixes are ignored.
+pub fn path_in_folder(path: &str, folder: &str) -> bool {
+    fn normal(text: &str) -> String {
+        let lower = text.replace('/', "\\").to_lowercase();
+        let lower = lower.strip_prefix(r"\\?\").unwrap_or(&lower);
+        lower.trim_end_matches('\\').to_owned()
+    }
+    let path = normal(path);
+    let folder = normal(folder);
+    if folder.is_empty() {
+        return false;
+    }
+    let inside = |candidate: &str| {
+        path == candidate
+            || path
+                .strip_prefix(candidate)
+                .is_some_and(|rest| rest.starts_with('\\'))
+    };
+    if inside(&folder) {
+        return true;
+    }
+    // In the box folder: `<box>\drive\d\games\x`.
+    if let Some((drive, rest)) = folder.split_once(":\\") {
+        let boxed = format!(r"\drive\{drive}\{rest}");
+        if let Some(index) = path.find(&boxed) {
+            let after = &path[index + boxed.len()..];
+            return after.is_empty() || after.starts_with('\\');
+        }
+    }
+    false
+}
 
 #[cfg(test)]
 mod tests {
@@ -105,6 +237,32 @@ mod tests {
             "the administrator rights request was refused"
         );
         assert_eq!(ElevationError::Failed("boom".into()).to_string(), "boom");
+    }
+
+    #[test]
+    fn paths_in_folders() {
+        assert!(path_in_folder(
+            r"D:\Games\Undertale\UNDERTALE.exe",
+            r"D:\Games\Undertale"
+        ));
+        assert!(path_in_folder(
+            r"\\?\D:\Games\Undertale\a.exe",
+            r"d:\games\undertale\"
+        ));
+        assert!(path_in_folder(
+            r"C:\Sandbox\User\GD_Test_3\drive\D\Games\Undertale\UNDERTALE.exe",
+            r"D:\Games\Undertale"
+        ));
+        assert!(!path_in_folder(
+            r"D:\Games\Undertale2\a.exe",
+            r"D:\Games\Undertale"
+        ));
+        assert!(!path_in_folder(
+            r"C:\Windows\System32\cmd.exe",
+            r"D:\Games\Undertale"
+        ));
+        assert!(!path_in_folder("UNDERTALE.exe", r"D:\Games\Undertale"));
+        assert!(!path_in_folder(r"D:\a.exe", ""));
     }
 
     #[cfg(windows)]

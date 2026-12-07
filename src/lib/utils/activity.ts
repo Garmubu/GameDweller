@@ -68,7 +68,8 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
         : event.message;
     case 'sandbox_test':
       if (verdict) {
-        return t('activity.message.sandbox_test', { release, verdict: t(`verdict.sandbox.${verdict}`) });
+        const key = data?.shortened === true ? 'sandbox_test_shortened' : 'sandbox_test';
+        return t(`activity.message.${key}`, { release, verdict: t(`verdict.sandbox.${verdict}`) });
       }
       if (error) return t('activity.message.sandbox_test_failed', { error });
       return t('activity.message.sandbox_test_queued', { release });

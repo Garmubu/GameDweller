@@ -718,7 +718,50 @@
     "deleteDownloadTitle": "Diesen Download löschen?",
     "deleteDownloadMessage": "Der Torrent wird aus dem Client entfernt und seine Dateien werden von der Festplatte gelöscht.",
     "downloadDeleted": "Download gelöscht.",
-    "searchAnother": "Ein anderes Release suchen"
+    "searchAnother": "Ein anderes Release suchen",
+    "finishNow": "Test jetzt beenden",
+    "finishNowTitle": "Test jetzt beenden?",
+    "finishDuringInstall": "Die Installation ist nicht abgeschlossen; das Spiel wird während des Tests nicht ausgeführt.",
+    "finishHelp": "Manche Schadprogramme warten mehrere Minuten, bevor sie aktiv werden. Ein verkürzter Test verringert die Chance, sie zu erkennen.",
+    "finishing": "Testende angefordert: Das Spiel wird beendet, danach folgt eine kurze Beobachtung im Ruhezustand.",
+    "shortened": "Verkürzter Test: Spiel lief {run} von geplanten {planned}",
+    "installInterrupted": "Installation abgebrochen: Das Spiel wurde nicht ausgeführt.",
+    "endReason": "Ende der Ausführung",
+    "endReasons": {
+      "duration_elapsed": "geplante Dauer abgelaufen",
+      "all_processes_exited": "das Spiel wurde geschlossen (keines seiner Programme läuft mehr in der Box)",
+      "finish_requested": "Beenden angefordert"
+    },
+    "openedByInstaller": "Spiel vom Installationsprogramm geöffnet",
+    "network": {
+      "title": "Netzwerk",
+      "blocked": "Sandboxie hat den Internetzugang während des Tests blockiert: Keine Verbindung kam zustande.",
+      "unknownProgram": "Unbekanntes Programm",
+      "roles": {
+        "game": "Spiel",
+        "system_tool": "Systemwerkzeug",
+        "temp_program": "temporärer Ordner",
+        "other": "anderes Programm"
+      },
+      "summary": {
+        "game": "Das Spiel hat versucht, auf das Internet zuzugreifen. Das ist üblich: Updates, Statistiken, Plattformdienste.",
+        "system_tool": "Ein Systemwerkzeug hat versucht, auf das Netzwerk zuzugreifen: ein häufiges Verhalten von Schadprogrammen.",
+        "temp_program": "Ein aus einem temporären Ordner oder AppData gestartetes Programm hat versucht, auf das Netzwerk zuzugreifen.",
+        "other": "Ein Programm außerhalb des Spielordners hat versucht, auf das Netzwerk zuzugreifen."
+      },
+      "destinations": "{count, plural, =0 {Unbekanntes Ziel} one {# Ziel} other {# Ziele}}",
+      "blockedCount": "{count, plural, one {# Zugriff von Sandboxie blockiert} other {# Zugriffe von Sandboxie blockiert}}",
+      "directIp": "IP-Adresse ohne Namensauflösung",
+      "indicators": {
+        "paste_site": "Textaustauschseite",
+        "url_shortener": "Linkkürzer",
+        "dynamic_dns": "dynamisches DNS",
+        "tunnel": "Tunnel",
+        "discord_webhook": "Discord (Webhooks)",
+        "telegram_api": "Telegram-API",
+        "public_ip_service": "Dienst für öffentliche IP-Adressen"
+      }
+    }
   },
   "activity": {
     "subtitle": "Protokoll aller Aktionen von GameDweller.",
@@ -782,7 +825,8 @@
       "indexer_deleted": "Indexer {name} gelöscht",
       "prowlarr_sync": "Prowlarr-Synchronisierung: {added} hinzugefügt, {updated} geändert, {removed} entfernt",
       "game_released": "{title} ist erschienen",
-      "library_scan": "Analyse des Spieleordners: {added} hinzugefügt, {missing} verschwunden, {unknown} nicht erkannt"
+      "library_scan": "Analyse des Spieleordners: {added} hinzugefügt, {missing} verschwunden, {unknown} nicht erkannt",
+      "sandbox_test_shortened": "Verkürzter isolierter Test von {release}: {verdict}"
     }
   },
   "catalog": {
