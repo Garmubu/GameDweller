@@ -176,7 +176,7 @@
     {#if suggestions.length > 0}
       <div>
         <p class="label">{t('catalog.suggested')}</p>
-        <SuggestedSites definitions={suggestions} {added} onpick={pickDefinition} />
+        <SuggestedSites definitions={suggestions} {added} compact onpick={pickDefinition} />
       </div>
     {/if}
 

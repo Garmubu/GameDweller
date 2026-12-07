@@ -379,7 +379,6 @@
   open={catalogOpen}
   onclose={() => (catalogOpen = false)}
   onpick={pick}
-  suggested={SUGGESTED_SITES}
   added={addedSites}
 />
 <IndexerFormModal open={torznabOpen} indexer={null} onclose={() => (torznabOpen = false)} onsaved={added} />
