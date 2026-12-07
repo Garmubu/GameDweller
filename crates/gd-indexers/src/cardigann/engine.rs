@@ -993,7 +993,7 @@ impl<T: Transport> Indexer<T> {
             }
             return Err(EngineError::Redirect(location.to_owned()));
         }
-        if response.status != 200 {
+        if !(200..300).contains(&response.status) {
             return Err(EngineError::Status(response.status));
         }
         let search = &self.definition.search;
@@ -1918,7 +1918,7 @@ impl<T: Transport> Indexer<T> {
                 request.method = Method::Get;
                 continue;
             }
-            if response.status != 200 {
+            if !(200..300).contains(&response.status) {
                 return Err(EngineError::Status(response.status));
             }
             let body = &response.body;
