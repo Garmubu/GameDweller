@@ -22,6 +22,7 @@ and a SvelteKit single-page interface.
 
 | Crate | Responsibility |
 |---|---|
+| `gd-common` | Helpers shared by every crate, without dependencies but the Windows API: time and civil dates, poisoned lock recovery, UTF-16 strings, programs started with administrator rights |
 | `gd-core` | Domain models, SQLite database and repositories, activity journal, settings, secrets |
 | `gd-metadata` | Steam Store and IGDB clients, metadata cache, client-side rate limiting |
 | `gd-indexers` | Definition catalog (Prowlarr Indexers server, cache, custom definitions), Cardigann engine, Torznab client, parallel search with indexer pauses, release name analysis, relevance score |
@@ -52,7 +53,8 @@ commands, owns the application state and relays events to the interface.
 - **Network**: every outgoing request has a timeout and a fallback behaviour (cached data,
   partial results, explicit error).
 - **Interface**: long operations are asynchronous and show progress or a loading state.
-  Every user-facing text goes through the `fr`/`en` translation files.
+  Every user-facing text goes through the translation files (`en`, `fr`, `es`, `it`,
+  `de`).
 
 ## Main flows
 
