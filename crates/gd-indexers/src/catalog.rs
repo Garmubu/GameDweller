@@ -33,6 +33,8 @@ const INDEX_TTL_SECS: i64 = 30 * 24 * 3600;
 const MAX_ANSWER: usize = 64 * 1024 * 1024;
 /// Definitions read at the same time while building the games index.
 const INDEX_CONCURRENCY: usize = 4;
+/// A definition that could not be read for the games index is tried again after this.
+const INDEX_RETRY: Duration = Duration::from_secs(30 * 60);
 
 /// A definition of the catalog (`CardigannMetaDefinition`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,6 +72,8 @@ pub struct Listing {
     pub warning: Option<String>,
     /// Definitions whose categories are known, out of the total.
     pub games_indexed: usize,
+    /// Whether the categories are being read in the background.
+    pub indexing: bool,
 }
 
 /// A definition prepared for the settings form.
@@ -101,6 +105,9 @@ struct Memory {
     list: Option<(Instant, Vec<Meta>)>,
     index: Option<HashMap<String, IndexEntry>>,
     indexing: bool,
+    /// Definitions that could not be read, and when: not asked again before
+    /// [`INDEX_RETRY`].
+    failed: HashMap<String, Instant>,
 }
 
 /// Downloads and caches definitions.
@@ -337,6 +344,7 @@ impl Repository {
             fetched_at,
             warning,
             games_indexed: indexed,
+            indexing: memory.indexing,
         })
     }
 
@@ -422,20 +430,7 @@ impl Repository {
             if memory.indexing {
                 return;
             }
-            let Some((_, list)) = memory.list.clone() else {
-                return;
-            };
-            let index = self.load_index(&mut memory).await;
-            let now = now_secs();
-            let pending: Vec<String> = list
-                .iter()
-                .filter(|m| {
-                    index
-                        .get(&m.id)
-                        .is_none_or(|e| now - e.checked_at > INDEX_TTL_SECS)
-                })
-                .map(|m| m.id.clone())
-                .collect();
+            let pending = self.pending(&mut memory).await;
             if pending.is_empty() {
                 return;
             }
@@ -454,10 +449,11 @@ impl Repository {
             .buffer_unordered(INDEX_CONCURRENCY);
         let mut done = 0usize;
         while let Some((id, games)) = results.next().await {
+            let mut memory = self.memory.lock().await;
             let Some(games) = games else {
+                memory.failed.insert(id, Instant::now());
                 continue;
             };
-            let mut memory = self.memory.lock().await;
             let mut index = self.load_index(&mut memory).await;
             index.insert(
                 id,
@@ -486,6 +482,37 @@ impl Repository {
     /// Whether the games index is being built.
     pub async fn indexing(&self) -> bool {
         self.memory.lock().await.indexing
+    }
+
+    /// Whether some definitions of the list in memory still have to be read for the games
+    /// index (definitions that failed recently are not counted).
+    pub async fn needs_indexing(&self) -> bool {
+        let mut memory = self.memory.lock().await;
+        !memory.indexing && !self.pending(&mut memory).await.is_empty()
+    }
+
+    /// Definitions of the list in memory missing from the games index or too old, except
+    /// those that failed less than [`INDEX_RETRY`] ago.
+    async fn pending(&self, memory: &mut Memory) -> Vec<String> {
+        let Some((_, list)) = memory.list.clone() else {
+            return Vec::new();
+        };
+        let index = self.load_index(memory).await;
+        let now = now_secs();
+        list.iter()
+            .filter(|m| {
+                index
+                    .get(&m.id)
+                    .is_none_or(|e| now - e.checked_at > INDEX_TTL_SECS)
+            })
+            .filter(|m| {
+                memory
+                    .failed
+                    .get(&m.id)
+                    .is_none_or(|at| at.elapsed() > INDEX_RETRY)
+            })
+            .map(|m| m.id.clone())
+            .collect()
     }
 
     /// Type of a definition (public, semi-private, private): custom file or cache whatever
@@ -538,7 +565,7 @@ mod tests {
                     } else if path == "/master/12" {
                         (
                             "200 OK",
-                            r#"[{"id":"gamesite","name":"Game Site","type":"public","language":"en-US","links":["https://games.example/"]},{"id":"../evil","name":"Evil"}]"#.to_owned(),
+                            r#"[{"id":"gamesite","name":"Game Site","type":"public","language":"en-US","links":["https://games.example/"]},{"id":"../evil","name":"Evil"},{"id":"broken","name":"Zz Broken","type":"public"}]"#.to_owned(),
                         )
                     } else if path == "/master/12/gamesite" {
                         ("200 OK", DEFINITION.to_owned())
@@ -577,13 +604,18 @@ mod tests {
         let listing = repository.list().await.unwrap();
         assert!(listing.warning.is_none());
         // the invalid id is dropped
-        assert_eq!(listing.definitions.len(), 1);
+        assert_eq!(listing.definitions.len(), 2);
         assert_eq!(listing.definitions[0].games, None);
+        assert!(!listing.indexing);
+        assert!(repository.needs_indexing().await);
 
         repository.build_games_index().await;
         let listing = repository.list().await.unwrap();
         assert_eq!(listing.definitions[0].games, Some(true));
+        // the definition that cannot be read stays unknown and is not asked again at once
+        assert_eq!(listing.definitions[1].games, None);
         assert_eq!(listing.games_indexed, 1);
+        assert!(!repository.needs_indexing().await);
         assert!(dir.join("definitions/games-index.json").exists());
 
         // the server goes down: the saved copies are used
@@ -591,7 +623,7 @@ mod tests {
         let offline = Repository::with_server(&dir, &url).unwrap();
         let listing = offline.list().await.unwrap();
         assert!(listing.warning.is_some());
-        assert_eq!(listing.definitions.len(), 1);
+        assert_eq!(listing.definitions.len(), 2);
         let definition = offline.get("gamesite").await.unwrap();
         assert_eq!(definition.name, "Game Site");
 

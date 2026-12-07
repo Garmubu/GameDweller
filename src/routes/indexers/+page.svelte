@@ -15,7 +15,9 @@
   import Toggle from '$lib/components/Toggle.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { configuredDefinitions } from '$lib/utils/catalog';
   import { errorMessage, translateError } from '$lib/utils/errors';
+  import { SUGGESTED_SITES } from '$lib/utils/setup';
 
   let indexers = $state<Indexer[] | null>(null);
   let statuses = $state<Record<string, IndexerStatus>>({});
@@ -273,7 +275,13 @@
   {/if}
 </div>
 
-<CatalogModal open={catalogOpen} onclose={() => (catalogOpen = false)} onpick={pick} />
+<CatalogModal
+  open={catalogOpen}
+  onclose={() => (catalogOpen = false)}
+  onpick={pick}
+  suggested={SUGGESTED_SITES}
+  added={configuredDefinitions(indexers ?? [])}
+/>
 
 <IndexerFormModal open={torznabOpen} indexer={editing} onclose={() => (torznabOpen = false)} onsaved={saved} />
 

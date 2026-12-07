@@ -438,14 +438,15 @@ pub async fn indexers_test_catalog_form(
 /// background the first time; `definitions-indexed` is emitted when done.
 #[tauri::command]
 pub async fn indexer_definitions_list(state: State<'_, AppState>) -> CommandResult<Listing> {
-    let listing = state.catalog.list().await?;
-    if listing.games_indexed < listing.definitions.len() && !state.catalog.indexing().await {
+    let mut listing = state.catalog.list().await?;
+    if state.catalog.needs_indexing().await {
         let catalog = state.catalog.clone();
         let app = state.app.clone();
         tauri::async_runtime::spawn(async move {
             catalog.build_games_index().await;
             let _ = app.emit(events::DEFINITIONS_INDEXED, ());
         });
+        listing.indexing = true;
     }
     Ok(listing)
 }

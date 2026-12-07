@@ -6,6 +6,8 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
+    type DefinitionListing,
+    definitionsApi,
     type Indexer,
     indexersApi,
     type Language,
@@ -20,12 +22,14 @@
   import CatalogModal from '$lib/components/indexers/CatalogModal.svelte';
   import IndexerFormModal from '$lib/components/indexers/IndexerFormModal.svelte';
   import SiteFormModal from '$lib/components/indexers/SiteFormModal.svelte';
+  import SuggestedSites from '$lib/components/indexers/SuggestedSites.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
   import SandboxieCard from '$lib/components/settings/SandboxieCard.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { LANGUAGES, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
+  import { configuredDefinitions, suggestedDefinitions } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
   import { rememberStep, SETUP_STEPS, storedStep, SUGGESTED_SITES } from '$lib/utils/setup';
 
@@ -48,6 +52,10 @@
   let siteOpen = $state(false);
   let siteDefinition = $state<string | null>(null);
   let noIndexerWarned = $state(false);
+  let catalog = $state<DefinitionListing | null>(null);
+  let catalogError = $state<string | null>(null);
+  const suggestions = $derived(suggestedDefinitions(catalog?.definitions ?? [], SUGGESTED_SITES));
+  const addedSites = $derived(configuredDefinitions(indexers));
 
   // Sandboxie.
   let sandboxie = $state<SandboxieView | null>(null);
@@ -76,6 +84,16 @@
       indexers = await indexersApi.list();
     } catch (error) {
       notify('error', errorMessage(error));
+    }
+  }
+
+  /** The catalog is read early: the categories of the sites are read in the background. */
+  async function loadCatalog() {
+    catalogError = null;
+    try {
+      catalog = await definitionsApi.list();
+    } catch (error) {
+      catalogError = errorMessage(error);
     }
   }
 
@@ -190,11 +208,15 @@
   }
 
   $effect(() => {
-    if (current === 'indexers') void loadIndexers();
+    if (current === 'indexers') {
+      void loadIndexers();
+      if (catalog === null) void loadCatalog();
+    }
     if (current === 'sandboxie') void loadSandboxie();
   });
 
   onMount(() => {
+    void loadCatalog();
     const unlisten = listen('sandboxie-changed', () => void loadSandboxie());
     return () => {
       void unlisten.then((stop) => stop());
@@ -271,26 +293,56 @@
     {:else if current === 'indexers'}
       <h1 class="text-2xl font-semibold tracking-tight">{t('setup.indexers.title')}</h1>
       <p class="text-sm text-muted">{t('setup.indexers.lead')}</p>
-      {#if indexers.length > 0}
-        <ul class="divide-y divide-line rounded-lg border border-line">
-          {#each indexers as indexer (indexer.id)}
-            <li class="flex items-center gap-2 px-3 py-2 text-sm">
-              <Icon name="check" size={14} class="text-success" />
-              <span class="font-medium">{indexer.name}</span>
-              {#if indexer.private}<span class="chip">{t('indexers.private')}</span>{/if}
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="flex gap-2 rounded-lg border border-line bg-elevated px-3 py-2.5 text-sm">
-          <Icon name="alert" size={15} class="mt-0.5 shrink-0 text-warning" />
-          {t('setup.indexers.noneWarning')}
-        </p>
-      {/if}
-      <button class="btn btn-primary" onclick={() => (catalogOpen = true)}>
-        <Icon name="plus" size={15} />
-        {t('indexers.add')}
-      </button>
+
+      <div>
+        <p class="label">{t('setup.indexers.suggested')}</p>
+        <p class="mb-2 text-xs text-muted">{t('setup.indexers.suggestedHint')}</p>
+        {#if catalogError}
+          <p class="text-sm text-danger">{catalogError}</p>
+          <p class="mt-1 text-xs text-muted">{t('catalog.offlineHint')}</p>
+        {:else if catalog === null}
+          <div class="flex items-center gap-2 py-3 text-sm text-muted">
+            <Spinner size={15} />
+            {t('catalog.loading')}
+          </div>
+        {:else if suggestions.length > 0}
+          <SuggestedSites
+            definitions={suggestions}
+            added={addedSites}
+            onpick={(id) => pick({ kind: 'definition', id })}
+          />
+        {/if}
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button class="btn" onclick={() => (catalogOpen = true)}>
+          <Icon name="search" size={15} />
+          {catalog
+            ? t('setup.indexers.browse', { count: catalog.definitions.length })
+            : t('setup.indexers.browseAll')}
+        </button>
+        <span class="text-xs text-muted">{t('setup.indexers.browseHint')}</span>
+      </div>
+
+      <div>
+        <p class="label">{t('setup.indexers.yours')}</p>
+        {#if indexers.length > 0}
+          <ul class="divide-y divide-line rounded-lg border border-line">
+            {#each indexers as indexer (indexer.id)}
+              <li class="flex items-center gap-2 px-3 py-2 text-sm">
+                <Icon name="check" size={14} class="text-success" />
+                <span class="font-medium">{indexer.name}</span>
+                {#if indexer.private}<span class="chip">{t('indexers.private')}</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="flex gap-2 rounded-lg border border-line bg-elevated px-3 py-2.5 text-sm">
+            <Icon name="alert" size={15} class="mt-0.5 shrink-0 text-warning" />
+            {t('setup.indexers.noneWarning')}
+          </p>
+        {/if}
+      </div>
     {:else}
       <h1 class="text-2xl font-semibold tracking-tight">{t('setup.sandboxie.title')}</h1>
       <p class="text-sm leading-relaxed text-fg/90">{t('setup.sandboxie.lead')}</p>
@@ -328,6 +380,7 @@
   onclose={() => (catalogOpen = false)}
   onpick={pick}
   suggested={SUGGESTED_SITES}
+  added={addedSites}
 />
 <IndexerFormModal open={torznabOpen} indexer={null} onclose={() => (torznabOpen = false)} onsaved={added} />
 <SiteFormModal

@@ -339,6 +339,8 @@ export interface DefinitionListing {
   fetchedAt: number | null;
   warning: string | null;
   gamesIndexed: number;
+  /** Whether the categories are being read in the background. */
+  indexing: boolean;
 }
 
 /** A setting declared by a definition. */

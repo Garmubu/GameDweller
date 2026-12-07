@@ -816,7 +816,7 @@
     "allTypes": "Tous les types",
     "allLanguages": "Toutes les langues",
     "gamesOnly": "Jeux uniquement",
-    "indexing": "Lecture des catégories des sites : {done} sur {total}. Les autres sites apparaîtront au fur et à mesure.",
+    "indexing": "Vérification des catégories des sites : {done} sur {total}. Les sites pas encore vérifiés restent dans la liste.",
     "types": {
       "public": "Public",
       "semi-private": "Semi-privé",
@@ -833,7 +833,7 @@
     "customHint": "Déposez vos propres définitions Cardigann dans ce dossier, puis rechargez la liste. Une définition personnelle remplace une définition officielle de même identifiant.",
     "openFolder": "Ouvrir le dossier",
     "reload": "Recharger",
-    "suggested": "Sites publics de jeux suggérés",
+    "suggested": "Sites publics de jeux conseillés",
     "configure": "Configurer l'indexeur",
     "captcha": "Ce site affiche un captcha à la connexion : utilisez le cookie de session si la définition le permet.",
     "privateHint": "Tracker privé : vos identifiants restent dans le Gestionnaire d'identification Windows.",
@@ -847,7 +847,12 @@
       "pc": "Tout PC (4000)",
       "console": "Consoles (1000)"
     },
-    "testOk": "Site joignable : {count, plural, =0 {aucun résultat pour la recherche de test} one {# résultat} other {# résultats}}."
+    "testOk": "Site joignable : {count, plural, =0 {aucun résultat pour la recherche de test} one {# résultat} other {# résultats}}.",
+    "allSites": "Tous les sites ({count})",
+    "added": "Ajouté",
+    "add": "Ajouter",
+    "otherWays": "Autres façons d'ajouter un site",
+    "gamesOnlyHint": "Masque les sites dont les catégories ne contiennent aucun jeu. Les sites pas encore vérifiés restent affichés."
   },
   "games": {
     "folder": "Dossier des jeux",
@@ -920,7 +925,13 @@
     "indexers": {
       "title": "Vos sites",
       "lead": "Les indexeurs sont les sites où les releases sont cherchées. Des centaines de définitions (sites publics et privés) sont proposées, issues du projet Prowlarr ; les sites publics de jeux sont suggérés en premier.",
-      "noneWarning": "La recherche de torrents ne fonctionnera pas tant qu'aucun indexeur n'est ajouté."
+      "noneWarning": "La recherche de torrents ne fonctionnera pas tant qu'aucun indexeur n'est ajouté.",
+      "suggested": "Sites conseillés pour commencer",
+      "suggestedHint": "Sites publics de jeux, sans compte. Cliquez sur un site pour le configurer et le tester.",
+      "browse": "Parcourir tous les sites ({count})",
+      "browseAll": "Parcourir tous les sites",
+      "browseHint": "Sites publics et privés du projet Prowlarr, flux Torznab (Jackett, Prowlarr) et définitions personnelles.",
+      "yours": "Vos sites"
     },
     "sandboxie": {
       "title": "Tests isolés (facultatif)",

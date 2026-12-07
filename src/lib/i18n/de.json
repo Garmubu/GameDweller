@@ -816,7 +816,7 @@
     "allTypes": "Alle Typen",
     "allLanguages": "Alle Sprachen",
     "gamesOnly": "Nur Spiele",
-    "indexing": "Kategorien der Seiten werden gelesen: {done} von {total}. Die übrigen Seiten erscheinen, sobald sie gelesen sind.",
+    "indexing": "Kategorien der Seiten werden geprüft: {done} von {total}. Noch nicht geprüfte Seiten bleiben in der Liste.",
     "types": {
       "public": "Öffentlich",
       "semi-private": "Halbprivat",
@@ -833,7 +833,7 @@
     "customHint": "Lege deine eigenen Cardigann-Definitionen in diesen Ordner und lade dann die Liste neu. Eine eigene Definition ersetzt eine offizielle Definition mit derselben ID.",
     "openFolder": "Ordner öffnen",
     "reload": "Neu laden",
-    "suggested": "Vorgeschlagene öffentliche Spieleseiten",
+    "suggested": "Empfohlene öffentliche Spieleseiten",
     "configure": "Indexer einrichten",
     "captcha": "Diese Seite zeigt bei der Anmeldung ein Captcha: Verwende das Sitzungscookie, wenn die Definition es erlaubt.",
     "privateHint": "Privater Tracker: Deine Zugangsdaten bleiben in der Windows-Anmeldeinformationsverwaltung.",
@@ -847,7 +847,12 @@
       "pc": "Alles PC (4000)",
       "console": "Konsolen (1000)"
     },
-    "testOk": "Seite erreichbar: {count, plural, =0 {kein Ergebnis für die Testsuche} one {# Ergebnis} other {# Ergebnisse}}."
+    "testOk": "Seite erreichbar: {count, plural, =0 {kein Ergebnis für die Testsuche} one {# Ergebnis} other {# Ergebnisse}}.",
+    "allSites": "Alle Seiten ({count})",
+    "added": "Hinzugefügt",
+    "add": "Hinzufügen",
+    "otherWays": "Weitere Wege, eine Seite hinzuzufügen",
+    "gamesOnlyHint": "Blendet Seiten aus, deren Kategorien keine Spiele enthalten. Noch nicht geprüfte Seiten bleiben sichtbar."
   },
   "games": {
     "folder": "Spieleordner",
@@ -920,7 +925,13 @@
     "indexers": {
       "title": "Deine Seiten",
       "lead": "Indexer sind die Seiten, auf denen Releases gesucht werden. Hunderte Definitionen (öffentliche und private Seiten) aus dem Prowlarr-Projekt werden angeboten; öffentliche Spieleseiten werden zuerst vorgeschlagen.",
-      "noneWarning": "Die Torrent-Suche funktioniert erst, wenn ein Indexer hinzugefügt wurde."
+      "noneWarning": "Die Torrent-Suche funktioniert erst, wenn ein Indexer hinzugefügt wurde.",
+      "suggested": "Empfohlene Seiten für den Anfang",
+      "suggestedHint": "Öffentliche Spieleseiten, ohne Konto. Klicke auf eine Seite, um sie einzurichten und zu testen.",
+      "browse": "Alle Seiten durchsuchen ({count})",
+      "browseAll": "Alle Seiten durchsuchen",
+      "browseHint": "Öffentliche und private Seiten des Prowlarr-Projekts, Torznab-Feeds (Jackett, Prowlarr) und eigene Definitionen.",
+      "yours": "Deine Seiten"
     },
     "sandboxie": {
       "title": "Isolierte Tests (optional)",
