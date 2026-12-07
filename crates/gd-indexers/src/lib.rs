@@ -18,7 +18,7 @@ pub mod torznab;
 
 pub use error::{IndexerError, IndexerResult};
 pub use release_name::{ParsedRelease, ReleaseType, parse_release_name};
-pub use relevance::{LOW_RELEVANCE, relevance};
+pub use relevance::{LOW_RELEVANCE, release_relevance, relevance, year_of};
 /// HTTP client crate used by the indexer functions (re-exported for the application).
 pub use reqwest;
 
