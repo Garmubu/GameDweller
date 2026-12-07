@@ -1,0 +1,43 @@
+# Registry changes made in every isolated test, whatever the game: by Windows when a
+# program starts, by Sandboxie when the box is created, by the probe and the extraction.
+# They are counted apart in the report ("background") so that the changes that matter
+# stand out.
+#
+# Each entry: `key` pattern (case ignored; `*` stands for any text, `{SID}` for a security
+# identifier; a pattern ending with `\*` also covers the key itself), optional `value`
+# pattern, optional `except` key patterns, and `origin`: windows, sandboxie or gd-probe.
+#
+# A change that triggers a rule of rules.toml is never background, and autostart keys,
+# services, security policies and uninstall information are classified before this list.
+# A test checks that no pattern covers a key targeted by a rule.
+#
+# Measured with a program that does nothing: `sandbox-test` workflow run by hand with
+# "baseline" checked (`e2e … quiet_game.exe --baseline`). Keep only the keys found on
+# every machine and harmless.
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\*'
+except = [
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\*Run*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts*',
+]
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store\*'
+origin = "windows"

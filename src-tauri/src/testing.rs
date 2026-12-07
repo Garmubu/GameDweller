@@ -751,6 +751,7 @@ async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
             plan.target.display().to_string(),
             plan.source.display().to_string(),
         ],
+        game_title: plan.download.game_title.clone(),
         ..AnalysisInput::default()
     };
     let box_folder = plan.box_folder.clone();

@@ -2,10 +2,15 @@
 //! `sandbox-test` workflow on GitHub Actions, where the runner is an administrator).
 //!
 //! Usage: `e2e <sandboxie installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>`
+//! or `e2e … <quiet_game.exe> --baseline`.
 //!
 //! The fake program is "installed" by the probe in a box (a ready-to-play game that is
 //! copied), started for the execution phase, observed by the collector, then the box is
 //! analysed: the verdict must be "malicious" with the expected detections.
+//!
+//! With `--baseline`, a program that only waits is tested instead and the registry changes
+//! of the box are listed: they are the background noise of every test, used to update
+//! `crates/gd-monitor/registry-baseline.toml`.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -21,15 +26,52 @@ use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
 
 const BOX_NAME: &str = "GD_Test_901";
 
+/// Lists the registry changes of a test of a program that does nothing.
+fn print_baseline(input: &AnalysisInput) -> Result<(), Box<dyn Error>> {
+    let mut lines: Vec<String> = input
+        .registry
+        .iter()
+        .filter(|entry| entry.changed)
+        .map(|entry| {
+            let key = gd_monitor::registry::generalize_sids(&entry.key);
+            match &entry.value {
+                Some(value) => format!(
+                    "{key} | {value} | {}",
+                    entry.data.chars().take(80).collect::<String>()
+                ),
+                None => format!("{key} | (key)"),
+            }
+        })
+        .collect();
+    lines.sort();
+    lines.dedup();
+    let text = format!(
+        "## Registry changes of a quiet program ({} entries)\n\n```\n{}\n```\n",
+        lines.len(),
+        lines.join("\n")
+    );
+    if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        std::fs::write(summary, &text)?;
+    }
+    println!("{text}");
+    if let Some(error) = &input.registry_error {
+        println!("registry error: {error}");
+    }
+    Ok(())
+}
+
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let baseline = args.iter().any(|arg| arg == "--baseline");
+    args.retain(|arg| arg != "--baseline");
     let [installer, pin, probe, fake] = args.as_slice() else {
         return Err(
-            "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>".into(),
+            "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <program.exe> [--baseline]"
+                .into(),
         );
     };
     let pin: InstallerPin = install::read_pin(Path::new(pin))?;
@@ -214,8 +256,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         registry: registry.unwrap_or_default(),
         phases,
         game_folders: vec![target.display().to_string(), source.display().to_string()],
+        game_title: "Fake Game".to_owned(),
         ..AnalysisInput::default()
     };
+    if baseline {
+        let _ = sandboxie.remove_box(BOX_NAME, &boxes);
+        let _ = std::fs::remove_dir_all(&work);
+        return print_baseline(&input);
+    }
     let report = gd_monitor::analyze(&input, &gd_monitor::embedded_rules()?);
     let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
     println!("verdict: {:?}", report.verdict);
