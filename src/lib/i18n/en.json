@@ -777,7 +777,10 @@
     "runError": "Start error",
     "installedFiles": "{count, plural, one {# file obtained by the installation} other {# files obtained by the installation}}",
     "rerun": "Run the test again",
-    "chooseExecutableHelp": "The test is run again with the chosen program."
+    "chooseExecutableHelp": "The test is run again with the chosen program.",
+    "skippedArchive": "{name} skipped: nothing to install",
+    "droppedFiles": "{count, plural, one {# link or note file of the wrapping folders not copied} other {# link or note files of the wrapping folders not copied}}",
+    "rootKept": "Wrapping folders kept: no program of the game was found inside."
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",
@@ -843,7 +846,8 @@
       "game_released": "{title} is out",
       "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised",
       "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}",
-      "sandbox_test_incomplete": "Incomplete isolated test of {release}: {reason}"
+      "sandbox_test_incomplete": "Incomplete isolated test of {release}: {reason}",
+      "installation_dropped": "{title} installed; links left out: {files}"
     }
   },
   "catalog": {

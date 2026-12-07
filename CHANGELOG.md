@@ -29,6 +29,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Installation: an archive in the folder of a game (a store cache such as `webcache.zip`,
+  mod data, a bonus) is no longer taken for the release, archives and installers are not
+  searched in the folders of redistributables and bonus content, and a ZIP archive is
+  recognised by its name only. When an archive gives nothing to install, the next way is
+  tried. Wrapping folders holding only links or notes of a download site are skipped and
+  their files are not copied (the links left out are listed in the Activity). Portable
+  games are searched 6 levels deep.
+- Executable choice: programs in several subfolders without one at the root (the game and
+  a crack, the game and a bonus) are offered to the user instead of chosen automatically.
 - Isolated test: network attempts are judged by the program that made them. A game
   reaching the Internet (Steam, its publisher) is reported for information only; a system
   tool (PowerShell, cmd, rundll32…) or a program of a temporary folder reaching the
@@ -46,6 +55,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   kept waiting for the whole planned duration.
 - Isolated test: a test during which the game did not run concluded "Nothing suspicious
   detected", after a useless idle observation.
+- Installation of Hollow Knight v1.5.78 (GOG, RAR archive): the `webcache.zip` cache of
+  the game was extracted instead of the game, and the installation failed with "No
+  installer, archive, disc image or game files were found".
 - Isolated test of a disc image: a clear error ("A disc image cannot be tested in the
   sandbox") instead of a mounting failure.
 

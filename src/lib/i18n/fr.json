@@ -777,7 +777,10 @@
     "runError": "Erreur au lancement",
     "installedFiles": "{count, plural, one {# fichier obtenu par l'installation} other {# fichiers obtenus par l'installation}}",
     "rerun": "Relancer le test",
-    "chooseExecutableHelp": "Le test est relancé avec le programme choisi."
+    "chooseExecutableHelp": "Le test est relancé avec le programme choisi.",
+    "skippedArchive": "{name} ignorée : aucun contenu installable",
+    "droppedFiles": "{count, plural, one {# fichier de lien ou de note des dossiers d'emballage non copié} other {# fichiers de lien ou de note des dossiers d'emballage non copiés}}",
+    "rootKept": "Dossiers d'emballage conservés : aucun programme du jeu n'a été trouvé à l'intérieur."
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",
@@ -843,7 +846,8 @@
       "game_released": "{title} est sorti",
       "library_scan": "Analyse du dossier des jeux : {added, plural, =0 {aucun ajouté} one {# ajouté} other {# ajoutés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}",
       "sandbox_test_shortened": "Test isolé écourté de {release} : {verdict}",
-      "sandbox_test_incomplete": "Test isolé incomplet de {release} : {reason}"
+      "sandbox_test_incomplete": "Test isolé incomplet de {release} : {reason}",
+      "installation_dropped": "{title} installé ; liens écartés : {files}"
     }
   },
   "catalog": {

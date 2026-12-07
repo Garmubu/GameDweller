@@ -777,7 +777,10 @@
     "runError": "Startfehler",
     "installedFiles": "{count, plural, one {# Datei durch die Installation erhalten} other {# Dateien durch die Installation erhalten}}",
     "rerun": "Test erneut ausführen",
-    "chooseExecutableHelp": "Der Test wird mit dem gewählten Programm erneut ausgeführt."
+    "chooseExecutableHelp": "Der Test wird mit dem gewählten Programm erneut ausgeführt.",
+    "skippedArchive": "{name} übersprungen: nichts zu installieren",
+    "droppedFiles": "{count, plural, one {# Link- oder Notizdatei der umhüllenden Ordner nicht kopiert} other {# Link- oder Notizdateien der umhüllenden Ordner nicht kopiert}}",
+    "rootKept": "Umhüllende Ordner beibehalten: Darin wurde kein Programm des Spiels gefunden."
   },
   "activity": {
     "subtitle": "Protokoll aller Aktionen von GameDweller.",
@@ -843,7 +846,8 @@
       "game_released": "{title} ist erschienen",
       "library_scan": "Analyse des Spieleordners: {added} hinzugefügt, {missing} verschwunden, {unknown} nicht erkannt",
       "sandbox_test_shortened": "Verkürzter isolierter Test von {release}: {verdict}",
-      "sandbox_test_incomplete": "Unvollständiger isolierter Test von {release}: {reason}"
+      "sandbox_test_incomplete": "Unvollständiger isolierter Test von {release}: {reason}",
+      "installation_dropped": "{title} installiert; ausgelassene Links: {files}"
     }
   },
   "catalog": {

@@ -36,6 +36,9 @@ describe('describeActivity', () => {
       'activity.message.installation_cancelled {"title":"Hades"}',
     );
     expect(
+      describeActivity(event('installation', { title: 'Hades', dropped: ['Wrapper\\Visit us.url', 'site.html'] }), t, tOr),
+    ).toBe('activity.message.installation_dropped {"title":"Hades","files":"Visit us.url, site.html"}');
+    expect(
       describeActivity(event('sandbox_test', { release: 'Hades-GRP', verdict: 'nothing_detected', shortened: true }), t, tOr),
     ).toBe('activity.message.sandbox_test_shortened {"release":"Hades-GRP","verdict":"verdict.sandbox.nothing_detected"}');
     expect(

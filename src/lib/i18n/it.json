@@ -777,7 +777,10 @@
     "runError": "Errore all'avvio",
     "installedFiles": "{count, plural, one {# file ottenuto dall'installazione} other {# file ottenuti dall'installazione}}",
     "rerun": "Ripeti il test",
-    "chooseExecutableHelp": "Il test viene ripetuto con il programma scelto."
+    "chooseExecutableHelp": "Il test viene ripetuto con il programma scelto.",
+    "skippedArchive": "{name} ignorato: niente da installare",
+    "droppedFiles": "{count, plural, one {# file di collegamento o nota delle cartelle contenitore non copiato} other {# file di collegamento o nota delle cartelle contenitore non copiati}}",
+    "rootKept": "Cartelle contenitore mantenute: nessun programma del gioco trovato all'interno."
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",
@@ -843,7 +846,8 @@
       "game_released": "{title} è uscito",
       "library_scan": "Analisi della cartella dei giochi: {added} aggiunti, {missing} scomparsi, {unknown} non riconosciuti",
       "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}",
-      "sandbox_test_incomplete": "Prova isolata incompleta di {release}: {reason}"
+      "sandbox_test_incomplete": "Prova isolata incompleta di {release}: {reason}",
+      "installation_dropped": "{title} installato; collegamenti esclusi: {files}"
     }
   },
   "catalog": {

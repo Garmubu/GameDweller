@@ -149,7 +149,18 @@ are rebased on the new folder (the files are not moved) and the folder is read a
 
 **Installation.** `gd-install` detects the release type, extracts archives with its own
 libraries, mounts ISO images, runs installers silently (interactive fallback) and ranks
-the executables. The game is launched in a Job object to follow its process tree and
+the executables. Detection (`detect.rs`) lists the ways to install a download, best first:
+an installer, a disc image, an archive holding the release, the game itself (portable),
+then an archive whose role is uncertain. Installers and archives are searched 3 levels
+deep, outside the folders of redistributables and bonus content (`_Redist`, `DirectX`,
+`Bonus`, `Soundtrack`, `Manual`, `Support`…); the program of a portable game 6 levels
+deep. An archive next to a program of the game (a store cache such as `webcache.zip`, mod
+data, a bonus) is a file of the game, never the release, and a ZIP archive is recognised
+by its name only (game data formats such as `.pk3` are ZIP files). When an archive gives
+nothing to install, the next way is tried (3 at most per level). Wrapping folders, which
+hold one subfolder and only links or notes of a download site, are skipped (4 levels at
+most) and their files are not copied; the folder kept must hold a program within 2
+levels or the marker of a known engine (Unity, Unreal, Mono). The game is launched in a Job object to follow its process tree and
 count the play time.
 
 ## Data locations

@@ -62,6 +62,15 @@
           .map((step) => tOr(`installerKind.${step}`, step))
           .join(' → ')}
         {#if install.interactive}<span class="chip ml-1">{t('install.modes.interactive')}</span>{/if}
+        {#each install.skipped ?? [] as name (name)}
+          <p class="text-xs text-muted">{t('test.skippedArchive', { name })}</p>
+        {/each}
+        {#if install.dropped?.length}
+          <p class="text-xs text-muted" title={install.dropped.join('\n')}>
+            {t('test.droppedFiles', { count: install.dropped.length })}
+          </p>
+        {/if}
+        {#if install.rootKept}<p class="text-xs text-warning">{t('test.rootKept')}</p>{/if}
       {:else if installError}
         <span class="text-warning">{tOr(`errors.${installError.code}`, installError.message)}</span>
       {:else}
