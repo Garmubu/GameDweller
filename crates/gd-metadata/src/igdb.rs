@@ -215,11 +215,10 @@ fn convert(raw: RawGame) -> IgdbGame {
         .cover
         .as_ref()
         .map(|image| image_url("cover_big_2x", &image.image_id));
-    let hero = raw
-        .artworks
-        .first()
-        .or(raw.screenshots.first())
-        .map(|image| image_url("1080p", &image.image_id));
+    let wide = raw.artworks.first().or(raw.screenshots.first());
+    let hero = wide.map(|image| image_url("1080p", &image.image_id));
+    // Landscape cards: an artwork, otherwise a screenshot (889 × 500).
+    let landscape = wide.map(|image| image_url("screenshot_big", &image.image_id));
     let release_date = raw.first_release_date.map(unix_to_iso_date);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -254,6 +253,7 @@ fn convert(raw: RawGame) -> IgdbGame {
                 hero: hero.clone(),
                 logo: None,
                 header: hero,
+                landscape,
                 screenshots: raw
                     .screenshots
                     .iter()
@@ -279,6 +279,7 @@ impl IgdbGame {
             title: self.details.title.clone(),
             cover: self.details.images.cover.clone(),
             cover_fallback: self.details.images.cover_fallback.clone(),
+            landscape: self.details.images.landscape.clone(),
             release_date: self.details.release_date.clone(),
             library_id: None,
         }
@@ -321,6 +322,32 @@ mod tests {
         assert_eq!(games[1].steam_appid, None);
         assert_eq!(games[1].details.images.cover, None);
         assert_eq!(games[1].summary().source, GameSource::Igdb);
+    }
+
+    #[test]
+    fn landscape_images_prefer_artworks_then_screenshots() {
+        let raw: Vec<RawGame> = serde_json::from_value(json!([
+            {
+                "id": 1, "name": "Artwork",
+                "artworks": [{ "id": 1, "image_id": "ar1" }],
+                "screenshots": [{ "id": 2, "image_id": "sc1" }]
+            },
+            { "id": 2, "name": "Screenshot", "screenshots": [{ "id": 3, "image_id": "sc2" }] },
+            { "id": 3, "name": "Cover only", "cover": { "id": 4, "image_id": "co3" } }
+        ]))
+        .unwrap();
+        let games: Vec<IgdbGame> = raw.into_iter().map(convert).collect();
+        assert_eq!(
+            games[0].summary().landscape.as_deref(),
+            Some("https://images.igdb.com/igdb/image/upload/t_screenshot_big/ar1.jpg")
+        );
+        assert_eq!(
+            games[1].details.images.landscape.as_deref(),
+            Some("https://images.igdb.com/igdb/image/upload/t_screenshot_big/sc2.jpg")
+        );
+        // No wide image: the cards show the cover on a blurred copy of itself.
+        assert_eq!(games[2].details.images.landscape, None);
+        assert!(games[2].details.images.cover.is_some());
     }
 
     #[test]

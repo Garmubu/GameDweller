@@ -64,6 +64,17 @@ pub enum AfterInstall {
     RemoveTorrentAndFiles,
 }
 
+/// Shape of the game cards in the Library and Discover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CardLayout {
+    /// Horizontal header image (460 × 215), available for almost every game.
+    #[default]
+    Landscape,
+    /// Vertical library cover (600 × 900).
+    Portrait,
+}
+
 /// Translates a path reported by a torrent client running on another machine (or in a
 /// container) into a local path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -128,6 +139,8 @@ pub struct AppSettings {
     /// The first-launch assistant was completed (or skipped by an installation of 0.1.0
     /// that was already configured).
     pub setup_completed: bool,
+    /// Shape of the game cards (landscape, also for installations updated from 0.2.x).
+    pub game_card_layout: CardLayout,
 }
 
 impl Default for AppSettings {
@@ -145,6 +158,7 @@ impl Default for AppSettings {
             after_install: AfterInstall::Keep,
             path_mappings: Vec::new(),
             setup_completed: false,
+            game_card_layout: CardLayout::Landscape,
         }
     }
 }
@@ -338,6 +352,28 @@ mod tests {
         save(&db, &settings).await.unwrap();
         assert_eq!(load(&db).await.unwrap(), settings);
         assert!(is_stored(&db, "language").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn cards_are_landscape_after_an_update() {
+        // Settings saved by 0.2.x have no card layout.
+        let db = Database::in_memory().await.unwrap();
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('theme', '\"light\"')")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let settings = load(&db).await.unwrap();
+        assert_eq!(settings.game_card_layout, CardLayout::Landscape);
+        assert_eq!(settings.theme, Theme::Light);
+        let portrait = AppSettings {
+            game_card_layout: CardLayout::Portrait,
+            ..settings
+        };
+        save(&db, &portrait).await.unwrap();
+        assert_eq!(
+            load(&db).await.unwrap().game_card_layout,
+            CardLayout::Portrait
+        );
     }
 
     #[tokio::test]

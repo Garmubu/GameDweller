@@ -428,6 +428,7 @@ mod tests {
             title: title.into(),
             cover: None,
             cover_fallback: None,
+            landscape: None,
             release_date: date.map(str::to_owned),
             library_id: None,
         }

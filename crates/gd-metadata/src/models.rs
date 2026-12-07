@@ -79,6 +79,9 @@ pub struct GameSummary {
     pub title: String,
     pub cover: Option<String>,
     pub cover_fallback: Option<String>,
+    /// Image of the landscape cards (see `GameImages::landscape`).
+    #[serde(default)]
+    pub landscape: Option<String>,
     pub release_date: Option<String>,
     /// Identifier of the game in the library, if it was already added.
     #[serde(default)]

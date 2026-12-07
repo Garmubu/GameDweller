@@ -642,6 +642,7 @@ mod tests {
             title: title.into(),
             cover: None,
             cover_fallback: None,
+            landscape: None,
             release_date: None,
             library_id: None,
         }

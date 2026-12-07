@@ -1016,5 +1016,10 @@
       "welcome": "Einrichtung abgeschlossen. Deine Auswahl kannst du unter Einstellungen und Indexer ändern.",
       "scan": "Spieleordner: {added, plural, =0 {kein Spiel hinzugefügt} one {# Spiel hinzugefügt} other {# Spiele hinzugefügt}}, {unknown, plural, =0 {alle erkannt} one {# Ordner nicht erkannt} other {# Ordner nicht erkannt}}."
     }
+  },
+  "cards": {
+    "layout": "Spielkarten",
+    "landscape": "Querformat",
+    "portrait": "Hochformat"
   }
 }

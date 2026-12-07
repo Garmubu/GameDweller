@@ -18,9 +18,12 @@
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import CardLayoutToggle from '$lib/components/games/CardLayoutToggle.svelte';
   import InstallBadges from '$lib/components/games/InstallBadges.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
+  import { appState } from '$lib/stores/settings.svelte';
+  import { cardGrid } from '$lib/utils/cards';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
   import { readPreference, writePreference } from '$lib/utils/preferences';
   import { errorMessage } from '$lib/utils/errors';
@@ -29,6 +32,7 @@
   const SORTS: LibrarySort[] = ['title', 'added_at', 'release_date', 'status'];
 
   let view = $state<View>(readPreference<View>('library.view', 'grid'));
+  const layout = $derived(appState.settings.gameCardLayout);
   let query = $state<LibraryQuery>(
     readPreference<LibraryQuery>('library.query', {
       sort: 'title',
@@ -103,6 +107,7 @@
     subtitle={games ? t('library.count', { count: total }) : undefined}
   >
     {#snippet actions()}
+      {#if view === 'grid'}<CardLayoutToggle />{/if}
       <div class="flex rounded-lg border border-line p-0.5" role="group" aria-label={t('library.view')}>
         <button
           class={['rounded-md px-2 py-1.5', view === 'grid' ? 'bg-hover text-fg' : 'text-subtle hover:text-fg']}
@@ -197,12 +202,14 @@
       </EmptyState>
     {/if}
   {:else if view === 'grid'}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
+    <div class={['grid gap-x-4 gap-y-5', cardGrid(layout)]}>
       {#each games as game (game.id)}
         <GameCard
           title={game.title}
           cover={game.images.cover}
           coverFallback={game.images.coverFallback}
+          landscape={game.images.landscape}
+          {layout}
           onopen={() => open(game)}
         >
           {#snippet badge()}

@@ -96,6 +96,12 @@ impl AppState {
         if interrupted > 0 {
             tracing::warn!(interrupted, "analyses interrupted by the previous shutdown");
         }
+        // Landscape cards (0.2.3): Steam games added before get their header image.
+        match gd_core::games::fill_landscapes(&db, gd_metadata::steam::header_url).await {
+            Ok(0) => {}
+            Ok(filled) => tracing::info!(filled, "landscape images added to the library"),
+            Err(error) => tracing::warn!(%error, "cannot add the landscape images"),
+        }
         activity::record_quietly(
             &db,
             NewActivity::new(ActivityKind::AppStarted, "GameDweller started")

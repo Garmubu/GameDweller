@@ -18,7 +18,11 @@ export interface AppSettings {
   pathMappings: PathMapping[];
   /** The first-launch assistant was completed. */
   setupCompleted: boolean;
+  gameCardLayout: CardLayout;
 }
+
+/** Shape of the game cards in the Library and Discover. */
+export type CardLayout = 'landscape' | 'portrait';
 
 export type AfterInstall = 'keep' | 'remove_torrent' | 'remove_torrent_and_files';
 
@@ -133,6 +137,8 @@ export interface GameImages {
   hero: string | null;
   logo: string | null;
   header: string | null;
+  /** Image of the landscape cards; missing for games without a wide image. */
+  landscape?: string | null;
   screenshots: Screenshot[];
 }
 
@@ -142,6 +148,7 @@ export interface GameSummary {
   title: string;
   cover: string | null;
   coverFallback: string | null;
+  landscape: string | null;
   releaseDate: string | null;
   libraryId: number | null;
 }

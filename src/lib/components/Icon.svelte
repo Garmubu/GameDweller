@@ -51,6 +51,8 @@
     chevronRight: ['M9 5l7 7-7 7'],
     chevronDown: ['M5 9l7 7 7-7'],
     grid: [rect(4, 4, 7, 7, 1), rect(13, 4, 7, 7, 1), rect(4, 13, 7, 7, 1), rect(13, 13, 7, 7, 1)],
+    landscape: [rect(3, 7, 18, 10, 1.5)],
+    portrait: [rect(7, 3, 10, 18, 1.5)],
     list: ['M9 6h11M9 12h11M9 18h11', dot(4.5, 6), dot(4.5, 12), dot(4.5, 18)],
     clock: [circle(12, 12, 9), 'M12 7v5l3 2'],
     cpu: [rect(6, 6, 12, 12, 2), 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'],
