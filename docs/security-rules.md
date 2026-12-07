@@ -10,6 +10,14 @@ malicious behaviour; the best outcome is that *nothing suspicious was detected*.
 | 🔴 Malicious behaviour detected | at least one **critical** detection |
 | 🟠 Suspicious behaviour | **high** or **medium** detections |
 | ⚪ Nothing suspicious detected during the test | only **info** detections, or none |
+| 🟡 Incomplete test | isolated test during which the game was not run (installation failed or interrupted, no executable found, the game could not start), with only **info** detections or none |
+
+An incomplete test does not make the game "tested": installing it follows the
+"Allow Install without testing" setting, as for a game never tested. Detections made during
+the installation keep their verdict (malicious or suspicious) even when the game did not
+run. When the installation gives no executable, the report lists the files obtained (200 at
+most) and offers to choose the program, which runs the test again. A disc image is not
+mounted in the box: its test ends with "A disc image cannot be tested in the sandbox".
 
 Every report reminds the limits: malware can detect the sandbox, delay its action or only
 act after several launches; the static analysis runs nothing and unknown malware can go

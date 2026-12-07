@@ -75,7 +75,8 @@
       "not_completed": "Der Download ist nicht abgeschlossen.",
       "already_queued": "Dieser Download wird bereits getestet.",
       "probe_missing": "Die Testsonde ist in diesem Build nicht enthalten.",
-      "io": "Der Testordner konnte nicht vorbereitet werden."
+      "io": "Der Testordner konnte nicht vorbereitet werden.",
+      "invalid_executable": "Das gewählte Programm muss sich im Installationsordner befinden."
     },
     "analysis": {
       "no_files": "Der Speicherort der heruntergeladenen Dateien ist unbekannt."
@@ -175,7 +176,9 @@
       "data_folder": "{detail} enthält die Daten von GameDweller oder liegt darin: Wähle einen anderen Ordner, zum Beispiel D:\\Spiele.",
       "program_folder": "{detail} ist der Programmordner von GameDweller: Wähle einen anderen Ordner, zum Beispiel D:\\Spiele.",
       "downloads": "Der Torrent-Client lädt nach {detail} herunter: Der Spieleordner darf die Downloads weder enthalten noch darin liegen."
-    }
+    },
+    "install_no_executable": "Nach der Installation wurde keine ausführbare Datei gefunden.",
+    "install_iso_sandbox": "Ein Disk-Image kann nicht in der Sandbox getestet werden."
   },
   "settings": {
     "title": "Einstellungen",
@@ -534,7 +537,8 @@
       "malicious": "Schädliches Verhalten erkannt",
       "suspicious": "Verdächtiges Verhalten",
       "nothing_detected": "Während des Tests nichts Verdächtiges erkannt",
-      "error": "Test unterbrochen"
+      "error": "Test unterbrochen",
+      "incomplete": "Unvollständiger Test: Das Spiel wurde nicht ausgeführt"
     }
   },
   "security": {
@@ -725,7 +729,6 @@
     "finishHelp": "Manche Schadprogramme warten mehrere Minuten, bevor sie aktiv werden. Ein verkürzter Test verringert die Chance, sie zu erkennen.",
     "finishing": "Testende angefordert: Das Spiel wird beendet, danach folgt eine kurze Beobachtung im Ruhezustand.",
     "shortened": "Verkürzter Test: Spiel lief {run} von geplanten {planned}",
-    "installInterrupted": "Installation abgebrochen: Das Spiel wurde nicht ausgeführt.",
     "endReason": "Ende der Ausführung",
     "endReasons": {
       "duration_elapsed": "geplante Dauer abgelaufen",
@@ -762,7 +765,19 @@
         "public_ip_service": "Dienst für öffentliche IP-Adressen"
       },
       "startedBy": "gestartet von {parent}"
-    }
+    },
+    "incomplete": {
+      "install_interrupted": "Installation abgebrochen: Das Spiel wurde nicht ausgeführt.",
+      "install_failed": "Die Installation ist fehlgeschlagen: {error}",
+      "archive": "Das {format}-Archiv konnte nicht entpackt werden: {message}",
+      "no_executable": "Nach der Installation wurde keine ausführbare Datei gefunden.",
+      "run_failed": "Das Spiel konnte nicht starten: {message}",
+      "not_run": "Das Spiel wurde während des Tests nicht ausgeführt."
+    },
+    "runError": "Startfehler",
+    "installedFiles": "{count, plural, one {# Datei durch die Installation erhalten} other {# Dateien durch die Installation erhalten}}",
+    "rerun": "Test erneut ausführen",
+    "chooseExecutableHelp": "Der Test wird mit dem gewählten Programm erneut ausgeführt."
   },
   "activity": {
     "subtitle": "Protokoll aller Aktionen von GameDweller.",
@@ -827,7 +842,8 @@
       "prowlarr_sync": "Prowlarr-Synchronisierung: {added} hinzugefügt, {updated} geändert, {removed} entfernt",
       "game_released": "{title} ist erschienen",
       "library_scan": "Analyse des Spieleordners: {added} hinzugefügt, {missing} verschwunden, {unknown} nicht erkannt",
-      "sandbox_test_shortened": "Verkürzter isolierter Test von {release}: {verdict}"
+      "sandbox_test_shortened": "Verkürzter isolierter Test von {release}: {verdict}",
+      "sandbox_test_incomplete": "Unvollständiger isolierter Test von {release}: {reason}"
     }
   },
   "catalog": {

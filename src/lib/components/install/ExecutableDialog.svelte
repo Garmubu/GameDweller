@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open as openFile } from '@tauri-apps/plugin-dialog';
 
-  import { type ExeSelection, installApi, type InstallationView } from '$lib/api';
+  import { type ExeSelection, installApi, type InstallationView, type ProbeFile } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -12,12 +12,16 @@
 
   interface Props {
     open: boolean;
-    installation: InstallationView;
     onclose: () => void;
-    onsaved: () => void;
+    /** Installed game: the choice is saved for it. */
+    installation?: InstallationView;
+    onsaved?: () => void;
+    /** Files of a test that found no executable: the choice runs the test again. */
+    testFiles?: ProbeFile[];
+    onchoose?: (relative: string) => void;
   }
 
-  let { open, installation, onclose, onsaved }: Props = $props();
+  let { open, onclose, installation, onsaved, testFiles, onchoose }: Props = $props();
 
   let selection = $state<ExeSelection | null>(null);
   let chosen = $state<string | null>(null);
@@ -31,13 +35,22 @@
     }
   });
 
+  /** Programs among the files of a test, largest first. */
+  function testSelection(files: ProbeFile[]): ExeSelection {
+    const candidates = files
+      .filter((file) => file.path.toLowerCase().endsWith('.exe'))
+      .sort((a, b) => b.size - a.size)
+      .map((file) => ({ path: file.path, relative: file.path, size: file.size, hasIcon: null, score: 0 }));
+    return { candidates, ambiguous: candidates.length > 1 };
+  }
+
   async function load() {
     selection = null;
     loadError = null;
-    chosen = installation.executable;
-    args = installation.arguments ?? '';
+    chosen = installation?.executable ?? null;
+    args = installation?.arguments ?? '';
     try {
-      selection = await installApi.executables(installation.gameId);
+      selection = installation ? await installApi.executables(installation.gameId) : testSelection(testFiles ?? []);
       if (!chosen && selection.candidates.length > 0) {
         chosen = selection.candidates[0]?.relative ?? null;
       }
@@ -47,6 +60,7 @@
   }
 
   async function browse() {
+    if (!installation) return;
     const picked = await openFile({
       defaultPath: installation.path,
       multiple: false,
@@ -60,11 +74,16 @@
 
   async function save() {
     if (!chosen) return;
+    if (!installation) {
+      onchoose?.(chosen);
+      onclose();
+      return;
+    }
     saving = true;
     try {
       await installApi.setExecutable(installation.gameId, chosen, args.trim() === '' ? null : args.trim());
       notify('success', t('install.executableSaved'));
-      onsaved();
+      onsaved?.();
       onclose();
     } catch (err) {
       notifyError(err);
@@ -113,28 +132,32 @@
       </ul>
     {/if}
 
-    <div class="flex items-center gap-2">
-      <button class="btn btn-sm" onclick={browse}>
-        <Icon name="folder" size={14} />
-        {t('common.browse')}
-      </button>
-      {#if isCustom && chosen}
-        <span class="min-w-0 truncate font-mono text-xs text-muted" title={chosen}>{chosen}</span>
-      {/if}
-    </div>
+    {#if installation}
+      <div class="flex items-center gap-2">
+        <button class="btn btn-sm" onclick={browse}>
+          <Icon name="folder" size={14} />
+          {t('common.browse')}
+        </button>
+        {#if isCustom && chosen}
+          <span class="min-w-0 truncate font-mono text-xs text-muted" title={chosen}>{chosen}</span>
+        {/if}
+      </div>
 
-    <div>
-      <label class="label" for="exe-arguments">{t('install.arguments')}</label>
-      <input id="exe-arguments" class="input font-mono" bind:value={args} placeholder="-windowed" />
-      <p class="mt-1 text-xs text-muted">{t('install.argumentsHelp')}</p>
-    </div>
+      <div>
+        <label class="label" for="exe-arguments">{t('install.arguments')}</label>
+        <input id="exe-arguments" class="input font-mono" bind:value={args} placeholder="-windowed" />
+        <p class="mt-1 text-xs text-muted">{t('install.argumentsHelp')}</p>
+      </div>
+    {:else}
+      <p class="text-xs text-muted">{t('test.chooseExecutableHelp')}</p>
+    {/if}
   </div>
 
   {#snippet footer()}
     <button class="btn btn-ghost" onclick={onclose}>{t('common.cancel')}</button>
     <button class="btn btn-primary" disabled={!chosen || saving} onclick={save}>
       {#if saving}<Spinner size={14} />{/if}
-      {t('common.save')}
+      {installation ? t('common.save') : t('test.rerun')}
     </button>
   {/snippet}
 </Modal>

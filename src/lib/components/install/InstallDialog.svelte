@@ -8,6 +8,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
+  import { isCompleteTest } from '$lib/utils/testing';
 
   interface Props {
     open: boolean;
@@ -119,7 +120,7 @@
             {t('install.openSecuritySettings')}
           </a>
         </div>
-      {:else if !preview.check.sandboxVerdict}
+      {:else if !isCompleteTest(preview.check.sandboxVerdict)}
         <p class="rounded-lg bg-warning/10 px-3 py-2 text-warning">{t('install.untestedWarning')}</p>
       {/if}
 

@@ -75,7 +75,8 @@
       "not_completed": "Il download non è terminato.",
       "already_queued": "Questo download è già in prova.",
       "probe_missing": "La sonda di prova non è inclusa in questa build.",
-      "io": "Impossibile preparare la cartella di prova."
+      "io": "Impossibile preparare la cartella di prova.",
+      "invalid_executable": "Il programma scelto deve trovarsi nella cartella di installazione."
     },
     "analysis": {
       "no_files": "La posizione dei file scaricati è sconosciuta."
@@ -175,7 +176,9 @@
       "data_folder": "{detail} contiene i dati di GameDweller o si trova al loro interno: scegli un'altra cartella, per esempio D:\\Giochi.",
       "program_folder": "{detail} è la cartella del programma GameDweller: scegli un'altra cartella, per esempio D:\\Giochi.",
       "downloads": "Il client torrent scarica in {detail}: la cartella dei giochi non deve contenere i download né trovarsi al loro interno."
-    }
+    },
+    "install_no_executable": "Nessun eseguibile trovato dopo l'installazione.",
+    "install_iso_sandbox": "Impossibile testare un'immagine disco nella sandbox."
   },
   "settings": {
     "title": "Impostazioni",
@@ -534,7 +537,8 @@
       "malicious": "Comportamento dannoso rilevato",
       "suspicious": "Comportamenti sospetti",
       "nothing_detected": "Nessun elemento sospetto rilevato durante la prova",
-      "error": "Prova interrotta"
+      "error": "Prova interrotta",
+      "incomplete": "Test incompleto: il gioco non è stato eseguito"
     }
   },
   "security": {
@@ -725,7 +729,6 @@
     "finishHelp": "Alcuni programmi dannosi aspettano diversi minuti prima di agire. Un test abbreviato riduce le probabilità di rilevarli.",
     "finishing": "Fine del test richiesta: il gioco viene chiuso, poi segue una breve osservazione a riposo.",
     "shortened": "Test abbreviato: gioco eseguito per {run} sui {planned} previsti",
-    "installInterrupted": "Installazione interrotta: il gioco non è stato eseguito.",
     "endReason": "Fine dell'esecuzione",
     "endReasons": {
       "duration_elapsed": "durata prevista trascorsa",
@@ -762,7 +765,19 @@
         "public_ip_service": "servizio di indirizzo IP pubblico"
       },
       "startedBy": "avviato da {parent}"
-    }
+    },
+    "incomplete": {
+      "install_interrupted": "Installazione interrotta: il gioco non è stato eseguito.",
+      "install_failed": "L'installazione non è riuscita: {error}",
+      "archive": "Impossibile estrarre l'archivio {format}: {message}",
+      "no_executable": "Nessun eseguibile trovato dopo l'installazione.",
+      "run_failed": "Il gioco non è potuto partire: {message}",
+      "not_run": "Il gioco non è stato eseguito durante il test."
+    },
+    "runError": "Errore all'avvio",
+    "installedFiles": "{count, plural, one {# file ottenuto dall'installazione} other {# file ottenuti dall'installazione}}",
+    "rerun": "Ripeti il test",
+    "chooseExecutableHelp": "Il test viene ripetuto con il programma scelto."
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",
@@ -827,7 +842,8 @@
       "prowlarr_sync": "Sincronizzazione con Prowlarr: {added} aggiunti, {updated} modificati, {removed} rimossi",
       "game_released": "{title} è uscito",
       "library_scan": "Analisi della cartella dei giochi: {added} aggiunti, {missing} scomparsi, {unknown} non riconosciuti",
-      "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}"
+      "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}",
+      "sandbox_test_incomplete": "Prova isolata incompleta di {release}: {reason}"
     }
   },
   "catalog": {

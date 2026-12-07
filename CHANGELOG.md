@@ -21,6 +21,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   second time ("Game opened by the installer").
 - Isolated test report: "Network" section listing the network attempts by program (game,
   system tool, temporary folder, other program) with their destinations.
+- Isolated test: new verdict "Incomplete test" when the game was not run (installation
+  failed or interrupted, no executable found, the game could not start). The reason is
+  shown on the report and in the Activity; the game is not marked as tested. When no
+  executable is found, the report lists the files obtained and "Choose the executable"
+  runs the test again with the chosen program.
 
 ### Changed
 
@@ -39,6 +44,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Isolated test: when the game closed before the end of the execution phase, the probe
   kept waiting for the whole planned duration.
+- Isolated test: a test during which the game did not run concluded "Nothing suspicious
+  detected", after a useless idle observation.
+- Isolated test of a disc image: a clear error ("A disc image cannot be tested in the
+  sandbox") instead of a mounting failure.
 
 ## [0.2.2] - 2026-12-07
 

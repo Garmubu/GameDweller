@@ -40,6 +40,7 @@
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
+  import { isCompleteTest } from '$lib/utils/testing';
 
   const gameId = $derived(Number(page.params.id));
 
@@ -65,9 +66,7 @@
   const latestTest = $derived(
     reports.find((report) => report.kind === 'sandbox' && report.downloadId === completedDownload?.id) ?? null,
   );
-  const tested = $derived(
-    latestTest !== null && latestTest.verdict !== 'running' && latestTest.verdict !== 'error',
-  );
+  const tested = $derived(isCompleteTest(latestTest?.verdict));
   let startingTest = $state(false);
   let confirmDeleteDownload = $state(false);
   let deletingDownload = $state(false);

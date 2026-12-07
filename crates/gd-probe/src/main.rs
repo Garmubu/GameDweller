@@ -18,10 +18,16 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use gd_install::{InstallMode, InstallRequest};
-use gd_monitor::model::{FINISH_FILE, ProbeError, ProbeInstall, ProbeResult, RunEndReason, now_ms};
+use gd_monitor::model::{
+    FINISH_FILE, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall, ProbeResult, RunEndReason,
+    now_ms,
+};
 
 /// Time given to a setup program to start the game once it has ended.
 const INSTALLER_GAME_WAIT: Duration = Duration::from_secs(10);
+
+/// Files listed when the installation gives no executable.
+const MAX_LISTED_FILES: usize = 200;
 
 /// Command line options: `--name value` pairs (repeatable).
 struct Options(HashMap<String, Vec<String>>);
@@ -111,7 +117,14 @@ fn install(options: &Options) -> Result<()> {
             .into_iter()
             .map(PathBuf::from)
             .collect(),
+        // A box cannot mount a disc image.
+        mount_images: false,
     };
+    // Executable chosen by the user after a test that found none (relative path).
+    let chosen = options
+        .get("executable")
+        .ok()
+        .and_then(|relative| gd_install::fsops::safe_join(&request.target, relative).ok());
     result.install_started_at = Some(now_ms());
     write_json(&result_path, &result)?;
     let outcome = gd_install::install(&request, &gd_install::progress::Silent);
@@ -121,19 +134,27 @@ fn install(options: &Options) -> Result<()> {
         .is_ok_and(|outcome| outcome.ran_installer());
     let executable = match outcome {
         Ok(outcome) => {
-            let best = outcome.executables.best().map(|exe| exe.path.clone());
+            let best = chosen
+                .filter(|path| path.is_file())
+                .or_else(|| outcome.executables.best().map(|exe| exe.path.clone()));
             result.install = Some(ProbeInstall {
                 steps: outcome.kinds_label(),
                 interactive: outcome.interactive,
                 executable: best.as_ref().map(|path| path.display().to_string()),
                 ambiguous: outcome.executables.ambiguous,
             });
+            if best.is_none() {
+                result.install_error = Some(no_executable(&request.target));
+            }
             best
         }
         Err(error) => {
             result.install_error = Some(ProbeError {
                 code: error.code().to_owned(),
                 message: error.to_string(),
+                path: error.path().map(|path| path.display().to_string()),
+                detail: error.detail(),
+                files: Vec::new(),
             });
             None
         }
@@ -171,6 +192,32 @@ fn install(options: &Options) -> Result<()> {
     }
     result.finished_at = now_ms();
     write_json(&result_path, &result)
+}
+
+/// Error of an installation that gave no executable, with the first files obtained.
+fn no_executable(target: &Path) -> ProbeError {
+    let files = gd_install::fsops::list_tree(target, &[]);
+    ProbeError {
+        code: NO_EXECUTABLE.to_owned(),
+        message: format!(
+            "no executable was found after the installation ({} files)",
+            files.len()
+        ),
+        path: None,
+        detail: None,
+        files: files
+            .into_iter()
+            .take(MAX_LISTED_FILES)
+            .map(|(path, size)| ProbeFile {
+                path: path
+                    .strip_prefix(target)
+                    .unwrap_or(&path)
+                    .display()
+                    .to_string(),
+                size,
+            })
+            .collect(),
+    }
 }
 
 /// Programs of `folder` running (other than the probe).
@@ -480,6 +527,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_installation_without_executable_lists_its_files() {
+        let dir = temp_dir("no-exe");
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data").join("level.pak"), [0u8; 12]).unwrap();
+        std::fs::write(dir.join("readme.txt"), b"hi").unwrap();
+        let error = no_executable(&dir);
+        assert_eq!(error.code, NO_EXECUTABLE);
+        let mut files: Vec<(String, u64)> = error
+            .files
+            .iter()
+            .map(|file| (file.path.replace('\\', "/"), file.size))
+            .collect();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                ("data/level.pak".to_owned(), 12),
+                ("readme.txt".to_owned(), 2)
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

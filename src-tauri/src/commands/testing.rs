@@ -4,10 +4,15 @@ use crate::error::CommandResult;
 use crate::state::AppState;
 use crate::testing::{self, TestStatus};
 
-/// Queues the isolated test of a completed download. Returns the report id.
+/// Queues the isolated test of a completed download, optionally with the executable to
+/// run (relative to the installation folder). Returns the report id.
 #[tauri::command]
-pub async fn test_start(app: AppHandle, download_id: i64) -> CommandResult<i64> {
-    testing::queue_test(&app, download_id).await
+pub async fn test_start(
+    app: AppHandle,
+    download_id: i64,
+    executable: Option<String>,
+) -> CommandResult<i64> {
+    testing::queue_test(&app, download_id, executable).await
 }
 
 #[tauri::command]

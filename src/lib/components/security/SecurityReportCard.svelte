@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  import type { SandboxReportDetails, SecurityReport, StaticReportDetails } from '$lib/api';
+  import { type SandboxReportDetails, type SecurityReport, type StaticReportDetails, testsApi } from '$lib/api';
+  import ExecutableDialog from '$lib/components/install/ExecutableDialog.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { formatBytes, formatDateTime, formatDuration } from '$lib/utils/format';
+  import { incompleteSentence } from '$lib/utils/testing';
 
   import DetectionList from './DetectionList.svelte';
   import SandboxDetails from './SandboxReportDetails.svelte';
@@ -19,6 +22,7 @@
   let { report, details, actions }: Props = $props();
 
   let open = $state(false);
+  let choosing = $state(false);
 
   const staticDetails = $derived(
     report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
@@ -33,6 +37,33 @@
       ? (report.report?.errors as string[])
       : [],
   );
+  const incomplete = $derived.by(() => {
+    if (!sandboxDetails?.incomplete) return null;
+    const error = sandboxDetails.probe?.installError ?? null;
+    return incompleteSentence(
+      {
+        reason: sandboxDetails.incomplete,
+        code: error?.code,
+        message: error?.message,
+        path: error?.path,
+        detail: error?.detail,
+        runError: sandboxDetails.probe?.runError,
+      },
+      t,
+      tOr,
+    );
+  });
+  const installedFiles = $derived(sandboxDetails?.probe?.installError?.files ?? []);
+
+  async function rerun(executable: string) {
+    try {
+      await testsApi.start(report.downloadId, executable);
+      notify('success', t('test.queued'));
+    } catch (err) {
+      notifyError(err);
+    }
+  }
+
   const duration = $derived(
     report.finishedAt ? formatDuration((report.finishedAt - report.startedAt) / 1000) : null,
   );
@@ -65,6 +96,14 @@
       {#each reportErrors as error, index (index)}
         <p class="text-sm text-danger">{error}</p>
       {/each}
+      {#if incomplete}
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
+          <p>{incomplete}</p>
+          {#if sandboxDetails?.incomplete === 'no_executable'}
+            <button class="btn btn-sm" onclick={() => (choosing = true)}>{t('install.chooseExecutable')}</button>
+          {/if}
+        </div>
+      {/if}
       <DetectionList detections={report.detections} descriptions={sandboxDetails?.rules ?? {}} />
 
       {#if open}
@@ -158,3 +197,7 @@
     </div>
   {/if}
 </article>
+
+{#if installedFiles.length > 0}
+  <ExecutableDialog open={choosing} testFiles={installedFiles} onchoose={rerun} onclose={() => (choosing = false)} />
+{/if}

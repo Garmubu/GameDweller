@@ -517,7 +517,7 @@ export const ACTIVE_DOWNLOAD_STATES: DownloadState[] = [
 
 // ----- Security reports -----
 
-export type Verdict = 'running' | 'malicious' | 'suspicious' | 'nothing_detected' | 'error';
+export type Verdict = 'running' | 'malicious' | 'suspicious' | 'nothing_detected' | 'incomplete' | 'error';
 
 export interface Detection {
   rule: string;
@@ -758,12 +758,28 @@ export interface SandboxPhases {
 export interface ProbeResult {
   version: string;
   install: { steps: string; interactive: boolean; executable: string | null; ambiguous: boolean } | null;
-  installError: { code: string; message: string } | null;
+  installError: ProbeError | null;
   runError: string | null;
   stillRunning: boolean;
   openedByInstaller?: boolean;
   endReason?: RunEndReason | null;
 }
+
+export interface ProbeFile {
+  path: string;
+  size: number;
+}
+
+export interface ProbeError {
+  code: string;
+  message: string;
+  path?: string | null;
+  detail?: string | null;
+  /** Files obtained when no executable was found (`install_no_executable`). */
+  files?: ProbeFile[];
+}
+
+export type IncompleteReason = 'install_interrupted' | 'install_failed' | 'no_executable' | 'run_failed' | 'not_run';
 
 export type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
 
@@ -799,6 +815,7 @@ export interface SandboxReportDetails {
   networkAttempts: string[];
   /** Absent from the reports written before version 0.2.3. */
   network?: NetworkAttempt[];
+  incomplete?: IncompleteReason | null;
   messages: { code: number; text: string }[];
   resources: {
     peakCpuPercent: number;

@@ -169,7 +169,7 @@ pub async fn check(state: &AppState, download_id: i64) -> CommandResult<InstallC
     });
     let tested = sandbox_report
         .as_ref()
-        .is_some_and(|report| report.verdict != VERDICT_RUNNING && report.verdict != "error");
+        .is_some_and(|report| security_reports::is_complete_test(&report.verdict));
     let allow_untested = state.settings.read().await.allow_install_without_test;
     let risky = [&static_report, &sandbox_report]
         .iter()
@@ -369,6 +369,7 @@ pub async fn start(
         run_as_invoker: false,
         installer_timeout: Some(INSTALLER_TIMEOUT),
         excluded,
+        mount_images: true,
     };
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {

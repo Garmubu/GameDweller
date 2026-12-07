@@ -1,4 +1,6 @@
-import type { ActivityEvent, ActivityKind } from '$lib/api';
+import type { ActivityEvent, ActivityKind, IncompleteReason } from '$lib/api';
+
+import { incompleteSentence } from './testing';
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 export type TranslateOr = (key: string, fallback: string, params?: Record<string, string | number>) => string;
@@ -67,6 +69,21 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
         ? t('activity.message.static_analysis', { release, verdict: t(`verdict.static.${verdict}`) })
         : event.message;
     case 'sandbox_test':
+      if (verdict === 'incomplete' && text(data, 'incomplete')) {
+        const reason = incompleteSentence(
+          {
+            reason: text(data, 'incomplete') as IncompleteReason,
+            code,
+            message: error,
+            path: text(data, 'path'),
+            detail: text(data, 'detail'),
+            runError: text(data, 'runError'),
+          },
+          t,
+          tOr,
+        );
+        return t('activity.message.sandbox_test_incomplete', { release, reason });
+      }
       if (verdict) {
         const key = data?.shortened === true ? 'sandbox_test_shortened' : 'sandbox_test';
         return t(`activity.message.${key}`, { release, verdict: t(`verdict.sandbox.${verdict}`) });

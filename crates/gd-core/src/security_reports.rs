@@ -10,6 +10,17 @@ use crate::time::now_ms;
 pub const KIND_STATIC: &str = "static";
 pub const KIND_SANDBOX: &str = "sandbox";
 pub const VERDICT_RUNNING: &str = "running";
+pub const VERDICT_ERROR: &str = "error";
+pub const VERDICT_INCOMPLETE: &str = "incomplete";
+
+/// Whether a sandbox test verdict comes from a test that ran the game: only such a test
+/// makes the game "tested".
+pub fn is_complete_test(verdict: &str) -> bool {
+    !matches!(
+        verdict,
+        VERDICT_RUNNING | VERDICT_ERROR | VERDICT_INCOMPLETE
+    )
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +31,7 @@ pub struct SecurityReport {
     /// `static` or `sandbox`.
     pub kind: String,
     pub mode: Option<String>,
-    /// `running`, `malicious`, `suspicious`, `nothing_detected` or `error`.
+    /// `running`, `malicious`, `suspicious`, `nothing_detected`, `incomplete` or `error`.
     pub verdict: String,
     pub started_at: i64,
     pub finished_at: Option<i64>,
@@ -166,6 +177,15 @@ mod tests {
     use crate::games::{self, NewGame};
     use crate::releases::{self, NewRelease};
     use serde_json::json;
+
+    #[test]
+    fn only_tests_that_ran_the_game_are_complete() {
+        assert!(is_complete_test("nothing_detected"));
+        assert!(is_complete_test("malicious"));
+        assert!(!is_complete_test(VERDICT_INCOMPLETE));
+        assert!(!is_complete_test(VERDICT_ERROR));
+        assert!(!is_complete_test(VERDICT_RUNNING));
+    }
 
     async fn setup() -> (Database, i64, i64) {
         let db = Database::in_memory().await.unwrap();

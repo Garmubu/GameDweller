@@ -1,6 +1,6 @@
 //! Installation errors.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Errors raised while installing a release.
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +37,8 @@ pub enum InstallError {
     Cancelled,
     #[error("the disc image could not be mounted: {0}")]
     Mount(String),
+    #[error("a disc image cannot be tested in the sandbox")]
+    DiscImageInSandbox,
     #[error("this operation is only available on Windows")]
     Unsupported,
 }
@@ -59,7 +61,31 @@ impl InstallError {
             InstallError::Timeout => "install_timeout",
             InstallError::Cancelled => "install_cancelled",
             InstallError::Mount(_) => "install_mount",
+            InstallError::DiscImageInSandbox => "install_iso_sandbox",
             InstallError::Unsupported => "install_unsupported",
+        }
+    }
+
+    /// File concerned by the error, when there is one.
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            InstallError::Io { path, .. }
+            | InstallError::Archive { path, .. }
+            | InstallError::PasswordProtected(path)
+            | InstallError::NothingToInstall(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Underlying message (archive reader, system), without the path.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            InstallError::Io { source, .. } => Some(source.to_string()),
+            InstallError::Archive { message, .. }
+            | InstallError::Launch(message)
+            | InstallError::Mount(message) => Some(message.clone()),
+            InstallError::InstallerFailed(code) => Some(code.to_string()),
+            _ => None,
         }
     }
 
