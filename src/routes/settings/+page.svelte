@@ -13,8 +13,8 @@
   import SecuritySettings from '$lib/components/settings/SecuritySettings.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { LANGUAGES, t } from '$lib/i18n/index.svelte';
-  import { appState, saveSettings } from '$lib/stores/settings.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { appState, saveSettings, saveSettingsWithNotice } from '$lib/stores/settings.svelte';
+  import { notifyError } from '$lib/stores/toasts.svelte';
   import { rememberStep } from '$lib/utils/setup';
   import { checkForUpdate, installUpdate } from '$lib/utils/updates';
   import { errorMessage } from '$lib/utils/errors';
@@ -29,22 +29,13 @@
   let update = $state<Update | null>(null);
   let updateMessage = $state<string | null>(null);
 
-  async function save(patch: Parameters<typeof saveSettings>[0]) {
-    try {
-      await saveSettings(patch);
-      notify('success', t('common.saved'));
-    } catch (error) {
-      notify('error', errorMessage(error));
-    }
-  }
-
   async function restartSetup() {
     rememberStep(0);
     try {
       await saveSettings({ setupCompleted: false });
       await goto(resolve('/setup'));
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     }
   }
 
@@ -70,7 +61,7 @@
       await installUpdate(update);
     } catch (error) {
       installing = false;
-      notify('error', errorMessage(error));
+      notifyError(error);
     }
   }
 </script>
@@ -115,7 +106,7 @@
             id="language"
             class="input"
             value={appState.settings.language}
-            onchange={(event) => save({ language: event.currentTarget.value as Language })}
+            onchange={(event) => saveSettingsWithNotice({ language: event.currentTarget.value as Language })}
           >
             {#each LANGUAGES as language (language.id)}
               <option value={language.id}>{language.name}</option>
@@ -128,7 +119,7 @@
             id="theme"
             class="input"
             value={appState.settings.theme}
-            onchange={(event) => save({ theme: event.currentTarget.value as Theme })}
+            onchange={(event) => saveSettingsWithNotice({ theme: event.currentTarget.value as Theme })}
           >
             <option value="dark">{t('settings.general.themes.dark')}</option>
             <option value="light">{t('settings.general.themes.light')}</option>
@@ -177,7 +168,7 @@
           <input
             type="checkbox"
             checked={appState.settings.checkUpdatesOnStartup}
-            onchange={(event) => save({ checkUpdatesOnStartup: event.currentTarget.checked })}
+            onchange={(event) => saveSettingsWithNotice({ checkUpdatesOnStartup: event.currentTarget.checked })}
           />
           {t('settings.about.checkOnStartup')}
         </label>

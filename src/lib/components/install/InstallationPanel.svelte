@@ -3,9 +3,8 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { errorMessage } from '$lib/utils/errors';
-  import { formatDateTime, formatPlaytime } from '$lib/utils/format';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
+    import { formatDateTime, formatPlaytime } from '$lib/utils/format';
 
   import ExecutableDialog from './ExecutableDialog.svelte';
 
@@ -33,7 +32,7 @@
     try {
       await installApi.openFolder(installation.gameId);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     }
   }
 
@@ -44,7 +43,7 @@
       notify('success', t('install.forgotten'));
       onchanged();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       forgetting = false;
       confirmForget = false;

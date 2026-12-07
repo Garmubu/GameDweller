@@ -8,11 +8,16 @@
     indexersApi,
     type IndexerTestResult,
   } from '$lib/api';
-  import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { errorMessage, translateError } from '$lib/utils/errors';
+  import { failedTest } from '$lib/utils/catalog';
+  import { errorMessage } from '$lib/utils/errors';
+
+  import DefinitionChips from './DefinitionChips.svelte';
+  import IndexerFormFooter from './IndexerFormFooter.svelte';
+  import IndexerOptions from './IndexerOptions.svelte';
+  import IndexerTestLine from './IndexerTestLine.svelte';
 
   interface Props {
     open: boolean;
@@ -160,7 +165,7 @@
     try {
       testResult = await indexersApi.testCatalogForm(indexer?.id ?? null, form());
     } catch (err) {
-      testResult = { ok: false, message: errorMessage(err), code: null, detail: null, serverTitle: null, results: null };
+      testResult = failedTest(err);
     } finally {
       testing = false;
     }
@@ -200,10 +205,7 @@
         <p class="text-sm text-muted">{definition.description}</p>
       {/if}
       <div class="flex flex-wrap gap-1">
-        <span class="chip">{t(`catalog.types.${definition.type}`)}</span>
-        {#if definition.language}<span class="chip">{definition.language}</span>{/if}
-        {#if definition.games}<span class="chip border-accent/40 text-accent">{t('catalog.games')}</span>{/if}
-        {#if definition.custom}<span class="chip">{t('catalog.custom')}</span>{/if}
+        <DefinitionChips {definition} />
       </div>
       {#if definition.captcha}
         <p class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t('catalog.captcha')}</p>
@@ -314,40 +316,23 @@
         <input id="site-priority" class="input w-32" type="number" min="1" max="50" bind:value={priority} />
         <p class="mt-1 text-xs text-subtle">{t('indexers.fields.priorityHelp')}</p>
       </div>
-      <label class="flex items-start gap-2 text-sm">
-        <input type="checkbox" class="mt-0.5" bind:checked={trusted} />
-        <span>
-          {t('indexers.fields.trusted')}
-          <span class="block text-xs text-subtle">{t('indexers.fields.trustedHelp')}</span>
-        </span>
-      </label>
-      <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" bind:checked={enabled} />
-        {t('indexers.fields.enabled')}
-      </label>
+      <IndexerOptions bind:trusted bind:enabled />
 
-      {#if testResult}
-        <p class={['flex items-center gap-2 text-sm', testResult.ok ? 'text-success' : 'text-danger']}>
-          <Icon name={testResult.ok ? 'check' : 'alert'} size={15} />
-          {testResult.ok
-            ? t('catalog.testOk', { count: testResult.results ?? 0 })
-            : translateError(testResult.code, testResult.message ?? '', testResult.detail)}
-        </p>
-      {/if}
+      <IndexerTestLine result={testResult} kind="cardigann" />
       {#if error}
         <p class="text-sm text-danger">{error}</p>
       {/if}
     </form>
   {/if}
   {#snippet footer()}
-    <button class="btn mr-auto" onclick={test} disabled={testing || !definition}>
-      {#if testing}<Spinner size={14} />{:else}<Icon name="flask" size={15} />{/if}
-      {t('common.test')}
-    </button>
-    <button class="btn" onclick={onclose}>{t('common.cancel')}</button>
-    <button class="btn btn-primary" type="submit" form="site-form" disabled={saving || !definition}>
-      {#if saving}<Spinner size={14} class="text-accent-fg" />{/if}
-      {t('common.save')}
-    </button>
+    <IndexerFormFooter
+      form="site-form"
+      {testing}
+      {saving}
+      canTest={definition !== null}
+      canSave={definition !== null}
+      ontest={test}
+      oncancel={onclose}
+    />
   {/snippet}
 </Modal>

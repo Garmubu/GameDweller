@@ -354,18 +354,11 @@ export interface DefinitionSetting {
   options?: [string, string][];
 }
 
-export interface DefinitionInfo {
-  id: string;
-  name: string;
-  description: string;
-  type: DefinitionType;
-  language: string;
-  links: string[];
+export interface DefinitionInfo extends Omit<DefinitionMeta, 'games'> {
   settings: DefinitionSetting[];
   login: string;
   captcha: boolean;
   games: boolean;
-  custom: boolean;
 }
 
 export type ReleaseType = 'full' | 'repack' | 'update_only' | 'dlc_only';

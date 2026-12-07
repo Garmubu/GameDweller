@@ -18,17 +18,14 @@
   } from '$lib/api';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import type { CatalogChoice } from '$lib/components/indexers/CatalogBrowser.svelte';
-  import CatalogModal from '$lib/components/indexers/CatalogModal.svelte';
-  import IndexerFormModal from '$lib/components/indexers/IndexerFormModal.svelte';
-  import SiteFormModal from '$lib/components/indexers/SiteFormModal.svelte';
+  import IndexerDialogs from '$lib/components/indexers/IndexerDialogs.svelte';
   import SuggestedSites from '$lib/components/indexers/SuggestedSites.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
   import SandboxieCard from '$lib/components/settings/SandboxieCard.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { LANGUAGES, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { configuredDefinitions, suggestedDefinitions } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
   import { rememberStep, SETUP_STEPS, storedStep, SUGGESTED_SITES } from '$lib/utils/setup';
@@ -47,10 +44,7 @@
 
   // Indexers.
   let indexers = $state<Indexer[]>([]);
-  let catalogOpen = $state(false);
-  let torznabOpen = $state(false);
-  let siteOpen = $state(false);
-  let siteDefinition = $state<string | null>(null);
+  let dialogs = $state<ReturnType<typeof IndexerDialogs> | null>(null);
   let noIndexerWarned = $state(false);
   let catalog = $state<DefinitionListing | null>(null);
   let catalogError = $state<string | null>(null);
@@ -75,7 +69,7 @@
     try {
       await saveSettings({ language });
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     }
   }
 
@@ -83,7 +77,7 @@
     try {
       indexers = await indexersApi.list();
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
     }
   }
 
@@ -105,19 +99,7 @@
     }
   }
 
-  function pick(choice: CatalogChoice) {
-    catalogOpen = false;
-    if (choice.kind === 'torznab') {
-      torznabOpen = true;
-    } else {
-      siteDefinition = choice.id;
-      siteOpen = true;
-    }
-  }
-
   async function added(indexer: Indexer) {
-    torznabOpen = false;
-    siteOpen = false;
     notify('success', t('indexers.saved', { name: indexer.name }));
     await loadIndexers();
   }
@@ -146,7 +128,7 @@
           try {
             await saveSettings({ libraryDir });
           } catch (error) {
-            notify('error', errorMessage(error));
+            notifyError(error);
             return false;
           }
         }
@@ -197,7 +179,7 @@
     try {
       await saveSettings({ setupCompleted: true });
     } catch (error) {
-      notify('error', errorMessage(error));
+      notifyError(error);
       return;
     }
     rememberStep(0);
@@ -309,13 +291,13 @@
           <SuggestedSites
             definitions={suggestions}
             added={addedSites}
-            onpick={(id) => pick({ kind: 'definition', id })}
+            onpick={(id) => dialogs?.configure({ kind: 'definition', id })}
           />
         {/if}
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <button class="btn" onclick={() => (catalogOpen = true)}>
+        <button class="btn" onclick={() => dialogs?.openCatalog()}>
           <Icon name="search" size={15} />
           {catalog
             ? t('setup.indexers.browse', { count: catalog.definitions.length })
@@ -375,17 +357,4 @@
   </div>
 </div>
 
-<CatalogModal
-  open={catalogOpen}
-  onclose={() => (catalogOpen = false)}
-  onpick={pick}
-  added={addedSites}
-/>
-<IndexerFormModal open={torznabOpen} indexer={null} onclose={() => (torznabOpen = false)} onsaved={added} />
-<SiteFormModal
-  open={siteOpen}
-  definitionId={siteDefinition}
-  indexer={null}
-  onclose={() => (siteOpen = false)}
-  onsaved={added}
-/>
+<IndexerDialogs bind:this={dialogs} added={addedSites} onsaved={added} />

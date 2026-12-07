@@ -11,10 +11,11 @@
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
-  import { isIndexing, matchesDefinition, suggestedDefinitions, typeClass } from '$lib/utils/catalog';
+  import { notifyError } from '$lib/stores/toasts.svelte';
+  import { isIndexing, matchesDefinition, suggestedDefinitions } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
 
+  import DefinitionChips from './DefinitionChips.svelte';
   import SuggestedSites from './SuggestedSites.svelte';
 
   interface Props {
@@ -85,7 +86,7 @@
     try {
       await indexersApi.openCustomDir();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     }
   }
 
@@ -206,11 +207,7 @@
               {/if}
             </div>
             <div class="flex shrink-0 flex-wrap justify-end gap-1">
-              {#if isAdded}<span class="chip border-success/40 text-success">{t('catalog.added')}</span>{/if}
-              {#if definition.custom}<span class="chip">{t('catalog.custom')}</span>{/if}
-              {#if definition.games}<span class="chip border-accent/40 text-accent">{t('catalog.games')}</span>{/if}
-              {#if definition.language}<span class="chip">{definition.language}</span>{/if}
-              <span class={['chip', typeClass(definition.type)]}>{t(`catalog.types.${definition.type}`)}</span>
+              <DefinitionChips {definition} added={isAdded} />
             </div>
           </button>
         {:else}

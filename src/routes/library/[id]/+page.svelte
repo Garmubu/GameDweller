@@ -23,6 +23,7 @@
   import DownloadItem from '$lib/components/DownloadItem.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import ImageZoom from '$lib/components/ImageZoom.svelte';
   import InstallationPanel from '$lib/components/install/InstallationPanel.svelte';
   import InstallDialog from '$lib/components/install/InstallDialog.svelte';
   import InstallProgress from '$lib/components/install/InstallProgress.svelte';
@@ -36,7 +37,7 @@
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { installOf, isRunning } from '$lib/stores/installs.svelte';
   import { testsOf } from '$lib/stores/tests.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
 
@@ -78,7 +79,7 @@
       await testsApi.start(completedDownload.id);
       notify('info', t('test.queued'));
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       startingTest = false;
     }
@@ -92,7 +93,7 @@
       notify('success', t('test.downloadDeleted'));
       await loadDownloads(game.id);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       deletingDownload = false;
       confirmDeleteDownload = false;
@@ -123,7 +124,7 @@
     try {
       await installApi.launch(game.id);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       launching = false;
     }
@@ -144,7 +145,7 @@
       await securityApi.runStatic(completedDownload.id);
       await loadReports(game.id);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       analysing = false;
     }
@@ -178,7 +179,7 @@
         await Promise.all([load(game.id), loadDownloads(game.id)]);
       }
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       sending = null;
     }
@@ -239,7 +240,7 @@
       game = await libraryApi.refreshMetadata(game.id);
       notify('success', t('game.refreshed'));
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       refreshing = false;
     }
@@ -253,7 +254,7 @@
       notify('success', t('game.removed', { title: game.title }));
       await goto(resolve('/library'));
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       removing = false;
       confirmRemove = false;
@@ -556,12 +557,4 @@
   />
 {/if}
 
-{#if zoomed}
-  <button
-    class="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-8"
-    onclick={() => (zoomed = null)}
-    aria-label={t('common.close')}
-  >
-    <img src={zoomed} alt="" class="max-h-full max-w-full rounded-lg shadow-panel" />
-  </button>
-{/if}
+<ImageZoom src={zoomed} onclose={() => (zoomed = null)} />

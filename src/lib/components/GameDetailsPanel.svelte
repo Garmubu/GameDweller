@@ -3,12 +3,13 @@
   import { resolve } from '$app/paths';
   import { type DlcInfo, discoverApi, type GameDetails, type GameSource, libraryApi } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { formatReleaseDate } from '$lib/utils/format';
   import { errorMessage } from '$lib/utils/errors';
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
+  import ImageZoom from './ImageZoom.svelte';
   import Modal from './Modal.svelte';
   import Spinner from './Spinner.svelte';
 
@@ -68,7 +69,7 @@
       notify('success', t('discover.added', { title: game.title }));
       onadded?.(game.id);
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       adding = false;
     }
@@ -206,12 +207,4 @@
   {/if}
 </Modal>
 
-{#if zoomed}
-  <button
-    class="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-8"
-    onclick={() => (zoomed = null)}
-    aria-label={t('common.close')}
-  >
-    <img src={zoomed} alt="" class="max-h-full max-w-full rounded-lg shadow-panel" />
-  </button>
-{/if}
+<ImageZoom src={zoomed} onclose={() => (zoomed = null)} />

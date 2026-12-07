@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { DefinitionMeta } from '$lib/api';
+import { setLocale } from '$lib/i18n/index.svelte';
 
 import {
   type CatalogFilter,
   configuredDefinitions,
+  failedTest,
   isIndexing,
   matchesDefinition,
   suggestedDefinitions,
+  testSentence,
 } from './catalog';
 
 function definition(overrides: Partial<DefinitionMeta>): DefinitionMeta {
@@ -64,5 +67,23 @@ describe('catalog helpers', () => {
     expect(isIndexing(null)).toBe(false);
     expect(isIndexing({ indexing: true })).toBe(true);
     expect(isIndexing({ indexing: false })).toBe(false);
+  });
+});
+
+describe('indexer tests', () => {
+  beforeAll(() => setLocale('en'));
+
+  it('describes what the indexer answered', () => {
+    const ok = { ok: true, message: null, code: null, detail: null, serverTitle: 'Jackett', results: 3 };
+    expect(testSentence('torznab', ok)).toBe('Connected (Jackett).');
+    expect(testSentence('cardigann', ok)).toBe('Site reachable: 3 results.');
+    expect(testSentence('cardigann', { ...ok, results: 0 })).toBe('Site reachable: no result for the test search.');
+  });
+
+  it('turns a failed command into a failed test', () => {
+    const result = failedTest(new Error('boom'));
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe('GameDweller internal error. See the logs (Settings → About).');
+    expect(testSentence('torznab', result)).toBe(result.message);
   });
 });

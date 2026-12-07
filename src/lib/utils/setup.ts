@@ -1,8 +1,6 @@
 /** Steps of the first-launch assistant, on the model of cinearr's `setup.js`. */
 export const SETUP_STEPS = ['welcome', 'client', 'games', 'indexers', 'sandboxie'] as const;
 
-export type SetupStep = (typeof SETUP_STEPS)[number];
-
 /** Where the current step is remembered, to resume after the window was closed. */
 export const SETUP_STEP_KEY = 'gamedweller.setupStep';
 

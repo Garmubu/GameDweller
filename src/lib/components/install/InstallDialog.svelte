@@ -6,7 +6,7 @@
   import VerdictBadge from '$lib/components/security/VerdictBadge.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { notify } from '$lib/stores/toasts.svelte';
+  import { notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
 
   interface Props {
@@ -60,7 +60,7 @@
       await installApi.start(preview.downloadId, mode, acceptRisk);
       onclose();
     } catch (err) {
-      notify('error', errorMessage(err));
+      notifyError(err);
     } finally {
       starting = false;
     }
