@@ -216,6 +216,7 @@
   });
 
   onMount(() => {
+    setTimeout(() => (catalogOpen = true), 38000); // TEMPORARY screens
     void loadCatalog();
     const unlisten = listen('sandboxie-changed', () => void loadSandboxie());
     return () => {

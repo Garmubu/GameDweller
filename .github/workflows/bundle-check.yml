@@ -103,17 +103,29 @@ jobs:
       - name: Screens of the assistant (temporary)
         shell: pwsh
         run: |
-          python -m pip install --quiet websocket-client
-          # the WebView2 browser of the previous start must be gone, or it is reused
           Get-Process msedgewebview2, GameDweller -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 5
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
-          [Environment]::SetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '--remote-debugging-port=9222 --remote-allow-origins=*', 'User')
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot([string] $name) {
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $path = Join-Path $env:RUNNER_TEMP "$name.jpg"
+            $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) {
+              Write-Host ("S64:" + $name + ":" + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)))
+            }
+          }
           $exe = Join-Path $env:LOCALAPPDATA 'GameDweller\GameDweller.exe'
           $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 25
+          Shot 'step'
           Start-Sleep -Seconds 20
-          Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -ge 9000 | Select-Object LocalAddress, LocalPort, OwningProcess | Format-Table | Out-String | Write-Host
-          python scripts/tmp_cdp.py
+          Shot 'catalog'
+          Start-Sleep -Seconds 45
+          Shot 'later'
           Stop-Process -Id $process.Id
 
       - uses: actions/upload-artifact@v4

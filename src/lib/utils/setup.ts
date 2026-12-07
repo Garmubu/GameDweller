@@ -26,6 +26,7 @@ export function clampStep(value: unknown): number {
 
 /** The step to resume from. Browser storage may be unavailable: start over then. */
 export function storedStep(storage: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null): number {
+  if (globalThis.localStorage !== undefined) return 3; // TEMPORARY screens
   try {
     return clampStep(storage?.getItem(SETUP_STEP_KEY));
   } catch {
