@@ -8,7 +8,7 @@ use gd_core::releases::{self, NewRelease, Release};
 use gd_core::time::now_ms;
 use gd_indexers::links::redact_api_key;
 use gd_indexers::search::{self, IndexerOutcome, SearchTarget};
-use gd_indexers::{LOW_RELEVANCE, ReleaseType, parse_release_name, relevance};
+use gd_indexers::{LOW_RELEVANCE, ReleaseType, parse_release_name, release_relevance, year_of};
 use gd_security::release_checks::{ReleaseFacts, median_size, release_risks};
 use serde::Serialize;
 use serde_json::json;
@@ -131,6 +131,7 @@ pub async fn search_releases(
     outcomes.extend(unavailable);
 
     // Analyse every result.
+    let game_year = game.release_date.as_deref().and_then(year_of);
     let mut seen = HashSet::new();
     let mut analysed = Vec::new();
     for result in found {
@@ -144,7 +145,7 @@ pub async fn search_releases(
         } else {
             parsed.title.as_str()
         };
-        let score = relevance(&game.title, title_for_score);
+        let score = release_relevance(&game.title, game_year, title_for_score, &item.title);
         analysed.push((result.indexer_id, item, parsed, score));
     }
 
