@@ -1692,6 +1692,7 @@ name = "gd-probe"
 version = "0.2.2"
 dependencies = [
  "anyhow",
+ "gd-common",
  "gd-install",
  "gd-monitor",
  "gd-sandbox",

@@ -728,6 +728,7 @@ export interface TestStatus {
   phase: TestPhase;
   phaseStartedAt: number;
   phaseEndsAt: number | null;
+  finishRequested: boolean;
 }
 
 export interface RuleDescription {
@@ -747,6 +748,11 @@ export interface SandboxPhases {
   idleStartedAt: number | null;
   idleFinishedAt: number | null;
   finishedAt: number;
+  /** Absent from the reports written before version 0.2.3. */
+  shortened?: boolean;
+  installInterrupted?: boolean;
+  runActualSecs?: number | null;
+  idleActualSecs?: number | null;
 }
 
 export interface ProbeResult {
@@ -755,6 +761,27 @@ export interface ProbeResult {
   installError: { code: string; message: string } | null;
   runError: string | null;
   stillRunning: boolean;
+  openedByInstaller?: boolean;
+  endReason?: RunEndReason | null;
+}
+
+export type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
+
+export type NetworkRole = 'game' | 'system_tool' | 'temp_program' | 'other';
+
+export interface NetworkAttempt {
+  process: string;
+  path: string;
+  role: NetworkRole;
+  parent: string | null;
+  kind: 'dns' | 'connection' | 'blocked';
+  /** Empty for an access blocked by Sandboxie (destination unknown). */
+  target: string;
+  port: number | null;
+  count: number;
+  firstSeen: number | null;
+  indicator: string | null;
+  directIp: boolean;
 }
 
 export interface SandboxReportDetails {
@@ -770,6 +797,8 @@ export interface SandboxReportDetails {
   executablesWritten: number;
   registryChanges: number;
   networkAttempts: string[];
+  /** Absent from the reports written before version 0.2.3. */
+  network?: NetworkAttempt[];
   messages: { code: number; text: string }[];
   resources: {
     peakCpuPercent: number;

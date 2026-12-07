@@ -7,12 +7,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use gd_common::sync::lock;
+use gd_common::win::process_image;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
 use gd_core::security_reports::{self, KIND_SANDBOX, VERDICT_RUNNING};
 use gd_monitor::boxfs::{self, PathMapping};
-use gd_monitor::model::{MonitorOutput, ProbeResult, now_ms};
+use gd_monitor::model::{FINISH_FILE, MonitorOutput, ProbeResult, RunEndReason, now_ms};
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
 use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
@@ -31,6 +32,12 @@ pub const TESTS_CHANGED: &str = "tests-changed";
 
 /// Margin added to the planned duration of the probe.
 const PROBE_MARGIN: Duration = Duration::from_secs(180);
+
+/// Time without any program of the game in the box after which the execution phase ends.
+const GAME_EXIT_GRACE: Duration = Duration::from_secs(5);
+
+/// Longest idle observation of a test finished early by the user.
+const SHORT_IDLE_SECS: u64 = 30;
 
 /// Step of a test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -58,6 +65,8 @@ pub struct TestStatus {
     pub phase_started_at: i64,
     /// Planned end of the phase, when known.
     pub phase_ends_at: Option<i64>,
+    /// The user asked to finish the test now (the analysis still runs).
+    pub finish_requested: bool,
 }
 
 /// Queue of the tests.
@@ -98,6 +107,27 @@ impl TestQueue {
 
     fn is_cancelled(&self, report_id: i64) -> bool {
         lock(&self.cancelled).contains(&report_id)
+    }
+
+    fn is_finish_requested(&self, report_id: i64) -> bool {
+        lock(&self.statuses)
+            .iter()
+            .any(|status| status.report_id == report_id && status.finish_requested)
+    }
+
+    /// Asks to end the test now: the game is stopped, a short idle observation follows
+    /// and the report is written as usual. Only possible during the installation and the
+    /// execution of the game; returns `false` otherwise.
+    pub fn finish_now(&self, report_id: i64) -> bool {
+        let mut statuses = lock(&self.statuses);
+        let Some(status) = statuses.iter_mut().find(|status| {
+            status.report_id == report_id
+                && matches!(status.phase, TestPhase::Installing | TestPhase::Running)
+        }) else {
+            return false;
+        };
+        status.finish_requested = true;
+        true
     }
 
     /// Requests the cancellation of a test. Returns `false` when it is unknown.
@@ -174,6 +204,7 @@ pub async fn queue_test(app: &AppHandle, download_id: i64) -> CommandResult<i64>
         phase: TestPhase::Queued,
         phase_started_at: now_ms(),
         phase_ends_at: None,
+        finish_requested: false,
     });
     lock(&state.tests.pending).push_back(report_id);
     state.tests.wake.notify_one();
@@ -314,6 +345,22 @@ fn set_phase(app: &AppHandle, report_id: i64, phase: TestPhase, duration: Option
         .tests
         .set_phase(report_id, phase, ends_at);
     emit_statuses(app);
+}
+
+/// Whether a program other than the probe and the Sandboxie helpers runs in the box.
+/// Unknown programs, or a failed listing, count as running.
+fn game_running(sandboxie: &Sandboxie, box_name: &str) -> bool {
+    match sandboxie.list_pids(box_name) {
+        Ok(pids) => pids.into_iter().any(|pid| {
+            !process_image(pid).is_some_and(|image| gd_monitor::report::is_helper(&image))
+        }),
+        Err(_) => true,
+    }
+}
+
+fn seconds_between(start: Option<i64>, end: Option<i64>) -> Option<u64> {
+    let (start, end) = (start?, end?);
+    u64::try_from((end - start).max(0) / 1000).ok()
 }
 
 /// What happened while the box was running.
@@ -469,14 +516,20 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     );
     let mut probe_error = None;
     let mut cancelled = false;
+    let mut interrupted = false;
     match start_probe(plan).await {
         Ok(mut child) => {
             let deadline = Instant::now()
                 + Duration::from_secs(plan.install_timeout + plan.run_secs)
                 + PROBE_MARGIN;
+            let finish_signal = plan.result_on_host.with_file_name(FINISH_FILE);
             let mut running_phase = false;
+            let mut signalled = false;
+            let mut quiet_since: Option<Instant> = None;
+            let state = app.state::<AppState>();
             loop {
-                if app.state::<AppState>().tests.is_cancelled(report_id) {
+                let tests = &state.tests;
+                if tests.is_cancelled(report_id) {
                     cancelled = true;
                     break;
                 }
@@ -499,6 +552,42 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
                         Some(Duration::from_secs(plan.run_secs)),
                     );
                 }
+                let finish = tests.is_finish_requested(report_id);
+                if finish && !running_phase {
+                    // The game will not run: the box is closed and analysed as it is.
+                    interrupted = true;
+                    break;
+                }
+                if running_phase && !signalled {
+                    let reason = if finish {
+                        Some(RunEndReason::FinishRequested)
+                    } else {
+                        let sandboxie = plan.sandboxie.clone();
+                        let box_name = plan.box_name.clone();
+                        let running = tauri::async_runtime::spawn_blocking(move || {
+                            game_running(&sandboxie, &box_name)
+                        })
+                        .await
+                        .unwrap_or(true);
+                        if running {
+                            quiet_since = None;
+                            None
+                        } else {
+                            let quiet = *quiet_since.get_or_insert_with(Instant::now);
+                            (quiet.elapsed() >= GAME_EXIT_GRACE)
+                                .then_some(RunEndReason::AllProcessesExited)
+                        }
+                    };
+                    if let Some(reason) = reason {
+                        // Read by the probe as `C:\gd-probe-<id>\finish`.
+                        match std::fs::write(&finish_signal, reason.as_str()) {
+                            Ok(()) => signalled = true,
+                            Err(error) => {
+                                tracing::warn!(%error, "cannot ask the probe to end the game");
+                            }
+                        }
+                    }
+                }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
             if matches!(child.try_wait(), Ok(None)) {
@@ -513,26 +602,37 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         phases.install_finished_at = result.install_finished_at;
         phases.run_started_at = result.run_started_at;
         phases.run_finished_at = result.run_finished_at;
+        phases.run_actual_secs = seconds_between(result.run_started_at, result.run_finished_at);
     } else if probe_error.is_none() {
         probe_error = Some("the probe did not write its result".to_owned());
     }
+    let shortened = app.state::<AppState>().tests.is_finish_requested(report_id);
+    phases.shortened = shortened;
+    phases.install_interrupted = interrupted && phases.install_finished_at.is_none();
 
-    // Idle observation: what keeps running once the game is closed.
-    if !cancelled && plan.idle_secs > 0 {
+    // Idle observation: what keeps running once the game is closed. A test finished early
+    // keeps a short one: some programs only act once the game is closed.
+    let idle_secs = if shortened {
+        plan.idle_secs.min(SHORT_IDLE_SECS)
+    } else {
+        plan.idle_secs
+    };
+    if !cancelled && !interrupted && idle_secs > 0 {
         set_phase(
             app,
             report_id,
             TestPhase::Idle,
-            Some(Duration::from_secs(plan.idle_secs)),
+            Some(Duration::from_secs(idle_secs)),
         );
         phases.idle_started_at = Some(now_ms());
         cancelled = !wait_until(
             app,
             report_id,
-            Instant::now() + Duration::from_secs(plan.idle_secs),
+            Instant::now() + Duration::from_secs(idle_secs),
         )
         .await;
         phases.idle_finished_at = Some(now_ms());
+        phases.idle_actual_secs = seconds_between(phases.idle_started_at, phases.idle_finished_at);
     }
 
     // Stop everything.
@@ -604,6 +704,10 @@ async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
         probe_error: execution.probe_error,
         messages,
         phases: execution.phases,
+        game_folders: vec![
+            plan.target.display().to_string(),
+            plan.source.display().to_string(),
+        ],
         ..AnalysisInput::default()
     };
     let box_folder = plan.box_folder.clone();
@@ -764,6 +868,7 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
             "verdict": report.verdict.as_str(),
             "detections": report.detections.len(),
             "reportId": plan.report_id,
+            "shortened": report.phases.shortened,
         })),
     )
     .await;

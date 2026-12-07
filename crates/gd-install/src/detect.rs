@@ -44,6 +44,17 @@ impl InstallerKind {
             InstallerKind::Zip | InstallerKind::SevenZip | InstallerKind::Rar
         )
     }
+
+    /// A setup program runs (and may start the game when it ends).
+    pub fn is_installer(self) -> bool {
+        matches!(
+            self,
+            InstallerKind::InnoSetup
+                | InstallerKind::Nsis
+                | InstallerKind::Msi
+                | InstallerKind::OtherInstaller
+        )
+    }
 }
 
 /// The detected release: its kind and the file (or folder) to process.
@@ -310,6 +321,16 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn installers_and_archives() {
+        assert!(InstallerKind::InnoSetup.is_installer());
+        assert!(InstallerKind::OtherInstaller.is_installer());
+        assert!(!InstallerKind::Zip.is_installer());
+        assert!(!InstallerKind::Portable.is_installer());
+        assert!(InstallerKind::Rar.is_archive());
+        assert!(!InstallerKind::Msi.is_archive());
     }
 
     #[test]

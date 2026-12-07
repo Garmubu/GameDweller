@@ -2,11 +2,12 @@
   import { onMount } from 'svelte';
 
   import { testsApi, type TestStatus } from '$lib/api';
+  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notifyError } from '$lib/stores/toasts.svelte';
-    import { formatDuration } from '$lib/utils/format';
+  import { formatDuration } from '$lib/utils/format';
 
   interface Props {
     status: TestStatus;
@@ -15,6 +16,8 @@
   let { status }: Props = $props();
   let now = $state(Date.now());
   let cancelling = $state(false);
+  let finishing = $state(false);
+  let confirmFinish = $state(false);
 
   onMount(() => {
     const timer = setInterval(() => (now = Date.now()), 1000);
@@ -25,6 +28,9 @@
     status.phaseEndsAt !== null ? Math.max(0, Math.round((status.phaseEndsAt - now) / 1000)) : null,
   );
   const elapsed = $derived(Math.max(0, Math.round((now - status.phaseStartedAt) / 1000)));
+  const canFinish = $derived(
+    (status.phase === 'installing' || status.phase === 'running') && !status.finishRequested,
+  );
 
   async function cancel() {
     cancelling = true;
@@ -33,6 +39,26 @@
     } catch (err) {
       notifyError(err);
       cancelling = false;
+    }
+  }
+
+  function askFinish() {
+    if (status.phase === 'installing') {
+      confirmFinish = true;
+    } else {
+      void finish();
+    }
+  }
+
+  async function finish() {
+    confirmFinish = false;
+    finishing = true;
+    try {
+      await testsApi.finishNow(status.reportId);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      finishing = false;
     }
   }
 </script>
@@ -58,13 +84,32 @@
         </p>
       </div>
     </div>
-    <button class="btn btn-sm btn-ghost" onclick={cancel} disabled={cancelling}>
-      {cancelling ? t('install.cancelling') : t('common.cancel')}
-    </button>
+    <div class="flex shrink-0 gap-2">
+      {#if canFinish}
+        <button class="btn btn-sm" onclick={askFinish} disabled={finishing}>{t('test.finishNow')}</button>
+      {/if}
+      <button class="btn btn-sm btn-ghost" onclick={cancel} disabled={cancelling}>
+        {cancelling ? t('install.cancelling') : t('common.cancel')}
+      </button>
+    </div>
   </div>
-  {#if status.phase === 'elevation'}
+  {#if status.finishRequested}
+    <p class="text-xs text-muted">{t('test.finishing')}</p>
+  {:else if status.phase === 'elevation'}
     <p class="rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent-strong">{t('test.elevationHelp')}</p>
   {:else if status.phase === 'installing'}
     <p class="text-xs text-muted">{t('test.installingHelp')}</p>
   {/if}
+  {#if canFinish}
+    <p class="text-xs text-subtle">{t('test.finishHelp')}</p>
+  {/if}
 </div>
+
+<ConfirmDialog
+  open={confirmFinish}
+  title={t('test.finishNowTitle')}
+  message={t('test.finishDuringInstall')}
+  confirmLabel={t('test.finishNow')}
+  onconfirm={finish}
+  oncancel={() => (confirmFinish = false)}
+/>

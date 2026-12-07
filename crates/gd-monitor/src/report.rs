@@ -12,6 +12,7 @@ use serde_json::json;
 use crate::boxfs::{self, LoggedMessage, PathMapping};
 use crate::hive::RegistryEntry;
 use crate::model::{MonitorEvent, MonitorOutput, ProbeResult};
+use crate::network::{self, NetworkAttempt, NetworkInput};
 use crate::rules::{self, Description, Observation, Rule, Source};
 
 /// Programs of Sandboxie or GameDweller that run in every box.
@@ -42,6 +43,14 @@ pub struct Phases {
     pub idle_started_at: Option<i64>,
     pub idle_finished_at: Option<i64>,
     pub finished_at: i64,
+    /// The user finished the test before its planned end.
+    pub shortened: bool,
+    /// The user finished the test during the installation: the game did not run.
+    pub install_interrupted: bool,
+    /// Real duration of the execution of the game, in seconds.
+    pub run_actual_secs: Option<u64>,
+    /// Real duration of the idle observation, in seconds.
+    pub idle_actual_secs: Option<u64>,
 }
 
 /// Everything gathered during a test.
@@ -61,6 +70,8 @@ pub struct AnalysisInput {
     pub registry_error: Option<String>,
     pub phases: Phases,
     pub sandboxie_version: Option<String>,
+    /// Game folder and downloaded files (real paths): their programs belong to the game.
+    pub game_folders: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -100,7 +111,10 @@ pub struct SandboxReport {
     pub files_written: usize,
     pub executables_written: usize,
     pub registry_changes: usize,
+    /// Distinct destinations (names, `address:port`).
     pub network_attempts: Vec<String>,
+    /// Network attempts grouped by program and destination.
+    pub network: Vec<NetworkAttempt>,
     pub messages: Vec<LoggedMessage>,
     pub resources: ResourceSummary,
     pub detections: Vec<Detection>,
@@ -112,7 +126,8 @@ pub struct SandboxReport {
 /// Most processes listed in the report.
 const MAX_PROCESSES: usize = 100;
 
-fn is_helper(image: &str) -> bool {
+/// Whether a program is the probe or a Sandboxie helper (full path or file name).
+pub fn is_helper(image: &str) -> bool {
     let lower = image.to_lowercase();
     let name = lower.rsplit(['\\', '/']).next().unwrap_or(&lower);
     HELPER_IMAGES.contains(&name)
@@ -205,7 +220,6 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
     let mut observations = Vec::new();
     let mut processes = Vec::new();
     let mut process_count = 0;
-    let mut network_attempts = Vec::new();
     let mut images: HashMap<u32, String> = HashMap::new();
     if let Some(monitor) = &input.monitor {
         for event in &monitor.events {
@@ -241,26 +255,6 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
                         json!({ "pid": pid, "image": image, "commandLine": command_line, "parent": parent }),
                     ));
                 }
-                MonitorEvent::DnsQuery { pid, name, .. } => {
-                    network_attempts.push(name.clone());
-                    let mut observation = Observation::new(
-                        Source::Dns,
-                        json!({ "name": name, "image": images.get(pid).cloned().unwrap_or_default() }),
-                    );
-                    observation.path = name.to_lowercase();
-                    observations.push(observation);
-                }
-                MonitorEvent::NetworkConnect {
-                    pid, address, port, ..
-                } => {
-                    network_attempts.push(format!("{address}:{port}"));
-                    let mut observation = Observation::new(
-                        Source::Network,
-                        json!({ "address": address, "port": port, "image": images.get(pid).cloned().unwrap_or_default() }),
-                    );
-                    observation.path = address.to_lowercase();
-                    observations.push(observation);
-                }
                 MonitorEvent::ProcessAccess {
                     pid,
                     target_pid,
@@ -280,12 +274,12 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
                     observation.path = target_image.to_lowercase();
                     observations.push(observation);
                 }
-                MonitorEvent::ProcessEnd { .. } => {}
+                MonitorEvent::ProcessEnd { .. }
+                | MonitorEvent::DnsQuery { .. }
+                | MonitorEvent::NetworkConnect { .. } => {}
             }
         }
     }
-    network_attempts.sort();
-    network_attempts.dedup();
 
     let files = boxfs::list_box_files(&input.box_folder, &input.mapping, &input.ignored_paths);
     let executables_written = files
@@ -323,15 +317,25 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         }
     }
 
-    for message in &input.messages {
-        let mut observation = Observation::new(
-            Source::Message,
-            json!({ "code": message.code, "text": message.text }),
-        );
-        observation.code = Some(message.code);
-        observation.data = message.text.to_lowercase();
-        observations.push(observation);
-    }
+    // Network attempts and Sandboxie messages.
+    let network = network::analyze_network(&NetworkInput {
+        monitor: input.monitor.as_ref(),
+        messages: &input.messages,
+        files: &files,
+        game_folders: &input.game_folders,
+    });
+    observations.extend(network.observations);
+    let mut network_attempts: Vec<String> = network
+        .attempts
+        .iter()
+        .filter(|attempt| !attempt.target.is_empty())
+        .map(|attempt| match attempt.port {
+            Some(port) => format!("{}:{port}", attempt.target),
+            None => attempt.target.clone(),
+        })
+        .collect();
+    network_attempts.sort();
+    network_attempts.dedup();
 
     let resource_summary = input
         .monitor
@@ -369,6 +373,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         executables_written,
         registry_changes,
         network_attempts,
+        network: network.attempts,
         messages: input.messages.clone(),
         resources: resource_summary,
         detections: evaluation.detections,
@@ -508,18 +513,20 @@ mod tests {
         for expected in [
             "defender_exclusion_command",
             "powershell",
-            "dns_query",
+            "network_system_tool",
             "run_key",
             "scheduled_task_file",
-            "internet_blocked",
         ] {
             assert!(
                 rules.contains(&expected),
                 "{expected} missing from {rules:?}"
             );
         }
+        // PowerShell reaching the network is reported once, as a system tool.
+        assert!(!rules.contains(&"dns_query") && !rules.contains(&"internet_blocked"));
         assert_eq!(report.process_count, 2);
         assert_eq!(report.network_attempts, vec!["evil.example"]);
+        assert_eq!(report.network.len(), 2);
         assert!(report.rules.contains_key("run_key"));
         assert!(report.collected);
         std::fs::remove_dir_all(&folder).unwrap();
@@ -546,6 +553,102 @@ mod tests {
         assert_eq!(report.verdict, Verdict::NothingDetected);
         assert_eq!(report.files_written, 1);
         assert_eq!(report.executables_written, 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Box with the installed game, for the network tests.
+    fn game_box(name: &str) -> (PathBuf, AnalysisInput) {
+        let folder = temp_box(name);
+        let game = folder
+            .join("drive")
+            .join("D")
+            .join("Games")
+            .join("Undertale");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("UNDERTALE.exe"), b"MZ").unwrap();
+        let input = AnalysisInput {
+            box_name: "GD_Test_3".into(),
+            box_folder: folder.clone(),
+            probe: Some(ProbeResult::default()),
+            game_folders: vec![
+                r"D:\Games\Undertale".into(),
+                r"D:\Downloads\Undertale".into(),
+            ],
+            ..AnalysisInput::default()
+        };
+        (folder, input)
+    }
+
+    fn game_dns(names: &[&str]) -> MonitorOutput {
+        let mut events = vec![MonitorEvent::ProcessStart {
+            time: 1,
+            pid: 20,
+            parent_pid: 10,
+            image: "UNDERTALE.exe".into(),
+            command_line: r#""D:\Games\Undertale\UNDERTALE.exe""#.into(),
+        }];
+        for (index, name) in names.iter().enumerate() {
+            events.push(MonitorEvent::DnsQuery {
+                time: 2 + index as i64,
+                pid: 20,
+                name: (*name).into(),
+            });
+        }
+        MonitorOutput {
+            etw: true,
+            events,
+            ..MonitorOutput::default()
+        }
+    }
+
+    #[test]
+    fn the_game_blocked_by_sandboxie_is_not_suspicious() {
+        let (folder, mut input) = game_box("undertale");
+        input.messages = vec![LoggedMessage {
+            code: 1307,
+            text: "SBIE1307 Program cannot access the Internet due to restrictions - UNDERTALE.exe [GD_Test_3]".into(),
+        }];
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert!(
+            report
+                .detections
+                .iter()
+                .all(|detection| detection.severity == Severity::Info),
+            "{:?}",
+            report.detections
+        );
+        assert!(report.detections.iter().any(|d| d.rule == "game_network"));
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_game_contacting_steam_and_its_publisher_is_information() {
+        let (folder, mut input) = game_box("steam");
+        input.monitor = Some(game_dns(&["api.steampowered.com", "stats.tobyfox.example"]));
+        let report = analyze(&input, &embedded_rules().unwrap());
+        let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
+        assert_eq!(rules, vec!["game_network"]);
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        assert_eq!(
+            report.detections[0].evidence["targets"],
+            json!(["api.steampowered.com", "stats.tobyfox.example"])
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_destination_of_the_indicator_list_is_high() {
+        let (folder, mut input) = game_box("indicator");
+        input.monitor = Some(game_dns(&["api.telegram.org"]));
+        let report = analyze(&input, &embedded_rules().unwrap());
+        let indicator = report
+            .detections
+            .iter()
+            .find(|detection| detection.rule == "network_indicator")
+            .unwrap();
+        assert_eq!(indicator.severity, Severity::High);
+        assert_eq!(report.verdict, Verdict::Suspicious);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

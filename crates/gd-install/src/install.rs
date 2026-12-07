@@ -60,6 +60,11 @@ impl InstallOutcome {
             .collect::<Vec<_>>()
             .join("+")
     }
+
+    /// A setup program ran during the installation.
+    pub fn ran_installer(&self) -> bool {
+        self.kinds.iter().any(|kind| kind.is_installer())
+    }
 }
 
 /// What would be done, without doing it.

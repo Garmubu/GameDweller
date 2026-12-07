@@ -107,6 +107,42 @@ pub struct ProbeInstall {
     pub ambiguous: bool,
 }
 
+/// Name of the file, next to the probe result, through which the application asks the probe
+/// to end the execution phase. It holds the [`RunEndReason`].
+pub const FINISH_FILE: &str = "finish";
+
+/// Why the execution phase ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunEndReason {
+    /// The planned duration elapsed.
+    DurationElapsed,
+    /// No program of the game was left running in the box.
+    AllProcessesExited,
+    /// The user asked to finish the test.
+    FinishRequested,
+}
+
+impl RunEndReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DurationElapsed => "duration_elapsed",
+            Self::AllProcessesExited => "all_processes_exited",
+            Self::FinishRequested => "finish_requested",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [
+            Self::DurationElapsed,
+            Self::AllProcessesExited,
+            Self::FinishRequested,
+        ]
+        .into_iter()
+        .find(|reason| reason.as_str() == text.trim())
+    }
+}
+
 /// Result file written by `gd-probe install` (inside the box).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -122,6 +158,9 @@ pub struct ProbeResult {
     pub run_error: Option<String>,
     /// The game was still running at the end of the execution phase.
     pub still_running: bool,
+    /// The installer had already started the game: it was observed, not launched again.
+    pub opened_by_installer: bool,
+    pub end_reason: Option<RunEndReason>,
     pub finished_at: i64,
 }
 
@@ -131,6 +170,26 @@ pub use gd_common::time::now_ms;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn end_reasons_round_trip() {
+        for reason in [
+            RunEndReason::DurationElapsed,
+            RunEndReason::AllProcessesExited,
+            RunEndReason::FinishRequested,
+        ] {
+            assert_eq!(RunEndReason::parse(reason.as_str()), Some(reason));
+            assert_eq!(
+                serde_json::to_string(&reason).ok(),
+                Some(format!("\"{}\"", reason.as_str()))
+            );
+        }
+        assert_eq!(
+            RunEndReason::parse("finish_requested\n"),
+            Some(RunEndReason::FinishRequested)
+        );
+        assert_eq!(RunEndReason::parse("later"), None);
+    }
 
     #[test]
     fn events_round_trip() {

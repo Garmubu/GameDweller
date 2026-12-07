@@ -718,7 +718,51 @@
     "deleteDownloadTitle": "¿Eliminar esta descarga?",
     "deleteDownloadMessage": "El torrent se quita del cliente y sus archivos se eliminan del disco.",
     "downloadDeleted": "Descarga eliminada.",
-    "searchAnother": "Buscar otra release"
+    "searchAnother": "Buscar otra release",
+    "finishNow": "Terminar la prueba ahora",
+    "finishNowTitle": "¿Terminar la prueba ahora?",
+    "finishDuringInstall": "La instalación no ha terminado; el juego no se ejecutará durante la prueba.",
+    "finishHelp": "Algunos programas maliciosos esperan varios minutos antes de actuar. Una prueba acortada reduce las posibilidades de detectarlos.",
+    "finishing": "Fin de la prueba solicitado: se detiene el juego y luego hay una breve observación en reposo.",
+    "shortened": "Prueba acortada: juego ejecutado {run} de los {planned} previstos",
+    "installInterrupted": "Instalación interrumpida: el juego no se ha ejecutado.",
+    "endReason": "Fin de la ejecución",
+    "endReasons": {
+      "duration_elapsed": "duración prevista agotada",
+      "all_processes_exited": "el juego se cerró (ninguno de sus programas sigue en la caja)",
+      "finish_requested": "detención solicitada"
+    },
+    "openedByInstaller": "Juego abierto por el instalador",
+    "network": {
+      "title": "Red",
+      "blocked": "Sandboxie bloqueaba el acceso a Internet durante la prueba: ninguna conexión llegó a su destino.",
+      "unknownProgram": "Programa desconocido",
+      "roles": {
+        "game": "juego",
+        "system_tool": "herramienta del sistema",
+        "temp_program": "carpeta temporal",
+        "other": "otro programa"
+      },
+      "summary": {
+        "game": "El juego intentó acceder a Internet. Es habitual: actualizaciones, estadísticas, servicios de la plataforma.",
+        "system_tool": "Una herramienta del sistema intentó acceder a la red: comportamiento frecuente de los programas maliciosos.",
+        "temp_program": "Un programa iniciado desde una carpeta temporal o AppData intentó acceder a la red.",
+        "other": "Un programa ajeno a la carpeta del juego intentó acceder a la red."
+      },
+      "destinations": "{count, plural, =0 {Destino desconocido} one {# destino} other {# destinos}}",
+      "blockedCount": "{count, plural, one {# acceso bloqueado por Sandboxie} other {# accesos bloqueados por Sandboxie}}",
+      "directIp": "dirección IP sin resolución de nombre",
+      "indicators": {
+        "paste_site": "sitio para compartir texto",
+        "url_shortener": "acortador de enlaces",
+        "dynamic_dns": "DNS dinámico",
+        "tunnel": "túnel",
+        "discord_webhook": "Discord (webhooks)",
+        "telegram_api": "API de Telegram",
+        "public_ip_service": "servicio de dirección IP pública"
+      },
+      "startedBy": "iniciado por {parent}"
+    }
   },
   "activity": {
     "subtitle": "Registro de todo lo que hace GameDweller.",
@@ -782,7 +826,8 @@
       "indexer_deleted": "Indexador {name} eliminado",
       "prowlarr_sync": "Sincronización con Prowlarr: {added} añadidos, {updated} modificados, {removed} eliminados",
       "game_released": "{title} ya ha salido",
-      "library_scan": "Análisis de la carpeta de juegos: {added} añadidos, {missing} desaparecidos, {unknown} no reconocidos"
+      "library_scan": "Análisis de la carpeta de juegos: {added} añadidos, {missing} desaparecidos, {unknown} no reconocidos",
+      "sandbox_test_shortened": "Prueba aislada acortada de {release}: {verdict}"
     }
   },
   "catalog": {

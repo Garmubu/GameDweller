@@ -6,6 +6,7 @@ pub mod boxfs;
 pub mod collector;
 pub mod hive;
 pub mod model;
+pub mod network;
 pub mod report;
 pub mod rules;
 

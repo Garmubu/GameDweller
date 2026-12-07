@@ -161,5 +161,6 @@ export const sandboxApi = {
 export const testsApi = {
   start: (downloadId: number) => call<number>('test_start', { downloadId }),
   cancel: (reportId: number) => call<boolean>('test_cancel', { reportId }),
+  finishNow: (reportId: number) => call<boolean>('test_finish_now', { reportId }),
   status: () => call<TestStatus[]>('tests_status'),
 };

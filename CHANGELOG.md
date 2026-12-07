@@ -7,6 +7,39 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Isolated test: "Finish the test now" button during the installation and the execution
+  of the game. The game is stopped, a short idle observation follows (30 seconds at
+  most) and the report is written as usual, marked "Shortened test" with the real
+  duration of the execution. During the installation, a confirmation explains that the
+  game will not be run.
+- Isolated test: the execution phase ends by itself when no program of the game has run
+  in the box for 5 seconds; the report shows why the execution ended (planned duration,
+  game closed, stop requested).
+- Isolated test: a game started by its installer is observed instead of being started a
+  second time ("Game opened by the installer").
+- Isolated test report: "Network" section listing the network attempts by program (game,
+  system tool, temporary folder, other program) with their destinations.
+
+### Changed
+
+- Isolated test: network attempts are judged by the program that made them. A game
+  reaching the Internet (Steam, its publisher) is reported for information only; a system
+  tool (PowerShell, cmd, rundll32…) or a program of a temporary folder reaching the
+  network is a high-severity behaviour; a destination of the local indicator list (paste
+  sites, link shorteners, dynamic DNS, tunnels, Discord, Telegram, public IP services) is
+  high; a network attempt followed by the execution of a new program written in the box
+  is critical. Rules `game_network`, `game_direct_ip`, `network_burst`,
+  `network_indicator`, `network_system_tool`, `network_temp_program` and
+  `network_then_execute` added; `dns_query`, `network_connection` and `internet_blocked`
+  now only apply to programs outside the game.
+
+### Fixed
+
+- Isolated test: when the game closed before the end of the execution phase, the probe
+  kept waiting for the whole planned duration.
+
 ## [0.2.2] - 2026-12-07
 
 Version 0.2.1 was not published: its fixes are part of this version.

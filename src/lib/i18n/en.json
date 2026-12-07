@@ -718,7 +718,51 @@
     "deleteDownloadTitle": "Delete this download?",
     "deleteDownloadMessage": "The torrent is removed from the client and its files are deleted from the disk.",
     "downloadDeleted": "Download deleted.",
-    "searchAnother": "Look for another release"
+    "searchAnother": "Look for another release",
+    "finishNow": "Finish the test now",
+    "finishNowTitle": "Finish the test now?",
+    "finishDuringInstall": "The installation is not finished; the game will not be run during the test.",
+    "finishHelp": "Some malicious programs wait several minutes before acting. A shortened test makes them less likely to be detected.",
+    "finishing": "Finish requested: the game is being stopped, then a short idle observation follows.",
+    "shortened": "Shortened test: game run for {run} of the planned {planned}",
+    "installInterrupted": "Installation interrupted: the game was not run.",
+    "endReason": "End of the execution",
+    "endReasons": {
+      "duration_elapsed": "planned duration elapsed",
+      "all_processes_exited": "the game closed (none of its programs left in the box)",
+      "finish_requested": "stop requested"
+    },
+    "openedByInstaller": "Game opened by the installer",
+    "network": {
+      "title": "Network",
+      "blocked": "Internet access was blocked by Sandboxie during the test: no connection went through.",
+      "unknownProgram": "Unknown program",
+      "roles": {
+        "game": "game",
+        "system_tool": "system tool",
+        "temp_program": "temporary folder",
+        "other": "other program"
+      },
+      "summary": {
+        "game": "The game tried to reach the Internet. This is common: updates, statistics, platform services.",
+        "system_tool": "A system tool tried to reach the network: a frequent behaviour of malicious programs.",
+        "temp_program": "A program started from a temporary folder or AppData tried to reach the network.",
+        "other": "A program outside the game folder tried to reach the network."
+      },
+      "destinations": "{count, plural, =0 {Unknown destination} one {# destination} other {# destinations}}",
+      "blockedCount": "{count, plural, one {# access blocked by Sandboxie} other {# accesses blocked by Sandboxie}}",
+      "directIp": "IP address without name resolution",
+      "indicators": {
+        "paste_site": "text sharing site",
+        "url_shortener": "link shortener",
+        "dynamic_dns": "dynamic DNS",
+        "tunnel": "tunnel",
+        "discord_webhook": "Discord (webhooks)",
+        "telegram_api": "Telegram API",
+        "public_ip_service": "public IP address service"
+      },
+      "startedBy": "started by {parent}"
+    }
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",
@@ -782,7 +826,8 @@
       "indexer_deleted": "Indexer {name} deleted",
       "prowlarr_sync": "Prowlarr synchronisation: {added} added, {updated} updated, {removed} removed",
       "game_released": "{title} is out",
-      "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised"
+      "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised",
+      "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}"
     }
   },
   "catalog": {

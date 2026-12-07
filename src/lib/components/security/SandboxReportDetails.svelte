@@ -2,6 +2,7 @@
   import type { SandboxReportDetails } from '$lib/api';
   import { t, tOr } from '$lib/i18n/index.svelte';
   import { formatDuration } from '$lib/utils/format';
+  import { groupNetworkAttempts, networkAttemptCount } from '$lib/utils/network';
 
   interface Props {
     details: SandboxReportDetails;
@@ -18,13 +19,34 @@
     { label: t('test.stats.files'), value: details.filesWritten },
     { label: t('test.stats.executables'), value: details.executablesWritten },
     { label: t('test.stats.registry'), value: details.registryChanges },
-    { label: t('test.stats.network'), value: details.networkAttempts.length },
+    {
+      label: t('test.stats.network'),
+      value: details.network ? networkAttemptCount(details.network) : details.networkAttempts.length,
+    },
   ]);
   const install = $derived(details.probe?.install ?? null);
   const installError = $derived(details.probe?.installError ?? null);
+  const endReason = $derived(details.probe?.endReason ?? null);
+  const networkGroups = $derived(groupNetworkAttempts(details.network ?? []));
 </script>
 
 <div class="space-y-5 text-sm">
+  {#if details.phases.installInterrupted || details.phases.shortened}
+    <div class="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
+      <p class="font-medium">
+        {#if details.phases.installInterrupted}
+          {t('test.installInterrupted')}
+        {:else}
+          {t('test.shortened', {
+            run: formatDuration(details.phases.runActualSecs ?? 0),
+            planned: formatDuration(details.phases.runSecs),
+          })}
+        {/if}
+      </p>
+      <p class="mt-0.5">{t('test.finishHelp')}</p>
+    </div>
+  {/if}
+
   <div class="grid grid-cols-5 gap-3">
     {#each stats as stat (stat.label)}
       <div class="rounded-lg bg-elevated px-3 py-2">
@@ -51,7 +73,14 @@
     </dd>
     {#if install?.executable}
       <dt class="text-muted">{t('test.launched')}</dt>
-      <dd class="font-mono text-xs break-all">{install.executable}</dd>
+      <dd>
+        <span class="font-mono text-xs break-all">{install.executable}</span>
+        {#if details.probe?.openedByInstaller}<span class="chip ml-1">{t('test.openedByInstaller')}</span>{/if}
+      </dd>
+    {/if}
+    {#if endReason}
+      <dt class="text-muted">{t('test.endReason')}</dt>
+      <dd>{t(`test.endReasons.${endReason}`)}</dd>
     {/if}
     <dt class="text-muted">{t('test.durations')}</dt>
     <dd>
@@ -76,7 +105,48 @@
     {/if}
   </dl>
 
-  {#if details.networkAttempts.length > 0}
+  {#if networkGroups.length > 0}
+    <div>
+      <h4 class="label">{t('test.network.title')}</h4>
+      <p class="text-xs text-muted">{t('test.network.blocked')}</p>
+      <ul class="mt-2 space-y-2">
+        {#each networkGroups as group (group.path)}
+          <li class="rounded-lg bg-elevated px-3 py-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-xs break-all" title={group.path}>
+                {group.process || t('test.network.unknownProgram')}
+              </span>
+              <span class="chip">{t(`test.network.roles.${group.role}`)}</span>
+              {#if group.parent}
+                <span class="text-xs text-subtle">{t('test.network.startedBy', { parent: group.parent })}</span>
+              {/if}
+            </div>
+            <p class="mt-1 text-xs text-muted">{t(`test.network.summary.${group.role}`)}</p>
+            <p class="mt-1 text-xs text-subtle">
+              {t('test.network.destinations', { count: group.targets.length })}
+              {#if group.blocked > 0}
+                · {t('test.network.blockedCount', { count: group.blocked })}
+              {/if}
+            </p>
+            {#if group.targets.length > 0}
+              <ul class="mt-1 space-y-0.5 font-mono text-xs">
+                {#each group.targets.slice(0, 30) as target (target.label)}
+                  <li class="flex flex-wrap items-center gap-1.5 break-all">
+                    {target.label}
+                    {#if target.count > 1}<span class="text-subtle">×{target.count}</span>{/if}
+                    {#if target.indicator}
+                      <span class="chip text-danger">{tOr(`test.network.indicators.${target.indicator}`, target.indicator)}</span>
+                    {/if}
+                    {#if target.directIp}<span class="chip text-warning">{t('test.network.directIp')}</span>{/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {:else if details.networkAttempts.length > 0}
     <div>
       <h4 class="label">{t('test.networkAttempts')}</h4>
       <ul class="space-y-0.5 font-mono text-xs">

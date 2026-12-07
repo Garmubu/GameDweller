@@ -213,6 +213,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         registry_error: registry.as_ref().err().cloned(),
         registry: registry.unwrap_or_default(),
         phases,
+        game_folders: vec![target.display().to_string(), source.display().to_string()],
         ..AnalysisInput::default()
     };
     let report = gd_monitor::analyze(&input, &gd_monitor::embedded_rules()?);
@@ -260,7 +261,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "scheduled_task_file",
         "defender_exclusion_command",
         "powershell",
-        "internet_blocked",
+        "network_system_tool",
     ] {
         check(&format!("rule `{rule}` detected"), rules.contains(&rule));
     }
@@ -268,16 +269,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         "collector recorded events",
         report.collected && report.process_count > 0,
     );
-    // DNS events are only reported for information: the lookup may be refused before
-    // the DNS client logs it (the blocked access is reported by Sandboxie instead).
-    lines.push(format!(
-        "| rule `dns_query` detected (information) | {} |",
-        if rules.contains(&"dns_query") {
-            "yes"
-        } else {
-            "no"
-        }
-    ));
+    // Reported for information: the DNS lookup of the game may be refused before the DNS
+    // client logs it, and Sandboxie names the blocked program once.
+    for rule in ["game_network", "network_indicator"] {
+        lines.push(format!(
+            "| rule `{rule}` detected (information) | {} |",
+            if rules.contains(&rule) { "yes" } else { "no" }
+        ));
+    }
+    println!("network: {:?}", report.network);
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         std::fs::write(summary, lines.join("\n") + "\n")?;
     }

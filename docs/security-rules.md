@@ -130,11 +130,48 @@ ignored.
 
 ### Network
 
+Internet access is blocked in the box: no connection made during a test reaches its
+destination. What the report shows is which program tried to reach the network and where.
+The attempts (name resolutions, connections, `SBIE1307` messages) are grouped by program
+and destination, and each program is classified:
+
+- **program of the game**: under the installation folder of the test or in the downloaded
+  files (installer). A `SBIE1307` message only names the program: it is matched with the
+  started processes, then with the files written in the box;
+- **system tool**: `powershell`, `pwsh`, `cmd`, `rundll32`, `mshta`, `wscript`, `cscript`,
+  `certutil`, `bitsadmin`, `regsvr32`;
+- **program of a temporary folder**: path containing `\Temp\` or `\AppData\`;
+- **other program**.
+
 | Rule | Severity | Source | Description |
 |---|---|---|---|
-| `dns_query` | medium | DNS query (ETW) | DNS resolution attempt (Internet access blocked during the test) |
-| `network_connection` | medium | network connection (ETW) | Network connection attempt (blocked during the test) |
-| `internet_blocked` | medium | Sandboxie message | Internet access blocked by Sandboxie |
+| `game_network` | info | network activity | The game tried to reach the Internet (one detection per program, with its destinations) |
+| `game_direct_ip` | medium | network connection (ETW) | The game connected to a public IP address without resolving any name before |
+| `dns_query` | medium | DNS query (ETW) | DNS resolution by a program outside the game |
+| `network_connection` | medium | network connection (ETW) | Connection attempt by a program outside the game (local and loopback addresses ignored) |
+| `internet_blocked` | medium | Sandboxie message | Internet access blocked for a program outside the game |
+| `network_burst` | medium | network activity | More than 20 different destinations within one minute |
+| `network_indicator` | high | DNS query (ETW) | Destination of the indicator list (below) |
+| `network_system_tool` | high | network activity | Network access by a system tool |
+| `network_temp_program` | high | network activity | Network access by a program started from a temporary folder or AppData |
+| `network_then_execute` | critical | network activity | A network attempt, then the execution of a new program or script written in the box outside the game (common redistributable packages excluded) |
+
+The indicator list, `crates/gd-monitor/network-indicators.toml`, is local and short. A
+resolved name matches when it is a listed name or one of its sub-domains. Categories:
+
+| Category | Content |
+|---|---|
+| `paste_site` | Text sharing sites (payloads or addresses stored as text) |
+| `url_shortener` | Link shorteners |
+| `dynamic_dns` | Dynamic DNS services |
+| `tunnel` | Tunnels exposing a local server (ngrok, Cloudflare quick tunnels…) |
+| `discord_webhook` | Discord: webhooks receive stolen data; only the host name is visible, so the whole service is listed |
+| `telegram_api` | Telegram bot interface |
+| `public_ip_service` | Services returning the public IP address |
+
+DNS queries are recorded through the `Microsoft-Windows-DNS-Client` ETW provider. When
+Sandboxie refuses the lookup before the DNS client logs it, only the `SBIE1307` message
+remains: the program is known, not its destination, and the indicator list cannot apply.
 
 ### Injection
 

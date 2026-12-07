@@ -134,6 +134,7 @@ pub fn run() {
             commands::sandbox::sandboxie_install,
             commands::testing::test_start,
             commands::testing::test_cancel,
+            commands::testing::test_finish_now,
             commands::testing::tests_status,
         ]);
 
