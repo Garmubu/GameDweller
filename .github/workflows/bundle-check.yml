@@ -104,10 +104,15 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --quiet websocket-client
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          # the WebView2 browser of the previous start must be gone, or it is reused
+          Get-Process msedgewebview2, GameDweller -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
+          [Environment]::SetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '--remote-debugging-port=9222 --remote-allow-origins=*', 'User')
           $exe = Join-Path $env:LOCALAPPDATA 'GameDweller\GameDweller.exe'
           $process = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 20
+          Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -ge 9000 | Select-Object LocalAddress, LocalPort, OwningProcess | Format-Table | Out-String | Write-Host
           python scripts/tmp_cdp.py
           Stop-Process -Id $process.Id
 
