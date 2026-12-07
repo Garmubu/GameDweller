@@ -105,7 +105,7 @@ impl Scanner {
 pub fn start(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     {
-        let mut report = state.scanner.lock();
+        let mut report = lock(&state.scanner.report);
         if report.running {
             return false;
         }
@@ -163,7 +163,7 @@ pub fn start(app: &AppHandle) -> bool {
             .await;
             let _ = handle.emit(events::LIBRARY_CHANGED, ());
         }
-        *state.scanner.lock() = report.clone();
+        *lock(&state.scanner.report) = report.clone();
         let _ = handle.emit(events::SCAN_CHANGED, report);
     });
     true

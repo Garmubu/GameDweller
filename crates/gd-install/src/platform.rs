@@ -218,7 +218,7 @@ mod imp {
     fn drive_of_device(number: &str) -> Option<PathBuf> {
         let expected = format!("\\DEVICE\\CDROM{number}");
         for letter in 'A'..='Z' {
-            let name = wide(&format!("{letter}:"));
+            let name = wide(format!("{letter}:"));
             let mut target = vec![0u16; 512];
             // SAFETY: valid null-terminated name and output buffer.
             let length = unsafe { QueryDosDeviceW(PCWSTR(name.as_ptr()), Some(&mut target)) };

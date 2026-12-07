@@ -171,7 +171,7 @@ mod imp {
             }
             _ => format!("\"{}\"", exe.display()),
         };
-        let mut command_line = wide(&line);
+        let mut command_line = wide(line.as_str());
         let working_dir = wide(directory.as_os_str());
         let startup = STARTUPINFOW {
             cb: std::mem::size_of::<STARTUPINFOW>() as u32,
