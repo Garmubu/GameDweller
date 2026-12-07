@@ -111,6 +111,8 @@ pub struct NetworkAttempt {
     /// Full path of the program, or its file name when unknown.
     pub path: String,
     pub role: NetworkRole,
+    /// File name of the program that started it, when known.
+    pub parent: Option<String>,
     pub kind: NetworkKind,
     /// Name or address; empty for an access blocked by Sandboxie.
     pub target: String,
@@ -235,6 +237,8 @@ pub struct NetworkAnalysis {
 struct Programs {
     /// Process id → full program path.
     by_pid: HashMap<u32, String>,
+    /// Process id → parent process id.
+    parents: HashMap<u32, u32>,
     /// Lower-case file name → full paths seen.
     by_name: HashMap<String, Vec<String>>,
 }
@@ -256,6 +260,14 @@ impl Programs {
         }
     }
 
+    /// File name of the parent program of a process.
+    fn parent(&self, pid: u32) -> Option<String> {
+        let parent = self.parents.get(&pid)?;
+        self.by_pid
+            .get(parent)
+            .map(|path| file_name(path).to_owned())
+    }
+
     /// Full path of a program known by its file name, preferring the game folder.
     fn resolve(&self, name: &str, game_folders: &[String]) -> String {
         let Some(paths) = self.by_name.get(&name.to_lowercase()) else {
@@ -268,6 +280,17 @@ impl Programs {
             .cloned()
             .unwrap_or_else(|| name.to_owned())
     }
+}
+
+/// One network attempt, before grouping.
+struct Seen {
+    path: String,
+    parent: Option<String>,
+    kind: NetworkKind,
+    target: String,
+    port: Option<u16>,
+    time: Option<i64>,
+    direct: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -287,11 +310,13 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
     for event in events {
         if let MonitorEvent::ProcessStart {
             pid,
+            parent_pid,
             image,
             command_line,
             ..
         } = event
         {
+            programs.parents.insert(*pid, *parent_pid);
             programs.add(
                 Some(*pid),
                 &crate::report::program_path(command_line, image),
@@ -321,69 +346,62 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
     }
 
     let mut grouped: BTreeMap<Key, NetworkAttempt> = BTreeMap::new();
-    let mut record = |path: String,
-                      kind: NetworkKind,
-                      target: String,
-                      port: Option<u16>,
-                      time: Option<i64>,
-                      direct: bool| {
+    let mut record = |seen: Seen| {
         let key = Key {
-            path: path.to_lowercase(),
-            kind,
-            target: target.to_lowercase(),
-            port,
+            path: seen.path.to_lowercase(),
+            kind: seen.kind,
+            target: seen.target.to_lowercase(),
+            port: seen.port,
         };
         let entry = grouped.entry(key).or_insert_with(|| NetworkAttempt {
-            process: file_name(&path).to_owned(),
-            role: role(&path, input.game_folders),
-            indicator: (kind == NetworkKind::Dns)
-                .then(|| indicator_category(&target, indicators()))
+            process: file_name(&seen.path).to_owned(),
+            role: role(&seen.path, input.game_folders),
+            parent: seen.parent,
+            indicator: (seen.kind == NetworkKind::Dns)
+                .then(|| indicator_category(&seen.target, indicators()))
                 .flatten(),
-            path,
-            kind,
-            target,
-            port,
+            path: seen.path,
+            kind: seen.kind,
+            target: seen.target,
+            port: seen.port,
             count: 0,
-            first_seen: time,
+            first_seen: seen.time,
             direct_ip: false,
         });
         entry.count += 1;
-        entry.direct_ip |= direct;
-        entry.first_seen = match (entry.first_seen, time) {
+        entry.direct_ip |= seen.direct;
+        entry.first_seen = match (entry.first_seen, seen.time) {
             (Some(known), Some(time)) => Some(known.min(time)),
             (known, time) => known.or(time),
         };
     };
     for event in events {
         match event {
-            MonitorEvent::DnsQuery { time, pid, name } => {
-                let path = programs.by_pid.get(pid).cloned().unwrap_or_default();
-                record(
-                    path,
-                    NetworkKind::Dns,
-                    name.clone(),
-                    None,
-                    Some(*time),
-                    false,
-                );
-            }
+            MonitorEvent::DnsQuery { time, pid, name } => record(Seen {
+                path: programs.by_pid.get(pid).cloned().unwrap_or_default(),
+                parent: programs.parent(*pid),
+                kind: NetworkKind::Dns,
+                target: name.clone(),
+                port: None,
+                time: Some(*time),
+                direct: false,
+            }),
             MonitorEvent::NetworkConnect {
                 time,
                 pid,
                 address,
                 port,
             } => {
-                let path = programs.by_pid.get(pid).cloned().unwrap_or_default();
                 let resolved_before = first_dns.get(pid).is_some_and(|first| first <= time);
-                let direct = !resolved_before && !is_private_address(address);
-                record(
-                    path,
-                    NetworkKind::Connection,
-                    address.clone(),
-                    Some(*port),
-                    Some(*time),
-                    direct,
-                );
+                record(Seen {
+                    path: programs.by_pid.get(pid).cloned().unwrap_or_default(),
+                    parent: programs.parent(*pid),
+                    kind: NetworkKind::Connection,
+                    target: address.clone(),
+                    port: Some(*port),
+                    time: Some(*time),
+                    direct: !resolved_before && !is_private_address(address),
+                });
             }
             _ => {}
         }
@@ -397,7 +415,15 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
             .map(|name| programs.resolve(&name, input.game_folders))
             .unwrap_or_default();
         blocked_messages.push((index, path.clone()));
-        record(path, NetworkKind::Blocked, String::new(), None, None, false);
+        record(Seen {
+            path,
+            parent: None,
+            kind: NetworkKind::Blocked,
+            target: String::new(),
+            port: None,
+            time: None,
+            direct: false,
+        });
     }
     let attempts: Vec<NetworkAttempt> = grouped.into_values().collect();
 
@@ -424,6 +450,7 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
             json!({
                 "image": attempt.process,
                 "path": attempt.path,
+                "parent": attempt.parent,
                 "target": attempt.target,
                 "port": attempt.port,
                 "count": attempt.count,
@@ -814,6 +841,8 @@ mod tests {
             .find(|attempt| attempt.target == "pastebin.com")
             .unwrap();
         assert_eq!(paste.role, NetworkRole::SystemTool);
+        // Its parent (process 1) is unknown.
+        assert_eq!(paste.parent, None);
         assert_eq!(paste.indicator.as_deref(), Some("paste_site"));
         let temp = analysis
             .attempts
@@ -842,6 +871,36 @@ mod tests {
             .unwrap();
         assert_eq!(other.role, NetworkRole::Other);
         assert_eq!(tags_of(&analysis, Source::NetworkActivity).len(), 4);
+    }
+
+    #[test]
+    fn the_parent_program_is_recorded() {
+        let events = monitor(vec![
+            start(10, 4, r"D:\Games\Undertale\UNDERTALE.exe"),
+            MonitorEvent::ProcessStart {
+                time: 20,
+                pid: 5,
+                parent_pid: 4,
+                image: "powershell.exe".into(),
+                command_line: "powershell.exe -c x".into(),
+            },
+            MonitorEvent::DnsQuery {
+                time: 21,
+                pid: 5,
+                name: "cdn.example".into(),
+            },
+        ]);
+        let analysis = analyze_network(&NetworkInput {
+            monitor: Some(&events),
+            messages: &[],
+            files: &[],
+            game_folders: &folders(),
+        });
+        assert_eq!(analysis.attempts[0].process, "powershell.exe");
+        assert_eq!(
+            analysis.attempts[0].parent.as_deref(),
+            Some("UNDERTALE.exe")
+        );
     }
 
     #[test]

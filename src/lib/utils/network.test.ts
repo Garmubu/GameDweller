@@ -9,6 +9,7 @@ function attempt(partial: Partial<NetworkAttempt>): NetworkAttempt {
     process: 'UNDERTALE.exe',
     path: 'D:\\Games\\Undertale\\UNDERTALE.exe',
     role: 'game',
+    parent: null,
     kind: 'dns',
     target: '',
     port: null,

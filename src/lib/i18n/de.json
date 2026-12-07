@@ -760,7 +760,8 @@
         "discord_webhook": "Discord (Webhooks)",
         "telegram_api": "Telegram-API",
         "public_ip_service": "Dienst für öffentliche IP-Adressen"
-      }
+      },
+      "startedBy": "gestartet von {parent}"
     }
   },
   "activity": {

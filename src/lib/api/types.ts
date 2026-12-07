@@ -773,6 +773,7 @@ export interface NetworkAttempt {
   process: string;
   path: string;
   role: NetworkRole;
+  parent: string | null;
   kind: 'dns' | 'connection' | 'blocked';
   /** Empty for an access blocked by Sandboxie (destination unknown). */
   target: string;

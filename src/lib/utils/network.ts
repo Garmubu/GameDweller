@@ -14,6 +14,8 @@ export interface NetworkGroup {
   process: string;
   path: string;
   role: NetworkRole;
+  /** Program that started it, when known. */
+  parent: string | null;
   targets: NetworkTarget[];
   /** Accesses blocked by Sandboxie whose destination is unknown. */
   blocked: number;
@@ -29,9 +31,17 @@ export function groupNetworkAttempts(attempts: NetworkAttempt[]): NetworkGroup[]
     const key = attempt.path.toLowerCase();
     let group = groups.get(key);
     if (!group) {
-      group = { process: attempt.process, path: attempt.path, role: attempt.role, targets: [], blocked: 0 };
+      group = {
+        process: attempt.process,
+        path: attempt.path,
+        role: attempt.role,
+        parent: attempt.parent ?? null,
+        targets: [],
+        blocked: 0,
+      };
       groups.set(key, group);
     }
+    group.parent ??= attempt.parent ?? null;
     if (attempt.kind === 'blocked' || attempt.target === '') {
       group.blocked += attempt.count;
       continue;

@@ -117,6 +117,9 @@
                 {group.process || t('test.network.unknownProgram')}
               </span>
               <span class="chip">{t(`test.network.roles.${group.role}`)}</span>
+              {#if group.parent}
+                <span class="text-xs text-subtle">{t('test.network.startedBy', { parent: group.parent })}</span>
+              {/if}
             </div>
             <p class="mt-1 text-xs text-muted">{t(`test.network.summary.${group.role}`)}</p>
             <p class="mt-1 text-xs text-subtle">
