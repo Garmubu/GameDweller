@@ -264,4 +264,25 @@ mod tests {
         assert_eq!(fail_interrupted(&db).await.unwrap(), 1);
         assert_eq!(get(&db, second).await.unwrap().verdict, "error");
     }
+
+    #[tokio::test]
+    async fn incomplete_tests_are_stored() {
+        let (db, _, download_id) = setup().await;
+        let id = start(&db, download_id, KIND_SANDBOX, Some("sandboxie"))
+            .await
+            .unwrap();
+        finish(&db, id, VERDICT_INCOMPLETE, &json!([]), &json!({}))
+            .await
+            .unwrap();
+        let report = get(&db, id).await.unwrap();
+        assert_eq!(report.verdict, VERDICT_INCOMPLETE);
+        assert!(!is_complete_test(&report.verdict));
+        // Any other verdict is still refused by the database.
+        let other = start(&db, download_id, KIND_SANDBOX, None).await.unwrap();
+        assert!(
+            finish(&db, other, "safe", &json!([]), &json!({}))
+                .await
+                .is_err()
+        );
+    }
 }
