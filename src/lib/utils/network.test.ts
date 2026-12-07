@@ -36,9 +36,9 @@ describe('groupNetworkAttempts', () => {
       }),
     ]);
     expect(groups.map((group) => group.process)).toEqual(['powershell.exe', 'UNDERTALE.exe']);
-    expect(groups[0].targets).toEqual([{ label: 'pastebin.com', count: 1, indicator: 'paste_site', directIp: false }]);
-    expect(groups[1].blocked).toBe(1);
-    expect(groups[1].targets.map((target) => [target.label, target.count])).toEqual([
+    expect(groups[0]?.targets).toEqual([{ label: 'pastebin.com', count: 1, indicator: 'paste_site', directIp: false }]);
+    expect(groups[1]?.blocked).toBe(1);
+    expect(groups[1]?.targets.map((target) => [target.label, target.count])).toEqual([
       ['api.steampowered.com', 2],
       ['203.0.113.5:443', 1],
     ]);
