@@ -816,7 +816,7 @@
     "allTypes": "Todos los tipos",
     "allLanguages": "Todos los idiomas",
     "gamesOnly": "Solo juegos",
-    "indexing": "Leyendo las categorías de los sitios: {done} de {total}. Los demás sitios aparecerán a medida que se lean.",
+    "indexing": "Comprobando las categorías de los sitios: {done} de {total}. Los sitios aún no comprobados siguen en la lista.",
     "types": {
       "public": "Público",
       "semi-private": "Semiprivado",
@@ -833,7 +833,7 @@
     "customHint": "Coloca tus propias definiciones Cardigann en esta carpeta y vuelve a cargar la lista. Una definición personal sustituye a una definición oficial con el mismo identificador.",
     "openFolder": "Abrir la carpeta",
     "reload": "Volver a cargar",
-    "suggested": "Sitios públicos de juegos sugeridos",
+    "suggested": "Sitios públicos de juegos recomendados",
     "configure": "Configurar el indexador",
     "captcha": "Este sitio muestra un captcha al iniciar sesión: usa la cookie de sesión si la definición lo permite.",
     "privateHint": "Tracker privado: tus credenciales se quedan en el Administrador de credenciales de Windows.",
@@ -847,7 +847,12 @@
       "pc": "Todo PC (4000)",
       "console": "Consolas (1000)"
     },
-    "testOk": "Sitio accesible: {count, plural, =0 {ningún resultado para la búsqueda de prueba} one {# resultado} other {# resultados}}."
+    "testOk": "Sitio accesible: {count, plural, =0 {ningún resultado para la búsqueda de prueba} one {# resultado} other {# resultados}}.",
+    "allSites": "Todos los sitios ({count})",
+    "added": "Añadido",
+    "add": "Añadir",
+    "otherWays": "Otras formas de añadir un sitio",
+    "gamesOnlyHint": "Oculta los sitios cuyas categorías no contienen ningún juego. Los sitios aún no comprobados siguen visibles."
   },
   "games": {
     "folder": "Carpeta de juegos",
@@ -920,7 +925,13 @@
     "indexers": {
       "title": "Tus sitios",
       "lead": "Los indexadores son los sitios donde se buscan las releases. Se ofrecen cientos de definiciones (sitios públicos y privados) del proyecto Prowlarr; los sitios públicos de juegos se sugieren primero.",
-      "noneWarning": "La búsqueda de torrents no funcionará mientras no se añada ningún indexador."
+      "noneWarning": "La búsqueda de torrents no funcionará mientras no se añada ningún indexador.",
+      "suggested": "Sitios recomendados para empezar",
+      "suggestedHint": "Sitios públicos de juegos, sin cuenta. Haz clic en un sitio para configurarlo y probarlo.",
+      "browse": "Ver todos los sitios ({count})",
+      "browseAll": "Ver todos los sitios",
+      "browseHint": "Sitios públicos y privados del proyecto Prowlarr, fuentes Torznab (Jackett, Prowlarr) y definiciones propias.",
+      "yours": "Tus sitios"
     },
     "sandboxie": {
       "title": "Pruebas aisladas (opcional)",

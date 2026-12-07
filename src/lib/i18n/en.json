@@ -816,7 +816,7 @@
     "allTypes": "All types",
     "allLanguages": "All languages",
     "gamesOnly": "Games only",
-    "indexing": "Reading the categories of the sites: {done} of {total}. The other sites will appear as they are read.",
+    "indexing": "Checking the categories of the sites: {done} of {total}. Sites not checked yet stay in the list.",
     "types": {
       "public": "Public",
       "semi-private": "Semi-private",
@@ -833,7 +833,7 @@
     "customHint": "Put your own Cardigann definitions in this folder, then reload the list. A custom definition replaces an official definition with the same id.",
     "openFolder": "Open the folder",
     "reload": "Reload",
-    "suggested": "Suggested public game sites",
+    "suggested": "Recommended public game sites",
     "configure": "Configure the indexer",
     "captcha": "This site shows a captcha at login: use the session cookie if the definition allows it.",
     "privateHint": "Private tracker: your credentials stay in the Windows Credential Manager.",
@@ -847,7 +847,12 @@
       "pc": "All PC (4000)",
       "console": "Consoles (1000)"
     },
-    "testOk": "Site reachable: {count, plural, =0 {no result for the test search} one {# result} other {# results}}."
+    "testOk": "Site reachable: {count, plural, =0 {no result for the test search} one {# result} other {# results}}.",
+    "allSites": "All sites ({count})",
+    "added": "Added",
+    "add": "Add",
+    "otherWays": "Other ways to add a site",
+    "gamesOnlyHint": "Hides the sites whose categories contain no game. Sites not checked yet stay visible."
   },
   "games": {
     "folder": "Games folder",
@@ -920,7 +925,13 @@
     "indexers": {
       "title": "Your sites",
       "lead": "Indexers are the sites where releases are searched. Hundreds of definitions (public and private sites) are offered, from the Prowlarr project; public game sites are suggested first.",
-      "noneWarning": "The torrent search will not work until an indexer is added."
+      "noneWarning": "The torrent search will not work until an indexer is added.",
+      "suggested": "Recommended sites to start",
+      "suggestedHint": "Public game sites, no account needed. Click a site to set it up and test it.",
+      "browse": "Browse all sites ({count})",
+      "browseAll": "Browse all sites",
+      "browseHint": "Public and private sites of the Prowlarr project, Torznab feeds (Jackett, Prowlarr) and your own definitions.",
+      "yours": "Your sites"
     },
     "sandboxie": {
       "title": "Isolated tests (optional)",
