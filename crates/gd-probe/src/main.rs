@@ -142,6 +142,9 @@ fn install(options: &Options) -> Result<()> {
                 interactive: outcome.interactive,
                 executable: best.as_ref().map(|path| path.display().to_string()),
                 ambiguous: outcome.executables.ambiguous,
+                skipped: outcome.skipped.clone(),
+                dropped: outcome.dropped.clone(),
+                root_kept: outcome.root_kept,
             });
             if best.is_none() {
                 result.install_error = Some(no_executable(&request.target));

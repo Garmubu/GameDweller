@@ -286,6 +286,24 @@ fn base_name(relative: &str) -> String {
     strip_engine_suffixes(&stem)
 }
 
+/// Programs in several subfolders and none at the root (the game and a crack, the game
+/// and a bonus): the user chooses.
+fn in_separate_folders(candidates: &[ExeCandidate]) -> bool {
+    let mut folders = std::collections::BTreeSet::new();
+    for candidate in candidates {
+        match candidate.relative.split_once('/') {
+            Some((folder, _)) => {
+                let folder = folder.to_lowercase();
+                // `x64` and `x86` builds of the same game are one choice.
+                let binaries = BINARY_FOLDERS.contains(&folder.as_str()) || folder == "x86";
+                folders.insert(if binaries { "bin".to_owned() } else { folder });
+            }
+            None => return false,
+        }
+    }
+    folders.len() > 1
+}
+
 /// Ranks the executables of an installation folder.
 pub fn find_executables(root: &Path, title: &str) -> ExeSelection {
     find_executables_with(root, title, has_icon)
@@ -334,7 +352,7 @@ pub fn find_executables_with(
             let close = second.score >= best.score - 10;
             let different = base_name(&best.relative) != base_name(&second.relative);
             let unrelated = title_score(title, &base_name(&best.relative)) == 0;
-            (close && different) || unrelated
+            (close && different) || unrelated || in_separate_folders(&candidates)
         }
     };
     ExeSelection {
@@ -447,6 +465,33 @@ mod tests {
         assert_eq!(selection.best().unwrap().relative, "Stray.exe");
         assert!(!selection.ambiguous);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn programs_in_separate_folders_are_ambiguous() {
+        let dir = tree(
+            "separate",
+            &[("Game/Hades.exe", 900_000), ("Crack/Hades.exe", 900_000)],
+        );
+        let selection = find_executables_with(&dir, "Hades", |_| Some(true));
+        assert!(selection.ambiguous);
+        // With a program at the root, the root one is chosen.
+        let rooted = tree(
+            "rooted",
+            &[("Hades.exe", 900_000), ("Tools/Editor.exe", 300_000)],
+        );
+        let selection = find_executables_with(&rooted, "Hades", |_| Some(true));
+        assert!(!selection.ambiguous);
+        // 64-bit and 32-bit builds are not separate folders.
+        let builds = tree(
+            "builds",
+            &[("x64/Hades.exe", 900_000), ("x86/Hades.exe", 800_000)],
+        );
+        let selection = find_executables_with(&builds, "Hades", |_| Some(true));
+        assert!(!in_separate_folders(&selection.candidates));
+        std::fs::remove_dir_all(&builds).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&rooted).unwrap();
     }
 
     #[test]

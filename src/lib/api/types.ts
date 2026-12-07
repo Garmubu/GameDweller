@@ -757,7 +757,17 @@ export interface SandboxPhases {
 
 export interface ProbeResult {
   version: string;
-  install: { steps: string; interactive: boolean; executable: string | null; ambiguous: boolean } | null;
+  install: {
+    steps: string;
+    interactive: boolean;
+    executable: string | null;
+    ambiguous: boolean;
+    /** Archives that gave nothing to install (0.2.3 and later). */
+    skipped?: string[];
+    /** Side files of the wrapping folders, not copied. */
+    dropped?: string[];
+    rootKept?: boolean;
+  } | null;
   installError: ProbeError | null;
   runError: string | null;
   stillRunning: boolean;

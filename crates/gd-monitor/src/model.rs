@@ -116,8 +116,8 @@ pub struct ProbeFile {
 pub const NO_EXECUTABLE: &str = "install_no_executable";
 
 /// Outcome of the installation performed by the probe in the box.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ProbeInstall {
     /// Installation steps (`zip+inno_setup`).
     pub steps: String,
@@ -125,6 +125,12 @@ pub struct ProbeInstall {
     /// Main executable launched after the installation.
     pub executable: Option<String>,
     pub ambiguous: bool,
+    /// Archives that gave nothing to install (file names).
+    pub skipped: Vec<String>,
+    /// Side files of the folders wrapping the game, not copied.
+    pub dropped: Vec<String>,
+    /// The folder inside wrapping folders held no program: the whole download was kept.
+    pub root_kept: bool,
 }
 
 /// Name of the file, next to the probe result, through which the application asks the probe

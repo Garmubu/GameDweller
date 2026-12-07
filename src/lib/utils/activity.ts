@@ -96,6 +96,10 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
         const reason = code ? tOr(`errors.${code}`, error) : error;
         return t('activity.message.installation_failed', { title, error: reason });
       }
+      if (Array.isArray(data?.dropped) && data.dropped.length > 0) {
+        const files = data.dropped.map((path) => String(path).split(/[\\/]/).pop()).join(', ');
+        return t('activity.message.installation_dropped', { title, files });
+      }
       return t('activity.message.installation', { title });
     case 'app_started':
       return t('activity.message.app_started', { version: text(data, 'version') ?? '' });

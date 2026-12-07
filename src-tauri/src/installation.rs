@@ -436,6 +436,12 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                             "interactive": outcome.interactive,
                             "elevated": outcome.elevated,
                             "executable": best,
+                            "skipped": outcome.skipped,
+                            "dropped": outcome
+                                .dropped
+                                .iter()
+                                .filter(|path| gd_install::fsops::is_link_file(Path::new(path)))
+                                .collect::<Vec<_>>(),
                         })),
                     )
                     .await;

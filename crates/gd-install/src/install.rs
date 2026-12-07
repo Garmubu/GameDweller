@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::detect::{self, InstallerKind};
+use crate::detect::{self, Detected, InstallerKind};
 use crate::error::{InstallError, Result};
 use crate::executables::{self, ExeSelection};
 use crate::extract;
@@ -51,6 +51,13 @@ pub struct InstallOutcome {
     pub interactive: bool,
     pub elevated: bool,
     pub executables: ExeSelection,
+    /// Archives that gave nothing to install (file names): the next way was tried.
+    pub skipped: Vec<String>,
+    /// Side files of the folders wrapping the game (links, notes), not copied.
+    pub dropped: Vec<String>,
+    /// Wrapping folders were found but the folder inside held no program: the whole
+    /// download was installed.
+    pub root_kept: bool,
 }
 
 impl InstallOutcome {
@@ -104,7 +111,13 @@ struct State {
     kinds: Vec<InstallerKind>,
     interactive: bool,
     elevated: bool,
+    skipped: Vec<String>,
+    dropped: Vec<String>,
+    root_kept: bool,
 }
+
+/// Ways tried at most at one level when archives give nothing to install.
+const MAX_ATTEMPTS: usize = 3;
 
 /// Installs a release and ranks the executables of the result.
 pub fn install(request: &InstallRequest, observer: &dyn Observer) -> Result<InstallOutcome> {
@@ -122,6 +135,9 @@ pub fn install(request: &InstallRequest, observer: &dyn Observer) -> Result<Inst
         interactive: state.interactive,
         elevated: state.elevated,
         executables,
+        skipped: state.skipped,
+        dropped: state.dropped,
+        root_kept: state.root_kept,
     })
 }
 
@@ -140,16 +156,52 @@ fn process(
         return Err(InstallError::Cancelled);
     }
     let excluded: &[PathBuf] = if depth == 0 { &request.excluded } else { &[] };
-    let detected = detect::detect(source, excluded)
-        .ok_or_else(|| InstallError::NothingToInstall(source.to_path_buf()))?;
+    let mut last = InstallError::NothingToInstall(source.to_path_buf());
+    for detected in detect::candidates(source, excluded)
+        .into_iter()
+        .take(MAX_ATTEMPTS)
+    {
+        let steps = state.kinds.len();
+        match step(request, &detected, owned, depth, observer, state) {
+            // An archive of the game folder (cache, bonus…) taken for the release: the
+            // next way is tried.
+            Err(InstallError::NothingToInstall(path)) if detected.kind.is_archive() => {
+                tracing::info!(entry = %detected.entry.display(), "archive without installable content, next candidate");
+                state.kinds.truncate(steps);
+                state.skipped.push(
+                    detected
+                        .entry
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
+                last = InstallError::NothingToInstall(path);
+            }
+            result => return result,
+        }
+    }
+    Err(last)
+}
+
+/// Installs one detected release: extracts an archive and continues with its content,
+/// mounts a disc image, runs an installer or copies a portable game.
+fn step(
+    request: &InstallRequest,
+    detected: &Detected,
+    owned: bool,
+    depth: usize,
+    observer: &dyn Observer,
+    state: &mut State,
+) -> Result<()> {
+    let excluded: &[PathBuf] = if depth == 0 { &request.excluded } else { &[] };
     tracing::info!(kind = detected.kind.as_str(), entry = %detected.entry.display(), "installation step");
     state.kinds.push(detected.kind);
     match detected.kind {
         InstallerKind::Zip | InstallerKind::SevenZip | InstallerKind::Rar => {
             let staging = request.work_dir.join(format!("extract-{depth}"));
             fsops::remove_dir(&staging);
-            extract::extract(detected.kind, &detected.entry, &staging, observer)?;
-            let result = process(request, &staging, true, depth + 1, observer, state);
+            let result = extract::extract(detected.kind, &detected.entry, &staging, observer)
+                .and_then(|()| process(request, &staging, true, depth + 1, observer, state));
             fsops::remove_dir(&staging);
             result
         }
@@ -184,15 +236,22 @@ fn process(
             Ok(())
         }
         InstallerKind::Portable => {
-            let root = fsops::effective_root(&detected.entry);
+            let root = fsops::effective_root(&detected.entry, excluded);
+            state.root_kept |= root.kept;
+            state.dropped.extend(root.dropped.iter().map(|path| {
+                path.strip_prefix(&detected.entry)
+                    .unwrap_or(path)
+                    .display()
+                    .to_string()
+            }));
             if owned {
                 let mut progress = ByteProgress::new(observer, Phase::Copying, 0);
-                fsops::move_tree(&root, &request.target, &mut progress)
+                fsops::move_tree(&root.path, &request.target, &mut progress)
             } else {
-                let files = fsops::list_tree(&root, excluded);
+                let files = fsops::list_tree(&root.path, excluded);
                 let mut progress =
                     ByteProgress::new(observer, Phase::Copying, fsops::total_size(&files));
-                fsops::copy_tree(&root, &request.target, excluded, &mut progress).map(|_| ())
+                fsops::copy_tree(&root.path, &request.target, excluded, &mut progress).map(|_| ())
             }
         }
     }
@@ -301,6 +360,97 @@ mod tests {
             4096
         );
         assert!(!request.work_dir.exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = fs::File::create(path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, content) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(content).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn installs_the_game_beside_its_cache_archive() {
+        // Hollow Knight v1.5.78 (GOG): two wrapping folders with links of the download
+        // site, a Unity game with `webcache.zip`, redistributables and a bonus archive.
+        let root = temp_dir("hollow");
+        let download = root.join("download");
+        let outer = download.join("Hollow.Knight.v1.5.78");
+        let game = outer.join("Hollow.Knight.v1.5.78");
+        fs::create_dir_all(game.join("Hollow Knight_Data")).unwrap();
+        fs::create_dir_all(game.join("_Redist")).unwrap();
+        fs::create_dir_all(game.join("Bonus")).unwrap();
+        fs::write(download.join("Visit us.url"), b"[InternetShortcut]").unwrap();
+        fs::write(outer.join("README.txt"), b"downloaded from").unwrap();
+        fs::write(game.join("Hollow Knight.exe"), b"MZ game").unwrap();
+        fs::write(game.join("UnityPlayer.dll"), b"MZ").unwrap();
+        fs::write(game.join("UnityCrashHandler64.exe"), b"MZ").unwrap();
+        fs::write(game.join("Hollow Knight_Data").join("level0"), b"data").unwrap();
+        fs::write(
+            game.join("_Redist").join("vcredist_x64.exe"),
+            b"MZ Inno Setup",
+        )
+        .unwrap();
+        write_zip(&game.join("webcache.zip"), &[("index.html", b"<html>")]);
+        write_zip(
+            &game.join("Bonus").join("artbook.zip"),
+            &[("art.pdf", b"pdf")],
+        );
+
+        let request = request(&root, download, Vec::new());
+        let outcome = install(&request, &crate::progress::Silent).unwrap();
+        assert_eq!(outcome.kinds, vec![InstallerKind::Portable]);
+        assert!(request.target.join("Hollow Knight.exe").is_file());
+        assert!(request.target.join("webcache.zip").is_file());
+        assert!(!request.target.join("Visit us.url").exists());
+        assert!(!request.target.join("README.txt").exists());
+        assert!(!request.target.join("Hollow.Knight.v1.5.78").exists());
+        assert_eq!(
+            outcome.executables.best().unwrap().relative,
+            "Hollow Knight.exe"
+        );
+        let mut dropped = outcome.dropped.clone();
+        dropped.sort();
+        assert_eq!(dropped.len(), 2, "{dropped:?}");
+        assert!(dropped.iter().any(|path| path.ends_with("Visit us.url")));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn tries_the_next_way_when_an_archive_gives_nothing() {
+        let root = temp_dir("backtrack");
+        let download = root.join("download");
+        fs::create_dir_all(download.join("Game")).unwrap();
+        write_zip(&download.join("extras.zip"), &[("readme.txt", b"hello")]);
+        fs::write(download.join("Game").join("Game.exe"), b"MZ game").unwrap();
+
+        let request = request(&root, download, Vec::new());
+        let outcome = install(&request, &crate::progress::Silent).unwrap();
+        assert_eq!(outcome.kinds, vec![InstallerKind::Portable]);
+        assert_eq!(outcome.skipped, vec!["extras.zip"]);
+        assert!(request.target.join("Game").join("Game.exe").is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn extracts_an_archive_beside_a_link() {
+        let root = temp_dir("beside-link");
+        let download = root.join("download");
+        fs::create_dir_all(&download).unwrap();
+        write_zip(&download.join("game.zip"), &[("Game/Game.exe", b"MZ game")]);
+        fs::write(download.join("Download faster.url"), b"[InternetShortcut]").unwrap();
+        let request = request(&root, download, Vec::new());
+        let outcome = install(&request, &crate::progress::Silent).unwrap();
+        assert_eq!(
+            outcome.kinds,
+            vec![InstallerKind::Zip, InstallerKind::Portable]
+        );
+        assert!(request.target.join("Game.exe").is_file());
         fs::remove_dir_all(&root).unwrap();
     }
 

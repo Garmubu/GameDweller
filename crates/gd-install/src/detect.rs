@@ -107,7 +107,8 @@ pub fn file_kind(path: &Path) -> Option<InstallerKind> {
     if name.ends_with(".msi") {
         return Some(InstallerKind::Msi);
     }
-    if header.starts_with(b"PK\x03\x04") || name.ends_with(".zip") || is_split_part(&name, "zip") {
+    // By name only: many game data formats are ZIP files (`.pk3`, `.jar`, some `.pak`).
+    if name.ends_with(".zip") || is_split_part(&name, "zip") {
         return Some(InstallerKind::Zip);
     }
     if header.starts_with(&[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]) || is_split_part(&name, "7z") {
@@ -180,48 +181,139 @@ fn looks_like_main_installer(name: &str) -> bool {
     !NOT_INSTALLERS.iter().any(|word| lower.contains(word))
 }
 
-fn list_files(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Vec<(PathBuf, usize)> {
-    let mut found = Vec::new();
-    let mut stack = vec![(root.to_path_buf(), 0usize)];
-    while let Some((dir, depth)) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if crate::fsops::is_excluded(&path, excluded) {
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if file_type.is_dir() && depth < max_depth {
-                stack.push((path, depth + 1));
-            } else if file_type.is_file() {
-                found.push((path, depth));
-            }
-        }
+/// Folder levels searched for installers, disc images and archives: a `setup.exe` deep in
+/// a bonus folder is not the installer of the game.
+const SETUP_DEPTH: usize = 3;
+
+/// Folder levels searched for the program of a game that only needs to be copied (Unreal
+/// games keep it in `Game\Binaries\Win64`).
+const PORTABLE_DEPTH: usize = 6;
+
+/// Folders that never hold the installer or the archive of the game.
+const NOT_CANDIDATE_FOLDERS: [&str; 14] = [
+    "_redist",
+    "_commonredist",
+    "redist",
+    "directx",
+    "vcredist",
+    "bonus",
+    "extras",
+    "soundtrack",
+    "ost",
+    "artbook",
+    "manual",
+    "docs",
+    "__installer",
+    "support",
+];
+
+/// Whether `path` is inside one of the [`NOT_CANDIDATE_FOLDERS`] of `root`.
+fn in_not_candidate_folder(root: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+    relative.parent().is_some_and(|parent| {
+        parent.components().any(|component| {
+            let name = component.as_os_str().to_string_lossy().to_lowercase();
+            NOT_CANDIDATE_FOLDERS.contains(&name.as_str())
+        })
+    })
+}
+
+fn is_program(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+}
+
+/// Volume or archive file (`game.rar`, `game.r00`, `game.part2.rar`, `game.7z.002`).
+fn is_archive_part(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let extension = name.rsplit('.').next().unwrap_or("");
+    let digits = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    ["rar", "zip", "7z"].contains(&extension)
+        || (extension.len() == 3 && digits(extension))
+        || (extension.len() == 3 && extension.starts_with('r') && digits(&extension[1..]))
+}
+
+/// How an archive sits in the download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArchivePlace {
+    /// Alone in its folder, or with other volumes or side files only: the content of the
+    /// release.
+    Main,
+    /// With other files, but no program of the game around it.
+    Uncertain,
+    /// In the folder of the game (or below a folder holding it): a file of the game.
+    GameFile,
+}
+
+fn archive_place(root: &Path, archive: &Path, files: &[(PathBuf, usize)]) -> ArchivePlace {
+    let Some(folder) = archive.parent() else {
+        return ArchivePlace::Uncertain;
+    };
+    let game_program_in = |dir: &Path| {
+        files.iter().any(|(path, _)| {
+            path.parent() == Some(dir)
+                && is_program(path)
+                && path
+                    .strip_prefix(root)
+                    .is_ok_and(|relative| !crate::executables::is_excluded(relative))
+        })
+    };
+    if folder
+        .ancestors()
+        .take_while(|dir| dir.starts_with(root))
+        .any(game_program_in)
+    {
+        return ArchivePlace::GameFile;
     }
-    found.sort_by(|a, b| Ord::cmp(&(a.1, a.0.as_os_str()), &(b.1, b.0.as_os_str())));
-    found
+    let only_parts_and_side_files = files
+        .iter()
+        .filter(|(path, _)| path.parent() == Some(folder) && path != archive)
+        .all(|(path, _)| is_archive_part(path) || crate::fsops::is_side_file(path));
+    if only_parts_and_side_files {
+        ArchivePlace::Main
+    } else {
+        ArchivePlace::Uncertain
+    }
 }
 
 /// Detects how to install the content of a download (a file or a folder), ignoring the
-/// `excluded` files.
-///
-/// Order of preference: an installer, an ISO image, an archive, then a game that is
-/// already installed (portable).
+/// `excluded` files: the first of the [`candidates`].
 pub fn detect(content: &Path, excluded: &[PathBuf]) -> Option<Detected> {
+    candidates(content, excluded).into_iter().next()
+}
+
+/// The ways to install the content of a download, best first: an installer, a disc image,
+/// an archive holding the release, the game itself (portable), then an archive whose role
+/// is uncertain. The installation tries the next one when an archive gives nothing to
+/// install.
+///
+/// Installers and archives are only searched 3 levels deep, outside the folders of
+/// redistributables and bonus content. An archive next to a program of the game is a
+/// file of the game (cache, mod data, bonus), never the release.
+pub fn candidates(content: &Path, excluded: &[PathBuf]) -> Vec<Detected> {
     if content.is_file() {
-        return file_kind(content).map(|kind| Detected {
-            kind,
-            entry: content.to_path_buf(),
-        });
+        return file_kind(content)
+            .map(|kind| Detected {
+                kind,
+                entry: content.to_path_buf(),
+            })
+            .into_iter()
+            .collect();
     }
-    let files = list_files(content, 3, excluded);
+    let all = crate::fsops::list_files(content, PORTABLE_DEPTH, excluded);
+    let setup_files: Vec<&(PathBuf, usize)> = all
+        .iter()
+        .filter(|(path, depth)| *depth <= SETUP_DEPTH && !in_not_candidate_folder(content, path))
+        .collect();
+    let mut found = Vec::new();
 
     // 1. Installers, shallowest first; Inno Setup and NSIS preferred over unknown ones.
-    let mut installers: Vec<(InstallerKind, &PathBuf, usize)> = files
+    let mut installers: Vec<(InstallerKind, &PathBuf, usize)> = setup_files
         .iter()
         .filter(|(path, _)| {
             let name = path
@@ -246,51 +338,60 @@ pub fn detect(content: &Path, excluded: &[PathBuf]) -> Option<Detected> {
     installers
         .sort_by_key(|(kind, _, depth)| (*depth, matches!(kind, InstallerKind::OtherInstaller)));
     if let Some((kind, path, _)) = installers.first() {
-        return Some(Detected {
+        found.push(Detected {
             kind: *kind,
             entry: (*path).clone(),
         });
     }
 
     // 2. Disc images.
-    if let Some((path, _)) = files
+    if let Some((path, _)) = setup_files
         .iter()
         .find(|(path, _)| file_kind(path) == Some(InstallerKind::Iso))
     {
-        return Some(Detected {
+        found.push(Detected {
             kind: InstallerKind::Iso,
             entry: path.clone(),
         });
     }
 
-    // 3. Archives (first volume of multi-part archives).
-    if let Some((path, kind)) = files
+    // 3. Archives holding the release (first volume of multi-part archives).
+    let archives: Vec<(Detected, ArchivePlace)> = setup_files
         .iter()
         .filter(|(path, _)| {
             path.file_name()
                 .is_some_and(|name| is_first_volume(&name.to_string_lossy()))
         })
-        .find_map(|(path, _)| {
-            file_kind(path)
-                .filter(|kind| kind.is_archive())
-                .map(|kind| (path, kind))
+        .filter_map(|(path, _)| {
+            let kind = file_kind(path).filter(|kind| kind.is_archive())?;
+            let place = archive_place(content, path, &all);
+            (place != ArchivePlace::GameFile).then(|| {
+                (
+                    Detected {
+                        kind,
+                        entry: path.clone(),
+                    },
+                    place,
+                )
+            })
         })
-    {
-        return Some(Detected {
-            kind,
-            entry: path.clone(),
+        .collect();
+    let (main, uncertain): (Vec<_>, Vec<_>) = archives
+        .into_iter()
+        .partition(|(_, place)| *place == ArchivePlace::Main);
+    found.extend(main.into_iter().map(|(detected, _)| detected));
+
+    // 4. A game that only needs to be copied.
+    if all.iter().any(|(path, _)| is_program(path)) {
+        found.push(Detected {
+            kind: InstallerKind::Portable,
+            entry: content.to_path_buf(),
         });
     }
 
-    // 4. A game that only needs to be copied.
-    let has_executable = files.iter().any(|(path, _)| {
-        path.extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    });
-    has_executable.then(|| Detected {
-        kind: InstallerKind::Portable,
-        entry: content.to_path_buf(),
-    })
+    // 5. Archives next to other files, without a program of the game around them.
+    found.extend(uncertain.into_iter().map(|(detected, _)| detected));
+    found
 }
 
 #[cfg(test)]
@@ -412,6 +513,101 @@ mod tests {
         let setup = dir.file("Game/setup.exe", b"MZ Inno Setup");
         dir.file("Game/data.pak", b"data");
         assert_eq!(detect(&dir.0, &[setup]), None);
+    }
+
+    fn kinds(dir: &TempDir) -> Vec<InstallerKind> {
+        candidates(&dir.0, &[])
+            .into_iter()
+            .map(|detected| detected.kind)
+            .collect()
+    }
+
+    #[test]
+    fn archives_in_the_folder_of_a_game_are_game_files() {
+        // Hollow Knight v1.5.78 (GOG), once its RAR archive is extracted.
+        let dir = TempDir::new("hollow");
+        dir.file("Hollow.Knight.v1.5.78/Visit us.url", b"[InternetShortcut]");
+        dir.file("Hollow.Knight.v1.5.78/README.txt", b"downloaded from");
+        let game = "Hollow.Knight.v1.5.78/Hollow.Knight.v1.5.78";
+        dir.file(&format!("{game}/Hollow Knight.exe"), b"MZ program");
+        dir.file(&format!("{game}/UnityPlayer.dll"), b"MZ");
+        dir.file(&format!("{game}/UnityCrashHandler64.exe"), b"MZ");
+        dir.file(&format!("{game}/Hollow Knight_Data/level0"), b"data");
+        dir.file(&format!("{game}/webcache.zip"), b"PK\x03\x04cache");
+        dir.file(
+            &format!("{game}/_Redist/vcredist_x64.exe"),
+            b"MZ Inno Setup",
+        );
+        dir.file(&format!("{game}/Bonus/artbook.zip"), b"PK\x03\x04art");
+        assert_eq!(kinds(&dir), vec![InstallerKind::Portable]);
+    }
+
+    #[test]
+    fn an_archive_with_side_files_is_the_release() {
+        let dir = TempDir::new("side-files");
+        dir.file("Game-GROUP/game.zip", b"PK\x03\x04");
+        dir.file("Game-GROUP/game.nfo", b"info");
+        dir.file("Game-GROUP/cover.jpg", b"jpg");
+        assert_eq!(kinds(&dir), vec![InstallerKind::Zip]);
+
+        let volumes = TempDir::new("volumes");
+        volumes.file("game.7z.001", &[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]);
+        volumes.file("game.7z.002", b"");
+        volumes.file("Download faster.url", b"[InternetShortcut]");
+        assert_eq!(kinds(&volumes), vec![InstallerKind::SevenZip]);
+    }
+
+    #[test]
+    fn zip_files_are_recognised_by_their_name() {
+        let dir = TempDir::new("pk3");
+        dir.file("Quake/quake.exe", b"MZ program");
+        dir.file("Quake/id1/pak0.pk3", b"PK\x03\x04");
+        assert_eq!(file_kind(&dir.0.join("Quake/id1/pak0.pk3")), None);
+        assert_eq!(kinds(&dir), vec![InstallerKind::Portable]);
+    }
+
+    #[test]
+    fn an_uncertain_archive_comes_after_the_game() {
+        let dir = TempDir::new("uncertain");
+        dir.file("game.zip", b"PK\x03\x04");
+        dir.file("data.bin", b"data");
+        dir.file("Crack/game.exe", b"MZ program");
+        assert_eq!(
+            kinds(&dir),
+            vec![InstallerKind::Portable, InstallerKind::Zip]
+        );
+    }
+
+    #[test]
+    fn deep_programs_are_portable_games() {
+        // Unreal: the real program is 4 levels deep.
+        let dir = TempDir::new("unreal");
+        dir.file(
+            "Game/Game/Binaries/Win64/Game-Win64-Shipping.exe",
+            b"MZ program",
+        );
+        dir.file("Game/Engine/Binaries/ThirdParty/x.dll", b"MZ");
+        assert_eq!(kinds(&dir), vec![InstallerKind::Portable]);
+        // An installer that deep is not the installer of the game.
+        let deep = TempDir::new("deep-setup");
+        deep.file("a/b/c/d/setup.exe", b"MZ Inno Setup");
+        assert_eq!(kinds(&deep), vec![InstallerKind::Portable]);
+    }
+
+    #[test]
+    fn archive_parts() {
+        for name in [
+            "game.rar",
+            "game.r00",
+            "game.part2.rar",
+            "game.7z.002",
+            "game.zip",
+        ] {
+            assert!(is_archive_part(Path::new(name)), "{name}");
+        }
+        for name in ["game.exe", "data.pak", "readme.txt"] {
+            assert!(!is_archive_part(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

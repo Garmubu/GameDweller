@@ -63,6 +63,57 @@ pub fn list_tree(root: &Path, excluded: &[PathBuf]) -> Vec<(PathBuf, u64)> {
     files
 }
 
+/// Lists the files of a folder down to `max_depth` folder levels, with their depth (0 for
+/// the files of `root`), shallowest first, skipping `excluded` paths.
+pub fn list_files(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Vec<(PathBuf, usize)> {
+    let mut found = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if is_excluded(&path, excluded) {
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() && depth < max_depth {
+                stack.push((path, depth + 1));
+            } else if file_type.is_file() {
+                found.push((path, depth));
+            }
+        }
+    }
+    found.sort_by(|a, b| Ord::cmp(&(a.1, a.0.as_os_str()), &(b.1, b.0.as_os_str())));
+    found
+}
+
+/// Extensions of the files that accompany a release without being part of the game:
+/// links and pages of download sites, notes, checksums, pictures.
+const SIDE_FILE_EXTENSIONS: [&str; 16] = [
+    "url", "lnk", "html", "htm", "txt", "nfo", "diz", "sfv", "md5", "jpg", "jpeg", "png", "gif",
+    "pdf", "rtf", "website",
+];
+
+/// Whether a file only accompanies a release (link, note, checksum, picture).
+pub fn is_side_file(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        let extension = extension.to_string_lossy().to_lowercase();
+        SIDE_FILE_EXTENSIONS.contains(&extension.as_str())
+    })
+}
+
+/// Whether a file is a link or a web page (reported when it is left out).
+pub fn is_link_file(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        let extension = extension.to_string_lossy().to_lowercase();
+        ["url", "lnk", "html", "htm", "website"].contains(&extension.as_str())
+    })
+}
+
 /// Whether `path` is one of the excluded files (or inside an excluded folder), or a
 /// partial file left by the torrent client (`*.!qB`, `.unwanted` folders).
 pub fn is_excluded(path: &Path, excluded: &[PathBuf]) -> bool {
@@ -109,23 +160,97 @@ pub fn folder_name(title: &str) -> String {
     }
 }
 
-/// The folder holding the actual content: single nested folders are skipped
-/// (`Game-GROUP/Game/…` gives `Game-GROUP/Game`).
-pub fn effective_root(root: &Path) -> PathBuf {
+/// Wrapping folders skipped at most.
+const MAX_WRAPPERS: usize = 4;
+
+/// The folder holding the game inside a download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameRoot {
+    pub path: PathBuf,
+    /// Side files of the wrapping folders, left out of the installation.
+    pub dropped: Vec<PathBuf>,
+    /// Wrapping folders were found but the folder inside held no program of the game:
+    /// the download folder was kept.
+    pub kept: bool,
+}
+
+/// The folder holding the game: wrapping folders, which hold one subfolder and only side
+/// files (links and notes of a download site), are skipped, 4 levels at most
+/// (`Game-GROUP/Game/…` gives `Game-GROUP/Game`). A folder with a program, a library or
+/// several subfolders is never skipped; `excluded` files are ignored. The result must hold
+/// a program within 2 levels or the marker of a known engine; otherwise `root` is kept.
+pub fn effective_root(root: &Path, excluded: &[PathBuf]) -> GameRoot {
     let mut current = root.to_path_buf();
-    for _ in 0..3 {
+    let mut dropped = Vec::new();
+    for _ in 0..MAX_WRAPPERS {
         let Ok(entries) = fs::read_dir(&current) else {
             break;
         };
-        let entries: Vec<_> = entries.flatten().collect();
-        match entries.as_slice() {
-            [single] if single.file_type().is_ok_and(|kind| kind.is_dir()) => {
-                current = single.path();
+        let mut folders = Vec::new();
+        let mut side_files = Vec::new();
+        let mut other = false;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if is_excluded(&path, excluded) {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(path),
+                Ok(kind) if kind.is_file() && is_side_file(&path) => side_files.push(path),
+                _ => other = true,
+            }
+        }
+        match folders.as_slice() {
+            [single] if !other => {
+                dropped.append(&mut side_files);
+                current = single.clone();
             }
             _ => break,
         }
     }
-    current
+    if current != root && !holds_a_game(&current) {
+        return GameRoot {
+            path: root.to_path_buf(),
+            dropped: Vec::new(),
+            kept: true,
+        };
+    }
+    GameRoot {
+        path: current,
+        dropped,
+        kept: false,
+    }
+}
+
+/// A program of the game within 2 levels, or the marker of a known engine (Unity
+/// `<name>_Data` with `UnityPlayer.dll`, Unreal `Engine`, Mono `MonoBleedingEdge`).
+pub fn holds_a_game(folder: &Path) -> bool {
+    let has_program = list_files(folder, 2, &[]).iter().any(|(path, _)| {
+        path.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+            && path
+                .strip_prefix(folder)
+                .is_ok_and(|relative| !crate::executables::is_excluded(relative))
+    });
+    if has_program {
+        return true;
+    }
+    let Ok(entries) = fs::read_dir(folder) else {
+        return false;
+    };
+    let names: Vec<(String, bool)> = entries
+        .flatten()
+        .map(|entry| {
+            let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            (entry.file_name().to_string_lossy().to_lowercase(), is_dir)
+        })
+        .collect();
+    let has = |name: &str, dir: bool| names.iter().any(|(n, d)| n == name && *d == dir);
+    let unity = has("unityplayer.dll", false)
+        && names
+            .iter()
+            .any(|(name, dir)| *dir && name.ends_with("_data"));
+    unity || has("engine", true) || has("monobleedingedge", true)
 }
 
 /// Whether a folder is missing or empty.
@@ -290,8 +415,96 @@ mod tests {
         let inner = dir.join("Game-GROUP").join("Game");
         fs::create_dir_all(inner.join("bin")).unwrap();
         fs::write(inner.join("game.exe"), b"MZ").unwrap();
-        assert_eq!(effective_root(&dir), inner);
+        let root = effective_root(&dir, &[]);
+        assert_eq!(root.path, inner);
+        assert!(root.dropped.is_empty() && !root.kept);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn effective_root_skips_wrapping_folders_with_links() {
+        // A download site wraps the game in two folders with its links and readme.
+        let dir = temp_dir("wrappers");
+        let outer = dir.join("Hollow.Knight.v1.5.78");
+        let game = outer.join("Hollow.Knight.v1.5.78");
+        fs::create_dir_all(game.join("Hollow Knight_Data")).unwrap();
+        fs::write(dir.join("Visit our site.url"), b"[InternetShortcut]").unwrap();
+        fs::write(outer.join("README.txt"), b"downloaded from").unwrap();
+        fs::write(outer.join("site.html"), b"<html>").unwrap();
+        fs::write(game.join("Hollow Knight.exe"), b"MZ").unwrap();
+        fs::write(game.join("UnityPlayer.dll"), b"MZ").unwrap();
+        let root = effective_root(&dir, &[]);
+        assert_eq!(root.path, game);
+        let mut dropped: Vec<String> = root
+            .dropped
+            .iter()
+            .filter_map(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .collect();
+        dropped.sort();
+        assert_eq!(dropped, ["README.txt", "Visit our site.url", "site.html"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn effective_root_stops_at_programs_and_several_folders() {
+        let dir = temp_dir("stops");
+        fs::create_dir_all(dir.join("Game").join("Crack")).unwrap();
+        fs::create_dir_all(dir.join("Game").join("Game")).unwrap();
+        fs::write(dir.join("Game").join("Game").join("game.exe"), b"MZ").unwrap();
+        fs::write(dir.join("Game").join("Crack").join("game.exe"), b"MZ").unwrap();
+        // Two subfolders: the root stays on the folder that holds them.
+        assert_eq!(effective_root(&dir, &[]).path, dir.join("Game"));
+
+        let lib = temp_dir("library");
+        fs::create_dir_all(lib.join("Game").join("data")).unwrap();
+        fs::write(lib.join("steam_api.dll"), b"MZ").unwrap();
+        fs::write(lib.join("Game").join("data").join("game.exe"), b"MZ").unwrap();
+        assert_eq!(effective_root(&lib, &[]).path, lib);
+        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&lib).unwrap();
+    }
+
+    #[test]
+    fn effective_root_keeps_the_folder_without_a_game() {
+        // After 4 wrapping levels, the folder holds no program within 2 levels.
+        let dir = temp_dir("kept");
+        let deep = ["Wrapper", "a", "b", "c", "d", "e", "f"]
+            .iter()
+            .fold(dir.clone(), |path, part| path.join(part));
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(dir.join("info.nfo"), b"x").unwrap();
+        fs::write(deep.join("game.exe"), b"MZ").unwrap();
+        let root = effective_root(&dir, &[]);
+        assert_eq!(root.path, dir);
+        assert!(root.kept && root.dropped.is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn engine_markers() {
+        let dir = temp_dir("engines");
+        fs::create_dir_all(dir.join("Engine")).unwrap();
+        assert!(holds_a_game(&dir));
+        let unity = temp_dir("unity");
+        fs::create_dir_all(unity.join("Game_Data")).unwrap();
+        assert!(!holds_a_game(&unity));
+        fs::write(unity.join("UnityPlayer.dll"), b"MZ").unwrap();
+        assert!(holds_a_game(&unity));
+        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&unity).unwrap();
+    }
+
+    #[test]
+    fn side_files() {
+        assert!(is_side_file(Path::new("Visit us.URL")));
+        assert!(is_side_file(Path::new("game.nfo")));
+        assert!(!is_side_file(Path::new("game.exe")));
+        assert!(!is_side_file(Path::new("data.pak")));
+        assert!(is_link_file(Path::new("site.html")));
+        assert!(!is_link_file(Path::new("readme.txt")));
     }
 
     #[test]
