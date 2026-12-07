@@ -7,14 +7,39 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-07
+
+Version 0.2.1 was not published: its fixes are part of this version.
+
 ### Added
 
 - Instructions for AI coding assistants: `AGENTS.md`, with generated copies `CLAUDE.md`,
   `GEMINI.md` and `.github/copilot-instructions.md` (`scripts/sync_agent_docs.py`, checked
   by the CI).
 
+### Fixed
+
+- qBittorrent 5.2: the connection test and every request failed with "HTTP 204".
+  qBittorrent 5.2 answers 204 (no content) where older versions answered 200 "Ok.";
+  every 2xx answer is now a success, for the torrent clients and the catalog sites.
+- Indexer catalog at first launch: "Games only" hid every site whose categories were not
+  read yet, so only "Generic Torznab" and the suggestions were shown. Sites not checked
+  yet now stay in the list and the list refreshes while the categories are read; a
+  definition that cannot be read is not asked again for 30 minutes.
+- Manual search: releases of other products containing the title of the game (a DLC of
+  another game, the other games of a series, a sequel, a game of the same name from
+  another year) are no longer shown as relevant. The release must start with the name
+  of the game, followed only by edition or technical words; the others are hidden
+  behind "Show the less relevant results".
+
 ### Changed
 
+- Assistant, indexer step: the recommended public game sites are shown in the step with
+  an Add button, "Browse all sites" opens the full catalog, "Your sites" lists what was
+  added. The catalog is read as soon as the assistant opens.
+- Indexer catalog: recommended sites at the top, then all the sites; Generic Torznab and
+  custom definitions grouped under "Other ways to add a site"; sites already configured
+  marked "Added".
 - Refactoring: dead code and unused dependencies removed; helpers written several times
   now shared (new `gd-common` crate for time, locks, Windows strings and elevated starts;
   shared indexer form parts, dialogs and error notifications in the interface).
@@ -166,6 +191,7 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Garmubu/GameDweller/releases/tag/v0.1.0
