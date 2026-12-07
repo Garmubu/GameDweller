@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - Indexer catalog: the site definitions of the Prowlarr project, downloaded and cached
@@ -151,5 +153,6 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Garmubu/GameDweller/releases/tag/v0.1.0

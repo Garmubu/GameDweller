@@ -1,6 +1,6 @@
 {
   "name": "gamedweller",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open source PC game library for Windows with security checks and sandboxed testing.",
   "private": true,
   "type": "module",
