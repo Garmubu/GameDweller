@@ -19,7 +19,9 @@
     "loading": "Wird geladen…",
     "browse": "Durchsuchen…",
     "unknown": "Unbekannt",
-    "clear": "Leeren"
+    "clear": "Leeren",
+    "copy": "Kopieren",
+    "copied": "In die Zwischenablage kopiert."
   },
   "errors": {
     "generic": "Etwas ist schiefgelaufen.",
@@ -780,7 +782,31 @@
     "chooseExecutableHelp": "Der Test wird mit dem gewählten Programm erneut ausgeführt.",
     "skippedArchive": "{name} übersprungen: nichts zu installieren",
     "droppedFiles": "{count, plural, one {# Link- oder Notizdatei der umhüllenden Ordner nicht kopiert} other {# Link- oder Notizdateien der umhüllenden Ordner nicht kopiert}}",
-    "rootKept": "Umhüllende Ordner beibehalten: Darin wurde kein Programm des Spiels gefunden."
+    "rootKept": "Umhüllende Ordner beibehalten: Darin wurde kein Programm des Spiels gefunden.",
+    "registry": {
+      "title": "Registrierung ({count, plural, one {# Änderung} other {# Änderungen}})",
+      "total": "({count} insgesamt)",
+      "help": "Die Registrierung ist die Einstellungsdatenbank von Windows. Während des Tests vorgenommene Änderungen bleiben in der Sandbox und betreffen Ihr System nicht.",
+      "detections": "Erkennungen",
+      "category": {
+        "autostart": "Autostart",
+        "service": "Dienste",
+        "security_policy": "Sicherheitsrichtlinien",
+        "uninstall": "Deinstallationsinformationen",
+        "file_association": "Dateizuordnungen",
+        "game_setting": "Spieleinstellungen",
+        "other": "Weitere Änderungen"
+      },
+      "gameSettingHelp": "Das Spiel speichert seine Einstellungen: Das ist normal.",
+      "background": "Übliche Änderungen von Windows und der Sandbox ({count})",
+      "backgroundHelp": "Diese Änderungen erscheinen in jedem Test, unabhängig vom Spiel: Windows nimmt sie beim Start eines beliebigen Programms vor, Sandboxie beim Erstellen der Sandbox.",
+      "keyItself": "(Schlüssel)",
+      "defaultValue": "(Standardwert)",
+      "kind": {
+        "created": "erstellt",
+        "modified": "geändert"
+      }
+    }
   },
   "activity": {
     "subtitle": "Protokoll aller Aktionen von GameDweller.",

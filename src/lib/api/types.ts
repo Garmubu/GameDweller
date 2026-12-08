@@ -793,6 +793,27 @@ export type IncompleteReason = 'install_interrupted' | 'install_failed' | 'no_ex
 
 export type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
 
+export type RegistryCategory =
+  | 'autostart'
+  | 'service'
+  | 'security_policy'
+  | 'uninstall'
+  | 'file_association'
+  | 'game_setting'
+  | 'background'
+  | 'other';
+
+export interface RegistryChange {
+  key: string;
+  /** Value name (`null` for the key itself, empty for the default value). */
+  value: string | null;
+  data: string;
+  kind: 'created' | 'modified';
+  category: RegistryCategory;
+  /** Rule triggered by this change. */
+  detection: string | null;
+}
+
 export type NetworkRole = 'game' | 'system_tool' | 'temp_program' | 'other';
 
 export interface NetworkAttempt {
@@ -825,6 +846,10 @@ export interface SandboxReportDetails {
   networkAttempts: string[];
   /** Absent from the reports written before version 0.2.3. */
   network?: NetworkAttempt[];
+  registryChangesTotal?: number;
+  registryChangesBackground?: number;
+  registryChangesNotable?: number;
+  registryEntries?: RegistryChange[];
   incomplete?: IncompleteReason | null;
   messages: { code: number; text: string }[];
   resources: {

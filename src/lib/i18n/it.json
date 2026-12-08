@@ -19,7 +19,9 @@
     "loading": "Caricamento…",
     "browse": "Sfoglia…",
     "unknown": "Sconosciuto",
-    "clear": "Cancella"
+    "clear": "Cancella",
+    "copy": "Copia",
+    "copied": "Copiato negli appunti."
   },
   "errors": {
     "generic": "Qualcosa è andato storto.",
@@ -780,7 +782,31 @@
     "chooseExecutableHelp": "Il test viene ripetuto con il programma scelto.",
     "skippedArchive": "{name} ignorato: niente da installare",
     "droppedFiles": "{count, plural, one {# file di collegamento o nota delle cartelle contenitore non copiato} other {# file di collegamento o nota delle cartelle contenitore non copiati}}",
-    "rootKept": "Cartelle contenitore mantenute: nessun programma del gioco trovato all'interno."
+    "rootKept": "Cartelle contenitore mantenute: nessun programma del gioco trovato all'interno.",
+    "registry": {
+      "title": "Registro ({count, plural, one {# modifica} other {# modifiche}})",
+      "total": "({count} in totale)",
+      "help": "Il registro è la base delle impostazioni di Windows. Le modifiche fatte durante il test restano nella sandbox e non toccano il sistema.",
+      "detections": "Rilevamenti",
+      "category": {
+        "autostart": "Avvio automatico",
+        "service": "Servizi",
+        "security_policy": "Criteri di sicurezza",
+        "uninstall": "Informazioni di disinstallazione",
+        "file_association": "Associazioni di file",
+        "game_setting": "Impostazioni del gioco",
+        "other": "Altre modifiche"
+      },
+      "gameSettingHelp": "Il gioco salva le sue impostazioni: è normale.",
+      "background": "Modifiche abituali di Windows e della sandbox ({count})",
+      "backgroundHelp": "Queste modifiche compaiono in ogni test, qualunque sia il gioco: Windows le fa all'avvio di qualsiasi programma, Sandboxie alla creazione della sandbox.",
+      "keyItself": "(chiave)",
+      "defaultValue": "(valore predefinito)",
+      "kind": {
+        "created": "creata",
+        "modified": "modificata"
+      }
+    }
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",

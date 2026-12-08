@@ -6,6 +6,11 @@ name: Isolated test end to end
 
 on:
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: List the registry changes of a program that does nothing (registry-baseline.toml)
+        type: boolean
+        default: false
   push:
     branches: ['feature/**']
     paths:
@@ -45,7 +50,15 @@ jobs:
       - name: Build the probe
         run: cargo build --locked -p gd-probe --bins --examples
 
+      - name: List the registry background of a quiet program
+        if: ${{ inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/quiet_game.exe --baseline
+
       - name: Run the isolated test
+        if: ${{ !inputs.baseline }}
         shell: pwsh
         run: |
           $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json

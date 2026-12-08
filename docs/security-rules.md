@@ -181,6 +181,23 @@ DNS queries are recorded through the `Microsoft-Windows-DNS-Client` ETW provider
 Sandboxie refuses the lookup before the DNS client logs it, only the `SBIE1307` message
 remains: the program is known, not its destination, and the indicator list cannot apply.
 
+### Registry changes
+
+Every change of the box registry is listed in the report (500 at most, the changes that
+triggered a rule first) with a category: automatic start, service, security policy,
+uninstall information, file association, game setting (a key under
+`HKCU\Software\<publisher or game>` named like the game), background, other.
+
+Some changes appear in every test, whatever the game: Windows writes them when any
+program starts, Sandboxie when it creates the box. They are listed in
+[`crates/gd-monitor/registry-baseline.toml`](../crates/gd-monitor/registry-baseline.toml),
+counted apart ("usual changes of Windows and of the sandbox") and folded in the report. A
+change that triggered a rule, an autostart key or a service is never background, and a
+test checks that no pattern of the list covers a key targeted by a rule. To measure the
+list again (new Windows or Sandboxie version), run the `sandbox-test` workflow by hand
+with "baseline" checked: a program that does nothing is tested and the changes are
+listed in the job summary.
+
 ### Injection
 
 | Rule | Severity | Source | Description |

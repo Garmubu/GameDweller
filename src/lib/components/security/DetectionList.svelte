@@ -3,6 +3,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
   import { formatBytes } from '$lib/utils/format';
+  import { ruleText } from '$lib/utils/rules';
 
   interface Props {
     detections: Detection[];
@@ -13,11 +14,10 @@
   let { detections, descriptions = {} }: Props = $props();
 
   function describe(detection: Detection): string {
-    const description = descriptions[detection.rule];
-    if (description) {
-      return getLocale() === 'en' ? description.en : description.fr;
-    }
-    return tOr(`detection.${detection.rule}`, detection.rule, params(detection));
+    return (
+      ruleText(descriptions[detection.rule], getLocale()) ??
+      tOr(`detection.${detection.rule}`, detection.rule, params(detection))
+    );
   }
 
   const order: Record<Severity, number> = { critical: 0, high: 1, medium: 2, info: 3 };

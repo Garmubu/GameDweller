@@ -17,6 +17,8 @@ pub struct RegistryEntry {
     pub data: String,
     /// The key or value does not exist on the machine, or has another data.
     pub changed: bool,
+    /// The key or value does not exist on the machine.
+    pub created: bool,
 }
 
 /// Most keys read from a box hive.
@@ -276,14 +278,16 @@ mod imp {
                     value: None,
                     data: String::new(),
                     changed: host.is_none(),
+                    created: host.is_none(),
                 });
                 for (name, kind, data) in values(&key) {
                     value_count += 1;
                     if value_count > MAX_VALUES {
                         break;
                     }
-                    let changed = match host.as_ref().and_then(|host| host_value(host, &name)) {
-                        Some((host_kind, host_data)) => host_kind != kind || host_data != data,
+                    let on_host = host.as_ref().and_then(|host| host_value(host, &name));
+                    let changed = match &on_host {
+                        Some((host_kind, host_data)) => *host_kind != kind || *host_data != data,
                         None => true,
                     };
                     entries.push(RegistryEntry {
@@ -291,6 +295,7 @@ mod imp {
                         value: Some(name),
                         data: format_data(kind, &data),
                         changed,
+                        created: on_host.is_none(),
                     });
                 }
             }

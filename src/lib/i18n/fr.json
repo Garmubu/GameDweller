@@ -19,7 +19,9 @@
     "loading": "Chargement…",
     "browse": "Parcourir…",
     "unknown": "Inconnu",
-    "clear": "Effacer"
+    "clear": "Effacer",
+    "copy": "Copier",
+    "copied": "Copié dans le presse-papiers."
   },
   "errors": {
     "generic": "Une erreur est survenue.",
@@ -780,7 +782,31 @@
     "chooseExecutableHelp": "Le test est relancé avec le programme choisi.",
     "skippedArchive": "{name} ignorée : aucun contenu installable",
     "droppedFiles": "{count, plural, one {# fichier de lien ou de note des dossiers d'emballage non copié} other {# fichiers de lien ou de note des dossiers d'emballage non copiés}}",
-    "rootKept": "Dossiers d'emballage conservés : aucun programme du jeu n'a été trouvé à l'intérieur."
+    "rootKept": "Dossiers d'emballage conservés : aucun programme du jeu n'a été trouvé à l'intérieur.",
+    "registry": {
+      "title": "Registre ({count, plural, one {# modification} other {# modifications}})",
+      "total": "({count} au total)",
+      "help": "Le registre est la base de réglages de Windows. Les modifications faites pendant le test restent dans le bac à sable et ne touchent pas votre système.",
+      "detections": "Détections",
+      "category": {
+        "autostart": "Démarrage automatique",
+        "service": "Services",
+        "security_policy": "Politiques de sécurité",
+        "uninstall": "Informations de désinstallation",
+        "file_association": "Associations de fichiers",
+        "game_setting": "Réglages du jeu",
+        "other": "Autres modifications"
+      },
+      "gameSettingHelp": "Le jeu enregistre ses réglages : c'est normal.",
+      "background": "Modifications habituelles de Windows et du bac à sable ({count})",
+      "backgroundHelp": "Ces modifications apparaissent dans tous les tests, quel que soit le jeu : Windows les fait au lancement de n'importe quel programme, Sandboxie à la création du bac à sable.",
+      "keyItself": "(clé)",
+      "defaultValue": "(valeur par défaut)",
+      "kind": {
+        "created": "créée",
+        "modified": "modifiée"
+      }
+    }
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",

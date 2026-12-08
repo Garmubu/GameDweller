@@ -1,0 +1,100 @@
+# Registry changes made in every isolated test, whatever the game: by Windows when a
+# program starts, by Sandboxie when the box is created, by the probe and the extraction.
+# They are counted apart in the report ("background") so that the changes that matter
+# stand out.
+#
+# Each entry: `key` pattern (case ignored; `*` stands for any text, `{SID}` for a security
+# identifier; a pattern ending with `\*` also covers the key itself), optional `value`
+# pattern, optional `except` key patterns, and `origin`: windows, sandboxie or gd-probe.
+#
+# A change that triggers a rule of rules.toml is never background, and autostart keys,
+# services, security policies and uninstall information are classified before this list.
+# A test checks that no pattern covers a key targeted by a rule.
+#
+# Measured with a program that does nothing: `sandbox-test` workflow run by hand with
+# "baseline" checked (`e2e … quiet_game.exe --baseline`). Keep only the keys found on
+# every machine and harmless, as precise as possible (a value name rather than a whole
+# key). First measure: GitHub runner (Windows Server 2025, Sandboxie Classic 5.71),
+# 7 December 2026.
+
+# ----------------------------------------------------------------------------------------
+# Windows: settings written when any program starts
+# ----------------------------------------------------------------------------------------
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\*'
+except = [
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\*Run*',
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts*',
+]
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store\*'
+origin = "windows"
+
+[[background]]
+key = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Cached'
+origin = "windows"
+
+# ----------------------------------------------------------------------------------------
+# Sandboxie: settings of every box
+# ----------------------------------------------------------------------------------------
+
+[[background]]
+key = 'HKCU\Software\SandboxAutoExec'
+origin = "sandboxie"
+
+# Unknown file types are opened through Sandboxie's Start.exe.
+[[background]]
+key = 'HKLM\Software\Classes\Unknown\shell\*'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Classes\Undecided\shell\*'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Microsoft\Ole'
+value = 'EnableDCOM'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Policies\Microsoft\Edge'
+value = 'StartupBoostEnabled'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Policies\Microsoft\Windows\Installer'
+value = 'Debug'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Policies\Microsoft\Windows\Installer'
+value = 'Logging'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Policies\Microsoft\Windows\WinRM'
+value = 'AllowNegotiate'
+origin = "sandboxie"
+
+[[background]]
+key = 'HKLM\Software\Policies\Microsoft\Windows\WinRM\Client'
+value = 'AllowNegotiate'
+origin = "sandboxie"

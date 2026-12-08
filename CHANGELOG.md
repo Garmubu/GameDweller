@@ -21,6 +21,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   second time ("Game opened by the installer").
 - Isolated test report: "Network" section listing the network attempts by program (game,
   system tool, temporary folder, other program) with their destinations.
+- Isolated test report: the registry changes are listed (detections first, then by
+  category: automatic start, services, security policies, uninstall information, file
+  associations, game settings, other) and the changes made in every test by Windows and
+  Sandboxie are counted apart and folded ("4 (34 in total)"). The list of these usual
+  changes is `crates/gd-monitor/registry-baseline.toml`, measured by the `sandbox-test`
+  workflow in "baseline" mode.
 - Isolated test: new verdict "Incomplete test" when the game was not run (installation
   failed or interrupted, no executable found, the game could not start). The reason is
   shown on the report and in the Activity; the game is not marked as tested. When no

@@ -19,7 +19,9 @@
     "loading": "Loading…",
     "browse": "Browse…",
     "unknown": "Unknown",
-    "clear": "Clear"
+    "clear": "Clear",
+    "copy": "Copy",
+    "copied": "Copied to the clipboard."
   },
   "errors": {
     "generic": "Something went wrong.",
@@ -780,7 +782,31 @@
     "chooseExecutableHelp": "The test is run again with the chosen program.",
     "skippedArchive": "{name} skipped: nothing to install",
     "droppedFiles": "{count, plural, one {# link or note file of the wrapping folders not copied} other {# link or note files of the wrapping folders not copied}}",
-    "rootKept": "Wrapping folders kept: no program of the game was found inside."
+    "rootKept": "Wrapping folders kept: no program of the game was found inside.",
+    "registry": {
+      "title": "Registry ({count, plural, one {# change} other {# changes}})",
+      "total": "({count} in total)",
+      "help": "The registry is the settings database of Windows. Changes made during the test stay in the sandbox and do not affect your system.",
+      "detections": "Detections",
+      "category": {
+        "autostart": "Automatic start",
+        "service": "Services",
+        "security_policy": "Security policies",
+        "uninstall": "Uninstall information",
+        "file_association": "File associations",
+        "game_setting": "Game settings",
+        "other": "Other changes"
+      },
+      "gameSettingHelp": "The game saves its settings: this is normal.",
+      "background": "Usual changes of Windows and of the sandbox ({count})",
+      "backgroundHelp": "These changes appear in every test, whatever the game: Windows makes them when any program starts, Sandboxie when the sandbox is created.",
+      "keyItself": "(key)",
+      "defaultValue": "(default value)",
+      "kind": {
+        "created": "created",
+        "modified": "modified"
+      }
+    }
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",

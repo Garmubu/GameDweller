@@ -4,6 +4,8 @@
   import { formatBytes, formatDuration } from '$lib/utils/format';
   import { groupNetworkAttempts, networkAttemptCount } from '$lib/utils/network';
 
+  import RegistryChanges from './RegistryChanges.svelte';
+
   interface Props {
     details: SandboxReportDetails;
   }
@@ -14,11 +16,19 @@
     return start !== null && end !== null ? formatDuration(Math.round((end - start) / 1000)) : '—';
   }
 
-  const stats = $derived([
+  const registryNotable = $derived(details.registryChangesNotable ?? details.registryChanges);
+  const registryTotal = $derived(details.registryChangesTotal ?? details.registryChanges);
+
+  const stats: { label: string; value: number; detail?: string; title?: string }[] = $derived([
     { label: t('test.stats.processes'), value: details.processCount },
     { label: t('test.stats.files'), value: details.filesWritten },
     { label: t('test.stats.executables'), value: details.executablesWritten },
-    { label: t('test.stats.registry'), value: details.registryChanges },
+    {
+      label: t('test.stats.registry'),
+      value: registryNotable,
+      detail: registryTotal !== registryNotable ? t('test.registry.total', { count: registryTotal }) : undefined,
+      title: t('test.registry.help'),
+    },
     {
       label: t('test.stats.network'),
       value: details.network ? networkAttemptCount(details.network) : details.networkAttempts.length,
@@ -46,9 +56,12 @@
 
   <div class="grid grid-cols-5 gap-3">
     {#each stats as stat (stat.label)}
-      <div class="rounded-lg bg-elevated px-3 py-2">
+      <div class="rounded-lg bg-elevated px-3 py-2" title={stat.title}>
         <div class="text-xs text-subtle">{stat.label}</div>
-        <div class="font-semibold tabular-nums">{stat.value}</div>
+        <div class="font-semibold tabular-nums">
+          {stat.value}
+          {#if stat.detail}<span class="text-xs font-normal text-subtle">{stat.detail}</span>{/if}
+        </div>
       </div>
     {/each}
   </div>
@@ -190,6 +203,20 @@
         {/each}
       </ul>
     </div>
+  {/if}
+
+  {#if details.registryEntries && details.registryEntries.length > 0}
+    <details>
+      <summary class="label cursor-pointer">{t('test.registry.title', { count: registryTotal })}</summary>
+      <p class="mt-1 text-xs text-muted">{t('test.registry.help')}</p>
+      <div class="mt-2">
+        <RegistryChanges
+          entries={details.registryEntries}
+          background={details.registryChangesBackground ?? 0}
+          descriptions={details.rules}
+        />
+      </div>
+    </details>
   {/if}
 
   {#if details.processes.length > 0}

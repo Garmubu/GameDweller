@@ -13,6 +13,7 @@ use crate::boxfs::{self, LoggedMessage, PathMapping};
 use crate::hive::RegistryEntry;
 use crate::model::{MonitorEvent, MonitorOutput, NO_EXECUTABLE, ProbeResult};
 use crate::network::{self, NetworkAttempt, NetworkInput};
+use crate::registry::{self, RegistryChange};
 use crate::rules::{self, Description, Observation, Rule, Source};
 
 /// Programs of Sandboxie or GameDweller that run in every box.
@@ -72,6 +73,8 @@ pub struct AnalysisInput {
     pub sandboxie_version: Option<String>,
     /// Game folder and downloaded files (real paths): their programs belong to the game.
     pub game_folders: Vec<String>,
+    /// Title of the game, to recognise its own settings in the registry.
+    pub game_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -150,7 +153,14 @@ pub struct SandboxReport {
     pub process_count: usize,
     pub files_written: usize,
     pub executables_written: usize,
+    /// Registry changes (kept for the reports written before version 0.2.3).
     pub registry_changes: usize,
+    pub registry_changes_total: usize,
+    /// Changes made in every test (Windows, Sandboxie, probe).
+    pub registry_changes_background: usize,
+    pub registry_changes_notable: usize,
+    /// Changes listed in the report: detections first, 500 at most.
+    pub registry_entries: Vec<RegistryChange>,
     /// Distinct destinations (names, `address:port`).
     pub network_attempts: Vec<String>,
     /// Network attempts grouped by program and destination.
@@ -397,6 +407,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
     ));
 
     let evaluation = rules::evaluate(rules, &observations);
+    let registry = registry::summarize(&input.registry, &evaluation.detections, &input.game_title);
     let nothing_ran = input.probe.is_none() && process_count == 0 && files.is_empty();
     let incomplete = incomplete_reason(&input.phases, input.probe.as_ref());
     let verdict = match (
@@ -420,6 +431,10 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         files_written: files.len(),
         executables_written,
         registry_changes,
+        registry_changes_total: registry.total,
+        registry_changes_background: registry.background,
+        registry_changes_notable: registry.notable,
+        registry_entries: registry.entries,
         network_attempts,
         network: network.attempts,
         messages: input.messages.clone(),
@@ -557,6 +572,7 @@ mod tests {
                 value: Some("Updater".into()),
                 data: r"C:\Users\A\AppData\Roaming\svc.exe".into(),
                 changed: true,
+                created: true,
             }],
             messages: vec![LoggedMessage {
                 code: 1307,
@@ -604,6 +620,7 @@ mod tests {
                 value: Some("SecurityHealth".into()),
                 data: "x".into(),
                 changed: false,
+                created: false,
             }],
             ..AnalysisInput::default()
         };

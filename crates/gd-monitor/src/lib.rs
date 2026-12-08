@@ -7,6 +7,7 @@ pub mod collector;
 pub mod hive;
 pub mod model;
 pub mod network;
+pub mod registry;
 pub mod report;
 pub mod rules;
 
