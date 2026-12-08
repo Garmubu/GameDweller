@@ -177,13 +177,18 @@
       "too_broad": "{detail} holds much more than games: choose a folder in it, for example D:\\Games.",
       "data_folder": "{detail} contains the data of GameDweller or is inside it: choose another folder, for example D:\\Games.",
       "program_folder": "{detail} is the folder of the GameDweller program: choose another folder, for example D:\\Games.",
-      "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them."
+      "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them.",
+      "games_folder": "{detail} is the games folder or contains it: it is never deleted."
     },
     "install_no_executable": "No executable was found after the installation.",
     "install_iso_sandbox": "A disc image cannot be tested in the sandbox.",
     "install_wrong_password": "Wrong password.",
     "unlock": {
       "not_protected": "No password-protected archive was found in this download."
+    },
+    "uninstall": {
+      "refused": "GameDweller does not delete {detail}: it is a protected folder (system, user, GameDweller data or program, downloads or games folder). Delete it yourself if needed, then use \"Forget the installation\".",
+      "confirm_outside": "The folder {detail} is outside the games folder: confirm its deletion."
     }
   },
   "settings": {
@@ -676,7 +681,9 @@
     "forget": "Forget the installation",
     "forgetTitle": "Forget the installation?",
     "forgetMessage": "GameDweller will no longer follow this installation. The files in {path} are not deleted.",
-    "forgotten": "Installation forgotten."
+    "forgotten": "Installation forgotten.",
+    "moreActions": "More actions",
+    "forgetHint": "If you deleted the folder yourself: GameDweller stops following this installation."
   },
   "installerKind": {
     "inno_setup": "Inno Setup installer",
@@ -848,7 +855,8 @@
       "settings_changed": "Settings",
       "error": "Error",
       "game_released": "Release",
-      "library_scan": "Folder analysis"
+      "library_scan": "Folder analysis",
+      "uninstallation": "Uninstallation"
     },
     "message": {
       "game_added": "{title} added to the library",
@@ -878,7 +886,9 @@
       "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}",
       "sandbox_test_incomplete": "Incomplete isolated test of {release}: {reason}",
       "installation_dropped": "{title} installed; links left out: {files}",
-      "release_protected": "{release}: {protection}"
+      "release_protected": "{release}: {protection}",
+      "uninstallation": "{title} uninstalled ({size} freed)",
+      "uninstaller_failed": "The uninstaller of {title} failed: {error}. The folder of the game is deleted directly."
     }
   },
   "catalog": {
@@ -1041,5 +1051,21 @@
     "unlock": "Confirm",
     "unlocked": "Archive extracted",
     "unlockedHelp": "Analysis of the files extracted from the protected archive, after the password was entered."
+  },
+  "uninstall": {
+    "action": "Uninstall",
+    "title": "Uninstall {title}?",
+    "folder": "The folder of the game will be deleted ({size}):",
+    "uninstaller": "The uninstaller of the game ({installer}) runs first, to also remove what the installer put outside the folder.",
+    "downloadKept": "The download is kept: you can install the game again without downloading it.",
+    "noDownload": "This game has no download in GameDweller: it will have to be downloaded again to be installed.",
+    "saves": "Your saves outside the folder of the game are kept.",
+    "outside": "This folder is not in the games folder.",
+    "confirmOutside": "I confirm the deletion of {path}",
+    "running": "Uninstalling…",
+    "left": "{count, plural, one {# file could not be deleted} other {# files could not be deleted}}. A program or an antivirus may be using them: close it, then try again.",
+    "more": "… and {count, plural, one {# other} other {# others}}",
+    "retry": "Try again",
+    "done": "{title} uninstalled ({size} freed)"
   }
 }

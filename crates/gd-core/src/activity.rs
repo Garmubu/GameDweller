@@ -22,6 +22,8 @@ pub enum ActivityKind {
     StaticAnalysis,
     SandboxTest,
     Installation,
+    /// A game removed from the computer (its download is kept).
+    Uninstallation,
     GameLaunched,
     /// A game added before its release came out.
     GameReleased,
@@ -45,6 +47,7 @@ impl ActivityKind {
             ActivityKind::StaticAnalysis => "static_analysis",
             ActivityKind::SandboxTest => "sandbox_test",
             ActivityKind::Installation => "installation",
+            ActivityKind::Uninstallation => "uninstallation",
             ActivityKind::GameLaunched => "game_launched",
             ActivityKind::GameReleased => "game_released",
             ActivityKind::LibraryScan => "library_scan",

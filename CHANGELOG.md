@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- "Uninstall" on the page of an installed game: the uninstaller of the game runs first
+  (Inno Setup, NSIS, MSI), then its folder is deleted; the download, the reports and the
+  game stay in the library, so it can be installed again without downloading it. The
+  confirmation shows the folder and its size; a folder outside the games folder needs its
+  full path to be confirmed, and protected folders are never deleted. Files in use are
+  listed with "Open the folder" and "Try again".
+- "Forget the installation" moves to the "…" menu of the installation panel.
+
 ### Changed
 
 - The CI runs once per pull request, instead of also on each push of its branch.

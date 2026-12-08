@@ -12,6 +12,7 @@ pub mod install;
 pub mod installer;
 pub mod platform;
 pub mod progress;
+pub mod uninstall;
 
 pub use detect::{Detected, InstallerKind, detect};
 pub use error::{InstallError, Result};

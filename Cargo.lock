@@ -1655,6 +1655,7 @@ dependencies = [
  "tracing",
  "unrar",
  "windows 0.61.3",
+ "windows-registry",
  "zip 4.6.1",
 ]
 

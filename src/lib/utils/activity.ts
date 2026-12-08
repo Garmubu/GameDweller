@@ -1,5 +1,6 @@
 import type { ActivityEvent, ActivityKind, IncompleteReason } from '$lib/api';
 
+import { formatBytes, type Locale } from './format';
 import { incompleteSentence } from './testing';
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -12,7 +13,7 @@ export const ACTIVITY_GROUPS: { id: string; kinds: ActivityKind[] }[] = [
   { id: 'downloads', kinds: ['release_sent', 'download_completed', 'download_failed'] },
   { id: 'analyses', kinds: ['static_analysis'] },
   { id: 'tests', kinds: ['sandbox_test'] },
-  { id: 'installations', kinds: ['installation', 'game_launched'] },
+  { id: 'installations', kinds: ['installation', 'uninstallation', 'game_launched'] },
   { id: 'configuration', kinds: ['indexer_changed', 'settings_changed', 'app_started'] },
   { id: 'errors', kinds: ['error'] },
 ];
@@ -25,7 +26,12 @@ function text(data: Record<string, unknown> | null, key: string): string | null 
 }
 
 /** Translated sentence of an activity event, built from its kind and data. */
-export function describeActivity(event: ActivityEvent, t: Translate, tOr: TranslateOr): string {
+export function describeActivity(
+  event: ActivityEvent,
+  t: Translate,
+  tOr: TranslateOr,
+  locale: Locale = 'en',
+): string {
   const data = event.data;
   const title = text(data, 'title') ?? event.gameTitle ?? '';
   const release = text(data, 'release') ?? title;
@@ -96,6 +102,11 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
       }
       if (error) return t('activity.message.sandbox_test_failed', { error });
       return t('activity.message.sandbox_test_queued', { release });
+    case 'uninstallation': {
+      const failure = text(data, 'uninstallerError');
+      if (failure) return t('activity.message.uninstaller_failed', { title, error: failure });
+      return t('activity.message.uninstallation', { title, size: formatBytes(Number(text(data, 'freed') ?? 0), locale) });
+    }
     case 'installation':
       if (data?.cancelled === true) return t('activity.message.installation_cancelled', { title });
       if (error) {

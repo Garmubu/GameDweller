@@ -199,7 +199,7 @@
           <div class="flex h-full items-center gap-3 border-b border-line px-4">
             <Icon name={style?.icon ?? 'info'} size={16} class={['shrink-0', style?.color ?? ''].join(' ')} />
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm" title={event.message}>{describeActivity(event, t, tOr)}</p>
+              <p class="truncate text-sm" title={event.message}>{describeActivity(event, t, tOr, getLocale())}</p>
               <p class="mt-0.5 flex items-center gap-2 text-xs text-subtle">
                 <span>{formatDateTime(event.timestamp, getLocale())}</span>
                 <span class="chip">{t(`activity.kind.${event.kind}`)}</span>

@@ -16,7 +16,7 @@ pub async fn get_settings(state: State<'_, AppState>) -> CommandResult<AppSettin
 }
 
 /// Folders a games folder is compared with, on this computer.
-async fn folder_context(
+pub(crate) async fn folder_context(
     state: &AppState,
     path_mappings: Vec<PathMapping>,
 ) -> CommandResult<FolderContext> {

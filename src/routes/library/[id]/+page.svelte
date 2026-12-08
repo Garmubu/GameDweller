@@ -28,6 +28,7 @@
   import InstallationPanel from '$lib/components/install/InstallationPanel.svelte';
   import InstallDialog from '$lib/components/install/InstallDialog.svelte';
   import InstallProgress from '$lib/components/install/InstallProgress.svelte';
+  import UninstallDialog from '$lib/components/install/UninstallDialog.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
   import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
@@ -59,6 +60,7 @@
   let installDownloadId = $state<number | null>(null);
   let launching = $state(false);
   let chooseExecutable = $state(false);
+  let uninstalling = $state(false);
 
   const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
   const gameTests = $derived(testsOf(gameId));
@@ -356,6 +358,10 @@
                 {t('install.play')}
               </button>
             {/if}
+            <button class="btn" onclick={() => (uninstalling = true)} disabled={running || installing !== null}>
+              <Icon name="trash" size={16} />
+              {t('uninstall.action')}
+            </button>
           {/if}
           {#if completedDownload && !installing}
             <button
@@ -545,6 +551,18 @@
     busy={deletingDownload}
     onconfirm={deleteDownload}
     oncancel={() => (confirmDeleteDownload = false)}
+  />
+
+  <UninstallDialog
+    open={uninstalling}
+    gameId={game.id}
+    title={game.title}
+    onclose={() => (uninstalling = false)}
+    ondone={() => {
+      if (!game) return;
+      void load(game.id);
+      void loadInstallation(game.id);
+    }}
   />
 
   <InstallDialog

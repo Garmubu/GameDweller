@@ -80,6 +80,7 @@ export type ActivityKind =
   | 'static_analysis'
   | 'sandbox_test'
   | 'installation'
+  | 'uninstallation'
   | 'game_launched'
   | 'game_released'
   | 'library_scan'
@@ -682,6 +683,27 @@ export interface InstallationView extends Installation {
   executableExists: boolean;
   folderExists: boolean;
   running: boolean;
+}
+
+/** What the uninstallation of a game will delete. */
+export interface UninstallPreview {
+  path: string;
+  /** Size of the folder, in bytes. */
+  size: number;
+  /** Inside the games folder; otherwise the user confirms the full path. */
+  inGamesFolder: boolean;
+  /** Installer whose uninstaller runs first (`inno_setup`, `nsis`, `msi`). */
+  uninstaller: string | null;
+  /** A completed download is kept: the game can be installed again without downloading. */
+  downloadKept: boolean;
+}
+
+export interface UninstallOutcome {
+  /** Bytes freed. */
+  freed: number;
+  /** Files that could not be deleted (first ones); empty when the folder is gone. */
+  left: string[];
+  leftCount: number;
 }
 
 export interface ExeCandidate {

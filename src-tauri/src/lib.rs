@@ -19,6 +19,7 @@ mod scan;
 mod state;
 mod testing;
 mod torrent;
+mod uninstall;
 mod workers;
 
 use tauri::Manager;
@@ -131,6 +132,8 @@ pub fn run() {
             commands::install::installation_set_executable,
             commands::install::installation_open_folder,
             commands::install::installation_forget,
+            commands::install::installation_uninstall_preview,
+            commands::install::installation_uninstall,
             commands::install::game_launch,
             commands::install::games_running,
             commands::sandbox::sandboxie_status,

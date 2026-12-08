@@ -173,6 +173,17 @@ most) and their files are not copied; the folder kept must hold a program within
 levels or the marker of a known engine (Unity, Unreal, Mono). The game is launched in a Job object to follow its process tree and
 count the play time.
 
+**Uninstallation** (`src-tauri/src/uninstall.rs`, `gd-install/src/uninstall.rs`). The
+folder is first checked (`folders::check_removal`): never a system, user, data, program or
+download folder, nor the games folder or a folder containing it; a folder outside the games
+folder is deleted only when the user confirms its full path. The uninstaller left by the
+installer runs silently with a 10-minute limit (Inno Setup `unins000.exe /VERYSILENT`,
+NSIS `Uninstall.exe /S _?=<folder>`, MSI `msiexec /x <product code>` found through the
+`InstallLocation` of its uninstall entry); its failure is noted in the Activity and the
+folder is deleted anyway, without following links, with 3 attempts one second apart for
+files in use. The download, the security reports and the game are kept: the game goes back
+to "Tested", "To analyse" or "Wanted" (`installations::forget`).
+
 ## Data locations
 
 | Data | Location |

@@ -85,6 +85,11 @@ impl InstallJobs {
         lock(&self.jobs).remove(&game_id);
     }
 
+    /// An installation of the game is in progress.
+    pub fn contains(&self, game_id: i64) -> bool {
+        lock(&self.jobs).contains_key(&game_id)
+    }
+
     /// Requests the cancellation of the installation of a game.
     pub fn cancel(&self, game_id: i64) -> bool {
         match lock(&self.jobs).get(&game_id) {
@@ -548,4 +553,14 @@ fn remove_empty(folder: Option<&Path>) {
     {
         let _ = std::fs::remove_dir(folder);
     }
+}
+
+/// The installation of a game, or the error `install.not_installed`.
+pub(crate) async fn installation_of(
+    state: &AppState,
+    game_id: i64,
+) -> CommandResult<installations::Installation> {
+    installations::get_for_game(&state.db, game_id)
+        .await?
+        .ok_or_else(|| CommandError::new("install.not_installed", "This game is not installed."))
 }

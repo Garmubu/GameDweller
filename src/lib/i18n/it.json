@@ -177,13 +177,18 @@
       "too_broad": "{detail} contiene molto più che giochi: scegli una cartella al suo interno, per esempio D:\\Giochi.",
       "data_folder": "{detail} contiene i dati di GameDweller o si trova al loro interno: scegli un'altra cartella, per esempio D:\\Giochi.",
       "program_folder": "{detail} è la cartella del programma GameDweller: scegli un'altra cartella, per esempio D:\\Giochi.",
-      "downloads": "Il client torrent scarica in {detail}: la cartella dei giochi non deve contenere i download né trovarsi al loro interno."
+      "downloads": "Il client torrent scarica in {detail}: la cartella dei giochi non deve contenere i download né trovarsi al loro interno.",
+      "games_folder": "{detail} è la cartella dei giochi o la contiene: non viene mai eliminata."
     },
     "install_no_executable": "Nessun eseguibile trovato dopo l'installazione.",
     "install_iso_sandbox": "Impossibile testare un'immagine disco nella sandbox.",
     "install_wrong_password": "Password errata.",
     "unlock": {
       "not_protected": "Nessun archivio protetto da password è stato trovato in questo download."
+    },
+    "uninstall": {
+      "refused": "GameDweller non elimina {detail}: è una cartella protetta (sistema, utente, dati o programma di GameDweller, download o cartella dei giochi). Eliminatela voi se necessario, poi usate «Dimentica l'installazione».",
+      "confirm_outside": "La cartella {detail} è fuori dalla cartella dei giochi: confermatene l'eliminazione."
     }
   },
   "settings": {
@@ -676,7 +681,9 @@
     "forget": "Dimentica l'installazione",
     "forgetTitle": "Dimenticare l'installazione?",
     "forgetMessage": "GameDweller non seguirà più questa installazione. I file in {path} non vengono eliminati.",
-    "forgotten": "Installazione dimenticata."
+    "forgotten": "Installazione dimenticata.",
+    "moreActions": "Altre azioni",
+    "forgetHint": "Se avete eliminato voi la cartella: GameDweller non segue più questa installazione."
   },
   "installerKind": {
     "inno_setup": "Programma di installazione Inno Setup",
@@ -848,7 +855,8 @@
       "settings_changed": "Impostazioni",
       "error": "Errore",
       "game_released": "Uscita",
-      "library_scan": "Analisi della cartella"
+      "library_scan": "Analisi della cartella",
+      "uninstallation": "Disinstallazione"
     },
     "message": {
       "game_added": "{title} aggiunto alla libreria",
@@ -878,7 +886,9 @@
       "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}",
       "sandbox_test_incomplete": "Prova isolata incompleta di {release}: {reason}",
       "installation_dropped": "{title} installato; collegamenti esclusi: {files}",
-      "release_protected": "{release}: {protection}"
+      "release_protected": "{release}: {protection}",
+      "uninstallation": "{title} disinstallato ({size} liberati)",
+      "uninstaller_failed": "Il programma di disinstallazione di {title} non è riuscito: {error}. La cartella del gioco viene eliminata direttamente."
     }
   },
   "catalog": {
@@ -1041,5 +1051,21 @@
     "unlock": "Conferma",
     "unlocked": "Archivio estratto",
     "unlockedHelp": "Analisi dei file estratti dall'archivio protetto, dopo l'inserimento della password."
+  },
+  "uninstall": {
+    "action": "Disinstalla",
+    "title": "Disinstallare {title}?",
+    "folder": "La cartella del gioco verrà eliminata ({size}):",
+    "uninstaller": "Prima viene avviato il programma di disinstallazione del gioco ({installer}), per rimuovere anche ciò che l'installer ha messo fuori dalla cartella.",
+    "downloadKept": "Il download viene conservato: potrete reinstallare il gioco senza scaricarlo di nuovo.",
+    "noDownload": "Questo gioco non ha un download in GameDweller: bisognerà scaricarlo di nuovo per reinstallarlo.",
+    "saves": "I salvataggi che si trovano fuori dalla cartella del gioco vengono conservati.",
+    "outside": "Questa cartella non si trova nella cartella dei giochi.",
+    "confirmOutside": "Confermo l'eliminazione di {path}",
+    "running": "Disinstallazione in corso…",
+    "left": "{count, plural, one {Non è stato possibile eliminare # file} other {Non è stato possibile eliminare # file}}. Forse sono usati da un programma o da un antivirus: chiudetelo, poi riprovate.",
+    "more": "… e {count, plural, one {# altro} other {# altri}}",
+    "retry": "Riprova",
+    "done": "{title} disinstallato ({size} liberati)"
   }
 }
