@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Quotes a command line argument following the rules of `CommandLineToArgvW`.
+#[cfg(any(windows, test))]
 pub fn quote_argument(argument: &str) -> String {
     if !argument.is_empty() && !argument.contains([' ', '\t', '"']) {
         return argument.to_owned();
@@ -33,6 +34,7 @@ pub fn quote_argument(argument: &str) -> String {
 }
 
 /// Command line made of several arguments.
+#[cfg(any(windows, test))]
 pub fn command_line(arguments: &[String]) -> String {
     arguments
         .iter()

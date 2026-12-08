@@ -11,6 +11,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The CI runs once per pull request, instead of also on each push of its branch.
 
+### Fixed
+
+- Path mappings give paths with the separator of the system, so that the checks and tests
+  also pass on Linux (no change on Windows).
+
 ## [0.2.3] - 2026-12-08
 
 ### Added
