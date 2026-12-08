@@ -60,7 +60,7 @@
 </script>
 
 <Modal {open} title={t('protection.title')} onclose={() => !checking && onclose()}>
-  <div class="space-y-3 text-sm">
+  <div class="space-y-3 p-5 text-sm">
     <p class="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">{t('protection.help')}</p>
     <p class="text-xs text-muted">{t('protection.analysisHelp')}</p>
     {#if note !== null}
