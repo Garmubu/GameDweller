@@ -1016,5 +1016,10 @@
       "welcome": "Configuración terminada. Tus elecciones se pueden cambiar en Ajustes e Indexadores.",
       "scan": "Carpeta de juegos: {added, plural, =0 {ningún juego añadido} one {# juego añadido} other {# juegos añadidos}}, {unknown, plural, =0 {todos reconocidos} one {# carpeta no reconocida} other {# carpetas no reconocidas}}."
     }
+  },
+  "cards": {
+    "layout": "Presentación de los juegos",
+    "landscape": "Horizontal",
+    "portrait": "Vertical"
   }
 }

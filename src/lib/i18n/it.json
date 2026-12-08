@@ -1016,5 +1016,10 @@
       "welcome": "Configurazione completata. Le tue scelte si modificano in Impostazioni e Indexer.",
       "scan": "Cartella dei giochi: {added, plural, =0 {nessun gioco aggiunto} one {# gioco aggiunto} other {# giochi aggiunti}}, {unknown, plural, =0 {tutti riconosciuti} one {# cartella non riconosciuta} other {# cartelle non riconosciute}}."
     }
+  },
+  "cards": {
+    "layout": "Visualizzazione dei giochi",
+    "landscape": "Orizzontale",
+    "portrait": "Verticale"
   }
 }

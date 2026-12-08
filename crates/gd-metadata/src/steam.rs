@@ -223,6 +223,7 @@ pub fn parse_search(json: &Value) -> MetadataResult<Vec<GameSummary>> {
             title: item.name,
             cover: Some(cover_url(item.id)),
             cover_fallback: item.tiny_image.or_else(|| Some(header_url(item.id))),
+            landscape: Some(header_url(item.id)),
             release_date: None,
             library_id: None,
         })
@@ -327,6 +328,7 @@ pub fn parse_details(json: &Value, appid: i64) -> MetadataResult<GameDetails> {
             cover_fallback: app.capsule_image.or_else(|| header.clone()),
             hero: Some(hero_url(appid)),
             logo: Some(logo_url(appid)),
+            landscape: header.clone(),
             header,
             screenshots: app
                 .screenshots
@@ -409,6 +411,11 @@ pub fn parse_featured(json: &Value) -> MetadataResult<Vec<FeaturedSection>> {
                 source_id: item.id,
                 title: item.name,
                 cover: Some(cover_url(item.id)),
+                // Same width/height ratio on every card: the header, not the capsule.
+                landscape: item
+                    .header_image
+                    .clone()
+                    .or_else(|| Some(header_url(item.id))),
                 cover_fallback: item
                     .large_capsule_image
                     .or(item.header_image)
@@ -451,6 +458,10 @@ mod tests {
         assert_eq!(
             results[0].cover_fallback.as_deref(),
             Some("https://x/620.jpg")
+        );
+        assert_eq!(
+            results[0].landscape.as_deref(),
+            Some(header_url(620).as_str())
         );
     }
 
@@ -498,7 +509,21 @@ mod tests {
             details.images.cover_fallback.as_deref(),
             Some("https://cdn/620/capsule.jpg")
         );
+        assert_eq!(
+            details.images.landscape.as_deref(),
+            Some("https://cdn/620/header.jpg")
+        );
         assert_eq!(details.to_new_game().steam_appid, Some(620));
+        // Without `header_image`, the header of the Steam CDN.
+        let mut fixture = details_fixture();
+        fixture["620"]["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("header_image");
+        assert_eq!(
+            parse_details(&fixture, 620).unwrap().images.landscape,
+            Some(header_url(620))
+        );
     }
 
     #[test]
@@ -527,7 +552,7 @@ mod tests {
             ]},
             "coming_soon": { "id": "cat_comingsoon", "items": [
                 { "id": 30, "type": 0, "name": "Soon", "large_capsule_image": "https://c/30.jpg",
-                  "windows_available": true },
+                  "header_image": "https://c/30/header.jpg", "windows_available": true },
                 { "id": 31, "type": 1, "name": "Package" },
                 { "id": 32, "type": 0, "name": "Mac only", "windows_available": false }
             ]},
@@ -547,6 +572,15 @@ mod tests {
         assert_eq!(
             sections[1].items[0].cover_fallback.as_deref(),
             Some("https://c/30.jpg")
+        );
+        // Landscape cards use the header rather than the larger capsule.
+        assert_eq!(
+            sections[1].items[0].landscape.as_deref(),
+            Some("https://c/30/header.jpg")
+        );
+        assert_eq!(
+            sections[0].items[0].landscape.as_deref(),
+            Some(header_url(20).as_str())
         );
     }
 

@@ -1016,5 +1016,10 @@
       "welcome": "Setup complete. Your choices can be changed in Settings and Indexers.",
       "scan": "Games folder: {added, plural, =0 {no game added} one {# game added} other {# games added}}, {unknown, plural, =0 {all recognised} one {# folder not recognised} other {# folders not recognised}}."
     }
+  },
+  "cards": {
+    "layout": "Game cards",
+    "landscape": "Landscape",
+    "portrait": "Portrait"
   }
 }

@@ -1016,5 +1016,10 @@
       "welcome": "Configuration terminée. Vos choix se modifient dans Paramètres et Indexeurs.",
       "scan": "Dossier des jeux : {added, plural, =0 {aucun jeu ajouté} one {# jeu ajouté} other {# jeux ajoutés}}, {unknown, plural, =0 {tous reconnus} one {# dossier non reconnu} other {# dossiers non reconnus}}."
     }
+  },
+  "cards": {
+    "layout": "Affichage des jeux",
+    "landscape": "Paysage",
+    "portrait": "Portrait"
   }
 }

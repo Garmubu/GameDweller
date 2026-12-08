@@ -4,7 +4,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import type { Update } from '@tauri-apps/plugin-updater';
 
-  import { appApi, type Language, type Theme } from '$lib/api';
+  import { appApi, type CardLayout, type Language, type Theme } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
@@ -124,6 +124,19 @@
             <option value="dark">{t('settings.general.themes.dark')}</option>
             <option value="light">{t('settings.general.themes.light')}</option>
             <option value="system">{t('settings.general.themes.system')}</option>
+          </select>
+        </div>
+        <div>
+          <label class="label" for="card-layout">{t('cards.layout')}</label>
+          <select
+            id="card-layout"
+            class="input"
+            value={appState.settings.gameCardLayout}
+            onchange={(event) =>
+              saveSettingsWithNotice({ gameCardLayout: event.currentTarget.value as CardLayout })}
+          >
+            <option value="landscape">{t('cards.landscape')}</option>
+            <option value="portrait">{t('cards.portrait')}</option>
           </select>
         </div>
       </div>

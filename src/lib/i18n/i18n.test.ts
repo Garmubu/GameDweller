@@ -42,6 +42,14 @@ describe('interpolate', () => {
 describe('translations', () => {
   const languages = { fr, es, it: italian, de };
 
+  it('name the card layouts in every language', () => {
+    for (const dictionary of [en, fr, es, italian, de]) {
+      for (const key of ['cards.layout', 'cards.landscape', 'cards.portrait']) {
+        expect(lookup(dictionary, key), key).toBeTruthy();
+      }
+    }
+  });
+
   for (const [name, dictionary] of Object.entries(languages)) {
     it(`${name} defines the same keys as English`, () => {
       expect(leafKeys(dictionary)).toEqual(leafKeys(en));

@@ -104,6 +104,9 @@ pub struct GameImages {
     pub logo: Option<String>,
     /// Horizontal header image.
     pub header: Option<String>,
+    /// Image of the landscape game cards (Steam header 460 × 215, IGDB artwork or
+    /// screenshot). Missing: the cover is shown on a blurred copy of itself.
+    pub landscape: Option<String>,
     pub screenshots: Vec<Screenshot>,
 }
 
@@ -503,6 +506,33 @@ pub async fn list_upcoming(db: &Database) -> CoreResult<Vec<Game>> {
 }
 
 /// Removes a game and everything attached to it (releases, downloads, reports).
+/// Gives a landscape image to the games of the Steam Store that have none (added before
+/// version 0.2.3), built from their application id by `url`, without any request. Returns
+/// the number of games updated.
+pub async fn fill_landscapes(db: &Database, url: impl Fn(i64) -> String) -> CoreResult<usize> {
+    let rows: Vec<(i64, i64, String)> =
+        sqlx::query_as("SELECT id, steam_appid, images FROM games WHERE steam_appid IS NOT NULL")
+            .fetch_all(db.pool())
+            .await?;
+    let mut updated = 0;
+    for (id, appid, images) in rows {
+        let Ok(mut images) = serde_json::from_str::<GameImages>(&images) else {
+            continue;
+        };
+        if images.landscape.is_some() {
+            continue;
+        }
+        images.landscape = Some(url(appid));
+        sqlx::query("UPDATE games SET images = ?1 WHERE id = ?2")
+            .bind(serde_json::to_string(&images)?)
+            .bind(id)
+            .execute(db.pool())
+            .await?;
+        updated += 1;
+    }
+    Ok(updated)
+}
+
 pub async fn delete(db: &Database, id: i64) -> CoreResult<()> {
     let result = sqlx::query("DELETE FROM games WHERE id = ?1")
         .bind(id)
@@ -593,6 +623,48 @@ mod tests {
         assert_eq!(get(&db, game.id).await.unwrap(), game);
         let duplicate = insert(&db, &new_game("Portal 2", 620, &[])).await;
         assert!(matches!(duplicate, Err(CoreError::AlreadyExists(_))));
+    }
+
+    #[tokio::test]
+    async fn steam_games_get_a_landscape_image() {
+        let db = Database::in_memory().await.unwrap();
+        let portal = insert(&db, &new_game("Portal 2", 620, &[])).await.unwrap();
+        let mut hades = new_game("Hades", 1_145_360, &[]);
+        hades.images.landscape = Some("https://kept/header.jpg".into());
+        let hades = insert(&db, &hades).await.unwrap();
+        let igdb = insert(
+            &db,
+            &NewGame {
+                igdb_id: Some(7),
+                title: "IGDB only".into(),
+                ..NewGame::default()
+            },
+        )
+        .await
+        .unwrap();
+        let url = |appid: i64| format!("https://cdn/{appid}/header.jpg");
+        assert_eq!(fill_landscapes(&db, url).await.unwrap(), 1);
+        assert_eq!(
+            get(&db, portal.id)
+                .await
+                .unwrap()
+                .images
+                .landscape
+                .as_deref(),
+            Some("https://cdn/620/header.jpg")
+        );
+        assert_eq!(
+            get(&db, hades.id)
+                .await
+                .unwrap()
+                .images
+                .landscape
+                .as_deref(),
+            Some("https://kept/header.jpg")
+        );
+        assert_eq!(get(&db, igdb.id).await.unwrap().images.landscape, None);
+        // Nothing left to fill.
+        assert_eq!(fill_landscapes(&db, url).await.unwrap(), 0);
     }
 
     #[tokio::test]

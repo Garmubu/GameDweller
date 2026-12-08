@@ -36,6 +36,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Library and Discover: games are shown as landscape cards by default, with the Steam
+  header image (an IGDB artwork or screenshot otherwise, or the cover on a blurred copy of
+  itself). A "Landscape / Portrait" selector in both pages and in Settings › General
+  switches back to the portrait covers; installations updated from 0.2.x switch to
+  landscape. Games of the library added before get their header image at startup.
 - Installation: an archive in the folder of a game (a store cache such as `webcache.zip`,
   mod data, a bonus) is no longer taken for the release, archives and installers are not
   searched in the folders of redistributables and bonus content, and a ZIP archive is

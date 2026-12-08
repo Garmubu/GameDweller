@@ -12,12 +12,15 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import GameCard from '$lib/components/GameCard.svelte';
   import GameDetailsPanel from '$lib/components/GameDetailsPanel.svelte';
+  import CardLayoutToggle from '$lib/components/games/CardLayoutToggle.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { appState } from '$lib/stores/settings.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { ui } from '$lib/stores/ui.svelte';
+  import { cardAspect, cardGrid } from '$lib/utils/cards';
   import { errorMessage } from '$lib/utils/errors';
 
   const SEARCH_DELAY_MS = 300;
@@ -37,6 +40,7 @@
   let searchId = 0;
 
   const searchActive = $derived(query.trim().length >= 2);
+  const layout = $derived(appState.settings.gameCardLayout);
 
   function keyOf(item: { source: GameSource; sourceId: number }): string {
     return `${item.source}:${item.sourceId}`;
@@ -121,12 +125,14 @@
 </script>
 
 {#snippet gameGrid(items: GameSummary[])}
-  <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
+  <div class={['grid gap-x-4 gap-y-5', cardGrid(layout)]}>
     {#each items as item (keyOf(item))}
       <GameCard
         title={item.title}
         cover={item.cover}
         coverFallback={item.coverFallback}
+        landscape={item.landscape}
+        {layout}
         libraryId={item.libraryId}
         subtitle={item.source === 'igdb' ? 'IGDB' : null}
         adding={adding === keyOf(item)}
@@ -138,7 +144,11 @@
 {/snippet}
 
 <div class="mx-auto max-w-7xl px-8 py-7">
-  <PageHeader title={t('discover.title')} subtitle={t('discover.subtitle')} />
+  <PageHeader title={t('discover.title')} subtitle={t('discover.subtitle')}>
+    {#snippet actions()}
+      <CardLayoutToggle />
+    {/snippet}
+  </PageHeader>
 
   <div class="relative mb-8">
     <Icon name="search" size={20} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle" />
@@ -215,9 +225,9 @@
       {#each [0, 1] as row (row)}
         <div>
           <div class="mb-4 h-5 w-48 animate-pulse rounded bg-elevated"></div>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+          <div class={['grid gap-4', cardGrid(layout)]}>
             {#each Array.from({ length: 6 }, (_, i) => i) as cell (cell)}
-              <div class="aspect-[2/3] animate-pulse rounded-xl bg-elevated"></div>
+              <div class={['animate-pulse rounded-xl bg-elevated', cardAspect(layout)]}></div>
             {/each}
           </div>
         </div>
