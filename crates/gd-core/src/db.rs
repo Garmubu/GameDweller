@@ -239,4 +239,48 @@ mod tests {
         .await;
         assert!(result.is_err());
     }
+
+    #[tokio::test]
+    async fn upgrade_from_version_0_2_keeps_the_security_reports() {
+        let db = database_at_version(5).await;
+        for statement in [
+            "INSERT INTO games (id, title, slug, status, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'tested', 0, 0)",
+            "INSERT INTO releases (id, game_id, guid, title, created_at) \
+             VALUES (1, 1, 'g1', 'Hades-GRP', 0)",
+            "INSERT INTO downloads (id, release_id, game_id, state, created_at, updated_at) \
+             VALUES (1, 1, 1, 'completed', 0, 0)",
+            "INSERT INTO security_reports (id, download_id, kind, mode, verdict, started_at, \
+             finished_at, detections, report) VALUES (7, 1, 'sandbox', 'sandboxie', \
+             'nothing_detected', 1, 2, '[]', '{\"boxName\":\"GD_Test_7\"}')",
+        ] {
+            sqlx::query(statement).execute(db.pool()).await.unwrap();
+        }
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        let report = crate::security_reports::get(&db, 7).await.unwrap();
+        assert_eq!(report.verdict, "nothing_detected");
+        assert_eq!(report.report["boxName"], "GD_Test_7");
+        // New reports follow the old ones, and "incomplete" is accepted.
+        let next = crate::security_reports::start(&db, 1, "sandbox", None)
+            .await
+            .unwrap();
+        assert_eq!(next, 8);
+        crate::security_reports::finish(
+            &db,
+            next,
+            "incomplete",
+            &serde_json::json!([]),
+            &serde_json::json!({}),
+        )
+        .await
+        .unwrap();
+        // Deleting the download still deletes its reports.
+        sqlx::query("DELETE FROM downloads WHERE id = 1")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert!(crate::security_reports::get(&db, 7).await.is_err());
+    }
 }

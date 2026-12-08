@@ -26,6 +26,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shown on the report and in the Activity; the game is not marked as tested. When no
   executable is found, the report lists the files obtained and "Choose the executable"
   runs the test again with the chosen program.
+  The table of the security reports is rebuilt by migration `0006` to accept it.
 
 ### Changed
 
