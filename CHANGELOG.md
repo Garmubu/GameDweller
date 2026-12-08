@@ -19,6 +19,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Page of a game: "About" and the screenshots come right under the header, before the
+  installation, the downloads, the security reports and the search; the description is cut
+  to 6 lines with "Show more". The full-size screenshot closes with Escape too.
 - Removing a game from the library deletes it from the computer: the installed game (with
   its uninstaller), the downloaded files and the torrents in the client, the work files,
   the archive passwords and the history of the game; one Activity event keeps its title
@@ -32,6 +35,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The install, executable and password windows have an inner margin again.
 - Path mappings give paths with the separator of the system, so that the checks and tests
   also pass on Linux (no change on Windows).
 

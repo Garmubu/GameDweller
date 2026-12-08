@@ -8,7 +8,16 @@
   }
 
   let { src, onclose }: Props = $props();
+
+  function onkeydown(event: KeyboardEvent) {
+    if (src && event.key === 'Escape') {
+      event.stopPropagation();
+      onclose();
+    }
+  }
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if src}
   <button

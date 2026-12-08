@@ -347,7 +347,9 @@
     "unreleasedHint": "GameDweller vérifie la date de sortie chaque jour et vous préviendra quand le jeu sera sorti.",
     "releasedHint": "Le jeu est sorti : lancez la recherche pour choisir une release.",
     "released": "{title} est sorti : vous pouvez lancer la recherche.",
-    "searchNow": "Rechercher"
+    "searchNow": "Rechercher",
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins"
   },
   "services": {
     "secretsNote": "Les clés sont enregistrées dans le Gestionnaire d'identification Windows, jamais en clair sur le disque.",

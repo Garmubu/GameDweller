@@ -347,7 +347,9 @@
     "unreleasedHint": "GameDweller checks the release date every day and will let you know when the game is out.",
     "releasedHint": "The game is out: start the search to choose a release.",
     "released": "{title} is out: you can start the search.",
-    "searchNow": "Search"
+    "searchNow": "Search",
+    "showMore": "Show more",
+    "showLess": "Show less"
   },
   "services": {
     "secretsNote": "Keys are stored in the Windows Credential Manager, never in plain text on disk.",

@@ -61,6 +61,18 @@
   let launching = $state(false);
   let chooseExecutable = $state(false);
   let uninstalling = $state(false);
+  /** The description is cut to 6 lines until the user asks for more. */
+  let aboutText = $state<HTMLParagraphElement | null>(null);
+  let aboutExpanded = $state(false);
+  let aboutClamped = $state(false);
+
+  $effect(() => {
+    // Measured again when the description changes; the button shows only when it is cut.
+    void game?.description;
+    if (aboutText && !aboutExpanded) {
+      aboutClamped = aboutText.scrollHeight > aboutText.clientHeight + 1;
+    }
+  });
 
   const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
   const gameTests = $derived(testsOf(gameId));
@@ -233,6 +245,7 @@
 
   $effect(() => {
     game = null;
+    aboutExpanded = false;
     downloads = [];
     reports = [];
     installation = null;
@@ -392,6 +405,41 @@
     </div>
 
     <div class="mt-10 space-y-8">
+      {#if game.description}
+        <section>
+          <h2 class="label">{t('game.about')}</h2>
+          <p
+            bind:this={aboutText}
+            class={[
+              'max-w-3xl text-sm leading-relaxed whitespace-pre-line text-fg/90',
+              !aboutExpanded && 'line-clamp-6',
+            ]}
+          >{game.description}</p>
+          {#if aboutClamped || aboutExpanded}
+            <button class="btn btn-sm btn-ghost mt-1 -ml-2" onclick={() => (aboutExpanded = !aboutExpanded)}>
+              <Icon name="chevronDown" size={14} class={aboutExpanded ? 'rotate-180' : ''} />
+              {aboutExpanded ? t('game.showLess') : t('game.showMore')}
+            </button>
+          {/if}
+        </section>
+      {/if}
+
+      {#if game.images.screenshots.length > 0}
+        <section>
+          <h2 class="label">{t('discover.screenshots')}</h2>
+          <div class="flex gap-3 overflow-x-auto pb-2">
+            {#each game.images.screenshots as shot (shot.full)}
+              <button
+                class="shrink-0 overflow-hidden rounded-lg border border-line hover:border-accent"
+                onclick={() => (zoomed = shot.full)}
+              >
+                <img src={shot.thumbnail} alt="" loading="lazy" class="h-36 w-auto" />
+              </button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
       {#if installing || installation}
         <section>
           <h2 class="label">{t('install.section')}</h2>
@@ -497,28 +545,6 @@
         {/if}
       {/key}
 
-      {#if game.description}
-        <section>
-          <h2 class="label">{t('game.about')}</h2>
-          <p class="max-w-3xl text-sm leading-relaxed whitespace-pre-line text-fg/90">{game.description}</p>
-        </section>
-      {/if}
-
-      {#if game.images.screenshots.length > 0}
-        <section>
-          <h2 class="label">{t('discover.screenshots')}</h2>
-          <div class="flex gap-3 overflow-x-auto pb-2">
-            {#each game.images.screenshots as shot (shot.full)}
-              <button
-                class="shrink-0 overflow-hidden rounded-lg border border-line hover:border-accent"
-                onclick={() => (zoomed = shot.full)}
-              >
-                <img src={shot.thumbnail} alt="" loading="lazy" class="h-36 w-auto" />
-              </button>
-            {/each}
-          </div>
-        </section>
-      {/if}
     </div>
   </div>
 
