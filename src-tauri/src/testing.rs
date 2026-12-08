@@ -198,6 +198,12 @@ pub async fn queue_test(
             "This download is already being tested.",
         ));
     }
+    if crate::protection::needs_password(&state, &download) {
+        return Err(CommandError::new(
+            "install_password",
+            "The archive is protected by a password.",
+        ));
+    }
     let status = tauri::async_runtime::spawn_blocking(gd_sandbox::detect)
         .await
         .map_err(|e| CommandError::internal(e.to_string()))?;
@@ -288,6 +294,15 @@ struct TestPlan {
     idle_secs: u64,
     /// Executable chosen by the user, relative to `target`.
     executable: Option<String>,
+    /// Password of the protected archives, given to the probe through a file of the test
+    /// folder that is deleted as soon as the installation starts.
+    password: Option<String>,
+}
+
+impl TestPlan {
+    fn password_file(&self) -> PathBuf {
+        self.test_dir.join("password")
+    }
 }
 
 fn system_drive() -> String {
@@ -338,7 +353,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         excluded: excluded.iter().map(|path| long_path(path)).collect(),
         target: long_path(&library).join(gd_install::fsops::folder_name(&download.game_title)),
         work: long_path(&library)
-            .join(".gamedweller-work")
+            .join(crate::installation::WORK_FOLDER)
             .join(format!("test-{report_id}")),
         result_in_box,
         result_on_host,
@@ -346,6 +361,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         run_secs: settings.sandbox_run_secs,
         idle_secs: settings.sandbox_idle_secs,
         executable: state.tests.executable(report_id),
+        password: crate::protection::password(&state, download.id),
         download,
     })
 }
@@ -442,6 +458,12 @@ async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
     if let Some(executable) = &plan.executable {
         arguments.push("--executable".to_owned());
         arguments.push(executable.clone());
+    }
+    if let Some(password) = &plan.password {
+        let file = plan.password_file();
+        std::fs::write(&file, password).map_err(|error| error.to_string())?;
+        arguments.push("--password-file".to_owned());
+        arguments.push(file.display().to_string());
     }
     let mut last_error = String::new();
     for _ in 0..3 {
@@ -571,6 +593,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
                 + PROBE_MARGIN;
             let finish_signal = plan.result_on_host.with_file_name(FINISH_FILE);
             let mut running_phase = false;
+            let mut password_pending = plan.password.is_some();
             let mut signalled = false;
             let mut quiet_since: Option<Instant> = None;
             let state = app.state::<AppState>();
@@ -586,6 +609,14 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
                 }
                 if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
                     break;
+                }
+                if password_pending
+                    && read_json::<ProbeResult>(&plan.result_on_host)
+                        .is_some_and(|result| result.install_started_at.is_some())
+                {
+                    // The probe has read the password: it no longer stays on disk.
+                    let _ = std::fs::remove_file(plan.password_file());
+                    password_pending = false;
                 }
                 if !running_phase
                     && let Some(result) = read_json::<ProbeResult>(&plan.result_on_host)

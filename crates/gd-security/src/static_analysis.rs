@@ -215,13 +215,23 @@ pub fn analyze(input: &StaticInput) -> StaticReport {
                     Ok(encrypted) => (Some(encrypted), None),
                     Err(error) => (None, Some(error)),
                 };
-                if encrypted == Some(true) {
-                    detections.push(Detection::new(
+                match (encrypted, &error) {
+                    // A protection is not a threat by itself: the release is labelled
+                    // "Protected" and its content is analysed once the password is given.
+                    (Some(true), _) => detections.push(Detection::new(
                         "encrypted_archive",
                         "files",
-                        Severity::Medium,
+                        Severity::Info,
                         json!({ "path": file.relative, "kind": kind.as_str() }),
-                    ));
+                    )),
+                    // Not a proven protection: damaged or unexpected archive.
+                    (None, Some(message)) => detections.push(Detection::new(
+                        "unreadable_archive",
+                        "files",
+                        Severity::Medium,
+                        json!({ "path": file.relative, "kind": kind.as_str(), "error": message }),
+                    )),
+                    _ => {}
                 }
                 archive_reports.push(ArchiveReport {
                     path: file.relative.clone(),
@@ -411,6 +421,41 @@ mod tests {
         request.declared_size = Some(50 * 1024 * 1024 * 1024);
         let report = analyze(&request);
         assert_eq!(rules(&report), ["size_mismatch"]);
+    }
+
+    #[test]
+    fn protected_archives_are_information_and_damaged_ones_medium() {
+        use std::io::Write;
+
+        let dir = TempDir::new("protected");
+        let game = dir.0.join("Game");
+        std::fs::create_dir_all(&game).unwrap();
+        let file = std::fs::File::create(game.join("game.zip")).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .with_aes_encryption(zip::AesMode::Aes256, "secret");
+        writer.start_file("game.exe", options).unwrap();
+        writer.write_all(&vec![3u8; 6 * 1024 * 1024]).unwrap();
+        writer.finish().unwrap();
+        let report = analyze(&input(&dir, vec![]));
+        assert_eq!(rules(&report), ["encrypted_archive"]);
+        assert_eq!(report.detections[0].severity, Severity::Info);
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        assert_eq!(report.archives[0].encrypted, Some(true));
+
+        // A damaged archive is not a proven protection.
+        std::fs::write(
+            game.join("broken.7z"),
+            [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, 0, 4],
+        )
+        .unwrap();
+        let report = analyze(&input(&dir, vec![]));
+        assert!(
+            rules(&report).contains(&"unreadable_archive"),
+            "{:?}",
+            rules(&report)
+        );
+        assert_eq!(report.verdict, Verdict::Suspicious);
     }
 
     #[test]

@@ -92,6 +92,16 @@ checked (dangerous files excluded with priority 0), then the transfer starts. A 
 polls the client; when the download completes, the game moves to *To analyse* and the
 static analysis starts.
 
+**Password-protected releases.** The label "Protected" comes from the release name, a
+password note in the file list or an encrypted archive found by the static analysis
+(`src-tauri/src/protection.rs`), and is remembered in `protected_releases` for the next
+searches. Before the test or the installation of a confirmed protected download, the
+password window extracts the archives with the password into the work folder of the games
+folder, analyses the extracted files (static report `unlocked`), deletes them and keeps the
+password in the Credential Manager (`download.<id>.archive_password`). The installation
+gets it in `InstallRequest.password`, the probe through a file of the test folder that it
+deletes once read.
+
 How each client provides what GameDweller needs (`crates/gd-clients`):
 
 | | qBittorrent | Transmission | Deluge | µTorrent |

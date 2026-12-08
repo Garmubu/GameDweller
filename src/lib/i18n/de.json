@@ -180,7 +180,11 @@
       "downloads": "Der Torrent-Client lädt nach {detail} herunter: Der Spieleordner darf die Downloads weder enthalten noch darin liegen."
     },
     "install_no_executable": "Nach der Installation wurde keine ausführbare Datei gefunden.",
-    "install_iso_sandbox": "Ein Disk-Image kann nicht in der Sandbox getestet werden."
+    "install_iso_sandbox": "Ein Disk-Image kann nicht in der Sandbox getestet werden.",
+    "install_wrong_password": "Falsches Passwort.",
+    "unlock": {
+      "not_protected": "In diesem Download wurde kein passwortgeschütztes Archiv gefunden."
+    }
   },
   "settings": {
     "title": "Einstellungen",
@@ -380,7 +384,8 @@
       "risks": "Risiken"
     },
     "download": "Herunterladen",
-    "paused": "pausiert"
+    "paused": "pausiert",
+    "hideProtected": "Geschützte Releases ausblenden ({count})"
   },
   "releaseType": {
     "full": "Vollversion",
@@ -402,7 +407,6 @@
     "recent_untrusted": "Vor {hours} h auf einem Indexer veröffentlicht, der nicht als vertrauenswürdig markiert ist.",
     "dangerous_extension": "Gefährliche Datei vom Download ausgeschlossen: {path}",
     "double_extension": "Doppelte Dateiendung (getarnte Datei) vom Download ausgeschlossen: {path}",
-    "password_archive": "Einzelnes Archiv mit beigelegtem „Passwort“ ({path}): ein üblicher Trick, um Schadsoftware vor Virenscannern zu verbergen.",
     "no_game_content": "Kein Installationsprogramm und keine Spieldaten in diesem Torrent."
   },
   "riskShort": {
@@ -413,7 +417,6 @@
     "recent_untrusted": "Neu",
     "dangerous_extension": "Gefährliche Datei",
     "double_extension": "Doppelte Endung",
-    "password_archive": "Passwort",
     "no_game_content": "Inhalt"
   },
   "indexers": {
@@ -594,7 +597,7 @@
     "disguised_executable": "Als Dokument oder Mediendatei getarntes Programm: {path}",
     "tiny_release": "Winziger Inhalt ({size}) für ein Spiel, der eine ausführbare Datei enthält.",
     "size_mismatch": "Der heruntergeladene Inhalt ({size}) ist viel kleiner als die angegebene Größe ({declared}).",
-    "encrypted_archive": "Passwortgeschütztes Archiv: Sein Inhalt kann nicht analysiert werden ({path}).",
+    "encrypted_archive": "Passwortgeschütztes Archiv: {path}. Inhalt nicht analysiert: geschütztes Archiv (Analyse nach Eingabe des Passworts).",
     "packed_executable": "Gepackte oder geschützte ausführbare Datei ({packers}): {path}",
     "high_entropy_code": "Verschlüsselter oder komprimierter ausführbarer Code (Abschnitte {sections}): {path}",
     "signature_tampered": "Ungültige digitale Signatur: Die Datei wurde nach dem Signieren verändert ({path}).",
@@ -602,7 +605,8 @@
     "signature_untrusted": "Mit einem nicht vertrauenswürdigen Zertifikat signiert ({path}).",
     "signature_expired": "Abgelaufene Signatur ({path}).",
     "unsigned_executable": "Nicht signierte ausführbare Datei: {path}",
-    "defender_threat": "Microsoft Defender hat erkannt: {threats}"
+    "defender_threat": "Microsoft Defender hat erkannt: {threats}",
+    "unreadable_archive": "Unlesbares Archiv ({path}): {error}. Dies ist kein nachgewiesener Schutz."
   },
   "install": {
     "section": "Installation",
@@ -873,7 +877,8 @@
       "library_scan": "Analyse des Spieleordners: {added} hinzugefügt, {missing} verschwunden, {unknown} nicht erkannt",
       "sandbox_test_shortened": "Verkürzter isolierter Test von {release}: {verdict}",
       "sandbox_test_incomplete": "Unvollständiger isolierter Test von {release}: {reason}",
-      "installation_dropped": "{title} installiert; ausgelassene Links: {files}"
+      "installation_dropped": "{title} installiert; ausgelassene Links: {files}",
+      "release_protected": "{release}: {protection}"
     }
   },
   "catalog": {
@@ -1021,5 +1026,20 @@
     "layout": "Spielkarten",
     "landscape": "Querformat",
     "portrait": "Hochformat"
+  },
+  "protection": {
+    "probable": "Geschützt (wahrscheinlich)",
+    "confirmed": "Geschützt (bestätigt)",
+    "help": "Diese Release ist ein passwortgeschütztes Archiv. Bei der Installation wird ein Passwort abgefragt. Geschützte Releases sind oft Fälschungen: Prüfen Sie die Herkunft des Passworts.",
+    "title": "Passwort des Archivs",
+    "required": "Das Archiv ist passwortgeschützt. Geben Sie das Passwort ein, um den Inhalt vor dem Test und der Installation zu analysieren.",
+    "enter": "Passwort eingeben",
+    "analysisHelp": "Das Archiv wird in einen temporären Ordner entpackt und die entpackten Dateien werden statisch analysiert. Das Passwort wird bis zum Löschen des Downloads in der Windows-Anmeldeinformationsverwaltung aufbewahrt.",
+    "openNote": "Notiz öffnen",
+    "password": "Passwort",
+    "checking": "Dateien werden entpackt und analysiert…",
+    "unlock": "Bestätigen",
+    "unlocked": "Archiv entpackt",
+    "unlockedHelp": "Analyse der aus dem geschützten Archiv entpackten Dateien, nach Eingabe des Passworts."
   }
 }

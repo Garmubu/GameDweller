@@ -39,6 +39,8 @@ pub enum InstallError {
     Mount(String),
     #[error("a disc image cannot be tested in the sandbox")]
     DiscImageInSandbox,
+    #[error("the password of the archive {0} is wrong")]
+    WrongPassword(PathBuf),
     #[error("this operation is only available on Windows")]
     Unsupported,
 }
@@ -62,6 +64,7 @@ impl InstallError {
             InstallError::Cancelled => "install_cancelled",
             InstallError::Mount(_) => "install_mount",
             InstallError::DiscImageInSandbox => "install_iso_sandbox",
+            InstallError::WrongPassword(_) => "install_wrong_password",
             InstallError::Unsupported => "install_unsupported",
         }
     }
@@ -72,6 +75,7 @@ impl InstallError {
             InstallError::Io { path, .. }
             | InstallError::Archive { path, .. }
             | InstallError::PasswordProtected(path)
+            | InstallError::WrongPassword(path)
             | InstallError::NothingToInstall(path) => Some(path),
             _ => None,
         }

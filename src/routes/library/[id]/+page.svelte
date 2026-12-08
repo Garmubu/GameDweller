@@ -17,6 +17,7 @@
     securityApi,
     type SecurityReport,
     testsApi,
+    toApiError,
   } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Cover from '$lib/components/Cover.svelte';
@@ -29,6 +30,7 @@
   import InstallProgress from '$lib/components/install/InstallProgress.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
+  import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -71,6 +73,8 @@
   let confirmDeleteDownload = $state(false);
   let deletingDownload = $state(false);
 
+  let askingPassword = $state(false);
+
   async function startTest() {
     if (!completedDownload) return;
     startingTest = true;
@@ -78,7 +82,12 @@
       await testsApi.start(completedDownload.id);
       notify('info', t('test.queued'));
     } catch (err) {
-      notifyError(err);
+      // A protected archive: the password is asked, then the test starts.
+      if (toApiError(err).code === 'install_password') {
+        askingPassword = true;
+      } else {
+        notifyError(err);
+      }
     } finally {
       startingTest = false;
     }
@@ -543,6 +552,15 @@
     downloadId={installDownloadId}
     onclose={() => (installDownloadId = null)}
   />
+
+  {#if completedDownload}
+    <PasswordDialog
+      open={askingPassword}
+      downloadId={completedDownload.id}
+      onclose={() => (askingPassword = false)}
+      onunlocked={startTest}
+    />
+  {/if}
 
   <ConfirmDialog
     open={confirmRemove}

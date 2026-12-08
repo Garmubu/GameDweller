@@ -4,11 +4,14 @@
   import { resolve } from '$app/paths';
   import { type IndexerOutcome, type Release, searchApi, toApiError } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
+  import { appState, saveSettings } from '$lib/stores/settings.svelte';
+  import { notifyError } from '$lib/stores/toasts.svelte';
   import { formatAge, formatBytes } from '$lib/utils/format';
   import { translateError } from '$lib/utils/errors';
-  import { isLowRelevance, type ReleaseSortKey, sortReleases } from '$lib/utils/releases';
+  import { isLowRelevance, isProtected, type ReleaseSortKey, sortReleases } from '$lib/utils/releases';
 
   import Icon from './Icon.svelte';
+  import ProtectionChip from './ProtectionChip.svelte';
   import RiskBadges from './RiskBadges.svelte';
   import Spinner from './Spinner.svelte';
 
@@ -31,9 +34,23 @@
   let descending = $state(true);
 
   const unrelatedCount = $derived(releases.filter(isLowRelevance).length);
+  const protectedCount = $derived(releases.filter(isProtected).length);
+  const hideProtected = $derived(appState.settings.hideProtectedReleases);
   const visible = $derived(
-    sortReleases(showUnrelated ? releases : releases.filter((r) => !isLowRelevance(r)), sortKey, descending),
+    sortReleases(
+      releases.filter((r) => (showUnrelated || !isLowRelevance(r)) && !(hideProtected && isProtected(r))),
+      sortKey,
+      descending,
+    ),
   );
+
+  async function setHideProtected(hide: boolean) {
+    try {
+      await saveSettings({ hideProtectedReleases: hide });
+    } catch (err) {
+      notifyError(err);
+    }
+  }
 
   const columns: { key: ReleaseSortKey; label: string; class?: string }[] = [
     { key: 'title', label: 'search.columns.title' },
@@ -148,12 +165,24 @@
     {:else}
       <div class="flex items-center justify-between px-5 py-2.5 text-xs text-muted">
         <span>{t('search.count', { count: visible.length })}</span>
-        {#if unrelatedCount > 0}
-          <label class="flex items-center gap-2">
-            <input type="checkbox" bind:checked={showUnrelated} />
-            {t('search.showUnrelated', { count: unrelatedCount })}
-          </label>
-        {/if}
+        <div class="flex flex-wrap items-center gap-4">
+          {#if protectedCount > 0 || hideProtected}
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={hideProtected}
+                onchange={(event) => setHideProtected(event.currentTarget.checked)}
+              />
+              {t('search.hideProtected', { count: protectedCount })}
+            </label>
+          {/if}
+          {#if unrelatedCount > 0}
+            <label class="flex items-center gap-2">
+              <input type="checkbox" bind:checked={showUnrelated} />
+              {t('search.showUnrelated', { count: unrelatedCount })}
+            </label>
+          {/if}
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -197,6 +226,9 @@
                       >
                         {t(`releaseType.${release.releaseType}`)}
                       </span>
+                    {/if}
+                    {#if release.protection}
+                      <ProtectionChip protection={release.protection} />
                     {/if}
                     {#if release.releaseGroup}<span class="chip">{release.releaseGroup}</span>{/if}
                     {#if release.parsed?.dlcIncluded}<span class="chip">{t('search.dlcIncluded')}</span>{/if}

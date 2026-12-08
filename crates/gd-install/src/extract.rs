@@ -132,18 +132,20 @@ fn check_space(destination: &Path, needed: u64) -> Result<()> {
     Ok(())
 }
 
-/// Extracts an archive into `destination` (created if needed).
+/// Extracts an archive into `destination` (created if needed), with the `password` of a
+/// protected archive.
 pub fn extract(
     kind: InstallerKind,
     archive: &Path,
     destination: &Path,
     observer: &dyn Observer,
+    password: Option<&str>,
 ) -> Result<()> {
     fs::create_dir_all(destination).map_err(|error| InstallError::io(destination, error))?;
     match kind {
-        InstallerKind::Zip => extract_zip(archive, destination, observer),
-        InstallerKind::SevenZip => extract_7z(archive, destination, observer),
-        InstallerKind::Rar => extract_rar(archive, destination, observer),
+        InstallerKind::Zip => extract_zip(archive, destination, observer, password),
+        InstallerKind::SevenZip => extract_7z(archive, destination, observer, password),
+        InstallerKind::Rar => extract_rar(archive, destination, observer, password),
         _ => Err(InstallError::Archive {
             path: archive.to_path_buf(),
             message: format!("{} is not an archive", kind.as_str()),
@@ -151,12 +153,18 @@ pub fn extract(
     }
 }
 
-fn zip_error(path: &Path, error: zip::result::ZipError) -> InstallError {
+/// Error of a protected archive: missing password, or wrong one.
+fn password_error(path: &Path, password: Option<&str>) -> InstallError {
+    match password {
+        Some(_) => InstallError::WrongPassword(path.to_path_buf()),
+        None => InstallError::PasswordProtected(path.to_path_buf()),
+    }
+}
+
+fn zip_error(path: &Path, error: zip::result::ZipError, password: Option<&str>) -> InstallError {
     match error {
         zip::result::ZipError::UnsupportedArchive(zip::result::ZipError::PASSWORD_REQUIRED)
-        | zip::result::ZipError::InvalidPassword => {
-            InstallError::PasswordProtected(path.to_path_buf())
-        }
+        | zip::result::ZipError::InvalidPassword => password_error(path, password),
         other => InstallError::Archive {
             path: path.to_path_buf(),
             message: other.to_string(),
@@ -164,25 +172,35 @@ fn zip_error(path: &Path, error: zip::result::ZipError) -> InstallError {
     }
 }
 
-fn extract_zip(path: &Path, destination: &Path, observer: &dyn Observer) -> Result<()> {
+fn extract_zip(
+    path: &Path,
+    destination: &Path,
+    observer: &dyn Observer,
+    password: Option<&str>,
+) -> Result<()> {
     let reader = MultiFile::open(&split_volumes(path))?;
-    let mut archive = zip::ZipArchive::new(reader).map_err(|error| zip_error(path, error))?;
+    let mut archive =
+        zip::ZipArchive::new(reader).map_err(|error| zip_error(path, error, password))?;
     let mut total = 0u64;
-    for index in 0..archive.len() {
+    let mut encrypted = vec![false; archive.len()];
+    for (index, flag) in encrypted.iter_mut().enumerate() {
         let entry = archive
             .by_index_raw(index)
-            .map_err(|error| zip_error(path, error))?;
-        if entry.encrypted() {
+            .map_err(|error| zip_error(path, error, password))?;
+        if entry.encrypted() && password.is_none() {
             return Err(InstallError::PasswordProtected(path.to_path_buf()));
         }
+        *flag = entry.encrypted();
         total = total.saturating_add(entry.size());
     }
     check_space(destination, total)?;
     let mut progress = ByteProgress::new(observer, Phase::Extracting, total);
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|error| zip_error(path, error))?;
+    for (index, encrypted) in encrypted.into_iter().enumerate() {
+        let entry = match (encrypted, password) {
+            (true, Some(password)) => archive.by_index_decrypt(index, password.as_bytes()),
+            _ => archive.by_index(index),
+        };
+        let mut entry = entry.map_err(|error| zip_error(path, error, password))?;
         let name = entry.name().to_owned();
         let target = safe_join(destination, &name)?;
         if entry.is_dir() {
@@ -190,16 +208,23 @@ fn extract_zip(path: &Path, destination: &Path, observer: &dyn Observer) -> Resu
             continue;
         }
         progress.set_detail(name);
-        write_stream(&mut entry, &target, &mut progress)?;
+        match write_stream(&mut entry, &target, &mut progress) {
+            // The password check of ZipCrypto lets 1 wrong password in 256 through: the
+            // data then fails its checksum.
+            Err(InstallError::Archive { .. }) if encrypted => {
+                return Err(InstallError::WrongPassword(path.to_path_buf()));
+            }
+            result => result?,
+        }
     }
     progress.finish();
     Ok(())
 }
 
-fn sevenz_error(path: &Path, error: sevenz_rust2::Error) -> InstallError {
+fn sevenz_error(path: &Path, error: sevenz_rust2::Error, password: Option<&str>) -> InstallError {
     match error {
         sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => {
-            InstallError::PasswordProtected(path.to_path_buf())
+            password_error(path, password)
         }
         other => InstallError::Archive {
             path: path.to_path_buf(),
@@ -208,10 +233,16 @@ fn sevenz_error(path: &Path, error: sevenz_rust2::Error) -> InstallError {
     }
 }
 
-fn extract_7z(path: &Path, destination: &Path, observer: &dyn Observer) -> Result<()> {
+fn extract_7z(
+    path: &Path,
+    destination: &Path,
+    observer: &dyn Observer,
+    password: Option<&str>,
+) -> Result<()> {
     let reader = MultiFile::open(&split_volumes(path))?;
-    let mut archive = sevenz_rust2::ArchiveReader::new(reader, sevenz_rust2::Password::empty())
-        .map_err(|error| sevenz_error(path, error))?;
+    let key = password.map_or_else(sevenz_rust2::Password::empty, sevenz_rust2::Password::from);
+    let mut archive = sevenz_rust2::ArchiveReader::new(reader, key)
+        .map_err(|error| sevenz_error(path, error, password))?;
     let total: u64 = archive
         .archive()
         .files
@@ -247,15 +278,15 @@ fn extract_7z(path: &Path, destination: &Path, observer: &dyn Observer) -> Resul
     if let Some(error) = failure {
         return Err(error);
     }
-    result.map_err(|error| sevenz_error(path, error))?;
+    result.map_err(|error| sevenz_error(path, error, password))?;
     progress.finish();
     Ok(())
 }
 
-fn rar_error(path: &Path, error: unrar::error::UnrarError) -> InstallError {
+fn rar_error(path: &Path, error: unrar::error::UnrarError, password: Option<&str>) -> InstallError {
     match error.code {
         unrar::error::Code::MissingPassword | unrar::error::Code::BadPassword => {
-            InstallError::PasswordProtected(path.to_path_buf())
+            password_error(path, password)
         }
         _ => InstallError::Archive {
             path: path.to_path_buf(),
@@ -264,22 +295,30 @@ fn rar_error(path: &Path, error: unrar::error::UnrarError) -> InstallError {
     }
 }
 
-fn extract_rar(path: &Path, destination: &Path, observer: &dyn Observer) -> Result<()> {
+fn extract_rar(
+    path: &Path,
+    destination: &Path,
+    observer: &dyn Observer,
+    password: Option<&str>,
+) -> Result<()> {
     if path.to_string_lossy().contains('\0') || destination.to_string_lossy().contains('\0') {
         return Err(InstallError::UnsafePath(
             path.to_string_lossy().into_owned(),
         ));
     }
-    let listing = unrar::Archive::new(path)
-        .open_for_listing()
-        .map_err(|error| rar_error(path, error))?;
-    if listing.has_encrypted_headers() {
+    let open = || match password {
+        Some(password) => unrar::Archive::with_password(path, password.as_bytes()),
+        None => unrar::Archive::new(path),
+    };
+    let error = |error| rar_error(path, error, password);
+    let listing = open().open_for_listing().map_err(error)?;
+    if listing.has_encrypted_headers() && password.is_none() {
         return Err(InstallError::PasswordProtected(path.to_path_buf()));
     }
     let mut total = 0u64;
     for entry in listing {
-        let entry = entry.map_err(|error| rar_error(path, error))?;
-        if entry.is_encrypted() {
+        let entry = entry.map_err(error)?;
+        if entry.is_encrypted() && password.is_none() {
             return Err(InstallError::PasswordProtected(path.to_path_buf()));
         }
         safe_join(destination, &entry.filename.to_string_lossy())?;
@@ -289,17 +328,12 @@ fn extract_rar(path: &Path, destination: &Path, observer: &dyn Observer) -> Resu
     }
     check_space(destination, total)?;
     let mut progress = ByteProgress::new(observer, Phase::Extracting, total);
-    let mut cursor = unrar::Archive::new(path)
-        .open_for_processing()
-        .map_err(|error| rar_error(path, error))?;
+    let mut cursor = open().open_for_processing().map_err(error)?;
     loop {
         if progress.cancelled() {
             return Err(InstallError::Cancelled);
         }
-        let Some(header) = cursor
-            .read_header()
-            .map_err(|error| rar_error(path, error))?
-        else {
+        let Some(header) = cursor.read_header().map_err(error)? else {
             break;
         };
         let entry = header.entry();
@@ -309,11 +343,9 @@ fn extract_rar(path: &Path, destination: &Path, observer: &dyn Observer) -> Resu
         safe_join(destination, &name)?;
         progress.set_detail(name);
         cursor = if is_file {
-            header
-                .extract_with_base(destination)
-                .map_err(|error| rar_error(path, error))?
+            header.extract_with_base(destination).map_err(error)?
         } else {
-            header.skip().map_err(|error| rar_error(path, error))?
+            header.skip().map_err(error)?
         };
         if is_file {
             progress.add(size);

@@ -16,6 +16,8 @@ pub mod progress;
 pub use detect::{Detected, InstallerKind, detect};
 pub use error::{InstallError, Result};
 pub use executables::{ExeCandidate, ExeSelection, find_executables};
-pub use install::{InstallOutcome, InstallPreview, InstallRequest, install, preview};
+pub use install::{
+    ArchivePassword, InstallOutcome, InstallPreview, InstallRequest, install, preview,
+};
 pub use installer::InstallMode;
 pub use progress::{Observer, Phase, Progress};

@@ -56,6 +56,12 @@ export function describeActivity(event: ActivityEvent, t: Translate, tOr: Transl
         : event.message;
     }
     case 'release_sent':
+      if (text(data, 'protection')) {
+        return t('activity.message.release_protected', {
+          release,
+          protection: t(`protection.${text(data, 'protection')}`),
+        });
+      }
       if (Array.isArray(data?.excluded)) {
         return t('activity.message.files_excluded', { release, count: data.excluded.length });
       }

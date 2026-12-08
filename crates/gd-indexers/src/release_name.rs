@@ -51,6 +51,9 @@ pub struct ParsedRelease {
     pub group: Option<String>,
     /// The release mentions included DLCs.
     pub dlc_included: bool,
+    /// The title says that the archive is protected by a password (`[Password]`).
+    #[serde(default)]
+    pub password_protected: bool,
 }
 
 /// Repackers that publish compressed installers.
@@ -249,6 +252,34 @@ fn is_dotted_number(token: &str) -> bool {
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// Words of a release title announcing a password-protected archive.
+const PASSWORD_WORDS: [&str; 5] = [
+    "password",
+    "passworded",
+    "passwort",
+    "contraseña",
+    "contrasena",
+];
+
+/// Phrases of several words announcing a password-protected archive.
+const PASSWORD_PHRASES: [&str; 3] = ["pw protected", "pwd protected", "mot de passe"];
+
+/// Whether a release title announces a password-protected archive.
+fn mentions_password(name: &str) -> bool {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let joined = format!(" {} ", words.join(" "));
+    words
+        .iter()
+        .any(|word| PASSWORD_WORDS.contains(&word.as_str()))
+        || PASSWORD_PHRASES
+            .iter()
+            .any(|phrase| joined.contains(&format!(" {phrase} ")))
+}
+
 /// Analyses a release title.
 pub fn parse_release_name(name: &str) -> ParsedRelease {
     let (tokens, mut group) = tokenize(name);
@@ -321,6 +352,8 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
             has_inclusion = true;
         } else if lower == "repack" || lower == "repacked" {
             has_repack = true;
+        } else if PASSWORD_WORDS.contains(&lower.as_str()) {
+            // Not part of the title (`Game.Password-GROUP`).
         } else if token.bracketed {
             // Free text inside brackets (repacker name, comments): not part of the title.
             if REPACKERS.contains(&lower.as_str()) && group.is_none() {
@@ -387,6 +420,7 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
     };
     parsed.group = group;
     parsed.title = title_words.join(" ");
+    parsed.password_protected = mentions_password(name);
     parsed
 }
 
@@ -632,6 +666,29 @@ mod tests {
         let p = parse("Game Name x64 MULTi2-GRP");
         assert_eq!(p.title, "Game Name");
         assert_eq!(p.languages, ["MULTI2"]);
+    }
+
+    #[test]
+    fn password_protected_releases() {
+        for name in [
+            "Hollow Knight v1.5.78 [Password]",
+            "Game.Name.v1.2.PASSWORDED-GRP",
+            "Jeu (mot de passe dans le fichier)",
+            "Juego [Contraseña]",
+            "Spiel.Passwort.Inside-GRP",
+            "Game PW Protected",
+        ] {
+            assert!(parse_release_name(name).password_protected, "{name}");
+        }
+        let parsed = parse_release_name("Game.Name.Password-GRP");
+        assert_eq!(parsed.title, "Game Name");
+        for name in [
+            "Hollow.Knight.v1.5.78-GOG",
+            "Passage [FitGirl Repack]",
+            "Pass the Pigs",
+        ] {
+            assert!(!parse_release_name(name).password_protected, "{name}");
+        }
     }
 
     #[test]

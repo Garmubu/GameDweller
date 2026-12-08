@@ -141,6 +141,8 @@ pub struct AppSettings {
     pub setup_completed: bool,
     /// Shape of the game cards (landscape, also for installations updated from 0.2.x).
     pub game_card_layout: CardLayout,
+    /// Search results that are password-protected archives are hidden.
+    pub hide_protected_releases: bool,
 }
 
 impl Default for AppSettings {
@@ -159,6 +161,7 @@ impl Default for AppSettings {
             path_mappings: Vec::new(),
             setup_completed: false,
             game_card_layout: CardLayout::Landscape,
+            hide_protected_releases: false,
         }
     }
 }

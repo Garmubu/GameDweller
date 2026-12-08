@@ -33,6 +33,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   executable is found, the report lists the files obtained and "Choose the executable"
   runs the test again with the chosen program.
   The table of the security reports is rebuilt by migration `0006` to accept it.
+- Password-protected releases: "Protected (probable)" / "Protected (confirmed)" label on
+  search results, downloads and in the Activity, from the release name, a password note
+  in the torrent or an encrypted archive found by the static analysis. Protected releases
+  seen before are labelled again in the next searches; "Hide protected releases" in the
+  search window (saved) and protected releases listed after the others of equal
+  relevance.
+- Password of a protected archive: the test and the installation ask for it (with the
+  note of the download, when there is one); the archives are extracted with it and the
+  extracted files analysed before anything is run. "Wrong password" can be retried
+  without limit. The password is kept in the Windows Credential Manager until the
+  download is deleted, and given to the isolated test through a file deleted at once.
 
 ### Changed
 
@@ -60,6 +71,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `network_indicator`, `network_system_tool`, `network_temp_program` and
   `network_then_execute` added; `dns_query`, `network_connection` and `internet_blocked`
   now only apply to programs outside the game.
+- Security: a password-protected archive is no longer judged "Suspicious" (rule
+  `encrypted_archive` now informational, `password_archive` removed); an archive that
+  cannot be read stays "Suspicious" (`unreadable_archive`). Downloads flagged by the
+  former `password_archive` finding are labelled "Protected (probable)".
 
 ### Fixed
 

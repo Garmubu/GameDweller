@@ -38,6 +38,8 @@ pub struct Release {
     /// Risk indicators computed before download.
     pub risk_flags: Value,
     pub relevance: Option<f64>,
+    /// `probable` or `confirmed` for a password-protected archive.
+    pub protection: Option<String>,
     pub created_at: i64,
 }
 
@@ -63,6 +65,7 @@ struct ReleaseRow {
     parsed: String,
     risk_flags: String,
     relevance: Option<f64>,
+    protection: Option<String>,
     created_at: i64,
 }
 
@@ -90,6 +93,7 @@ impl From<ReleaseRow> for Release {
             parsed: serde_json::from_str(&row.parsed).unwrap_or(Value::Null),
             risk_flags: serde_json::from_str(&row.risk_flags).unwrap_or(Value::Array(vec![])),
             relevance: row.relevance,
+            protection: row.protection,
             created_at: row.created_at,
         }
     }
@@ -98,7 +102,8 @@ impl From<ReleaseRow> for Release {
 const SELECT: &str = "SELECT r.id, r.game_id, r.indexer_id, i.name AS indexer_name, r.guid, \
      r.title, r.size, r.seeders, r.leechers, r.info_hash, r.link, r.magnet, r.published_at, \
      r.version, r.languages, r.release_type, r.release_group, r.parsed, r.risk_flags, \
-     r.relevance, r.created_at FROM releases r LEFT JOIN indexers i ON i.id = r.indexer_id";
+     r.relevance, r.protection, r.created_at FROM releases r \
+     LEFT JOIN indexers i ON i.id = r.indexer_id";
 
 /// A release to store.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -120,6 +125,7 @@ pub struct NewRelease {
     pub parsed: Value,
     pub risk_flags: Value,
     pub relevance: Option<f64>,
+    pub protection: Option<String>,
 }
 
 /// Stores the results of a search (updating releases already known by guid) and returns
@@ -136,9 +142,9 @@ pub async fn save_search_results(
         let id = sqlx::query_scalar::<_, i64>(
             "INSERT INTO releases (game_id, indexer_id, guid, title, size, seeders, leechers, \
              info_hash, link, magnet, published_at, version, languages, release_type, \
-             release_group, parsed, risk_flags, relevance, created_at) \
+             release_group, parsed, risk_flags, relevance, protection, created_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19) \
+             ?18, ?19, ?20) \
              ON CONFLICT (game_id, guid) DO UPDATE SET indexer_id = excluded.indexer_id, \
              title = excluded.title, size = excluded.size, seeders = excluded.seeders, \
              leechers = excluded.leechers, info_hash = COALESCE(excluded.info_hash, info_hash), \
@@ -146,7 +152,9 @@ pub async fn save_search_results(
              published_at = excluded.published_at, version = excluded.version, \
              languages = excluded.languages, release_type = excluded.release_type, \
              release_group = excluded.release_group, parsed = excluded.parsed, \
-             risk_flags = excluded.risk_flags, relevance = excluded.relevance \
+             risk_flags = excluded.risk_flags, relevance = excluded.relevance, \
+             protection = CASE WHEN protection = 'confirmed' THEN protection \
+             ELSE COALESCE(excluded.protection, protection) END \
              RETURNING id",
         )
         .bind(game_id)
@@ -167,6 +175,7 @@ pub async fn save_search_results(
         .bind(release.parsed.to_string())
         .bind(release.risk_flags.to_string())
         .bind(release.relevance)
+        .bind(&release.protection)
         .bind(now)
         .fetch_one(&mut *tx)
         .await?;
@@ -179,6 +188,24 @@ pub async fn save_search_results(
         releases.push(get(db, id).await?);
     }
     Ok(releases)
+}
+
+/// Labels a release as a password-protected archive (a confirmed protection is never
+/// lowered).
+pub async fn set_protection(
+    db: &Database,
+    id: i64,
+    protection: crate::protected_releases::Protection,
+) -> CoreResult<()> {
+    sqlx::query(
+        "UPDATE releases SET protection = \
+         CASE WHEN protection = 'confirmed' THEN protection ELSE ?1 END WHERE id = ?2",
+    )
+    .bind(protection.as_str())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    Ok(())
 }
 
 pub async fn get(db: &Database, id: i64) -> CoreResult<Release> {
@@ -334,6 +361,7 @@ mod tests {
             parsed: Value::Null,
             risk_flags: Value::Null,
             relevance: None,
+            protection: None,
             created_at: 0,
         };
         let json = serde_json::to_string(&release).unwrap();

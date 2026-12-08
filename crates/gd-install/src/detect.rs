@@ -134,7 +134,7 @@ fn is_split_part(name: &str, kind: &str) -> bool {
 }
 
 /// First volume of a multi-volume archive, or the archive itself.
-fn is_first_volume(name: &str) -> bool {
+pub fn is_first_volume(name: &str) -> bool {
     let lower = name.to_lowercase();
     let ext = lower.rsplit('.').next().unwrap_or("");
     let numeric_ext = ext.len() == 3 && ext.chars().all(|c| c.is_ascii_digit());

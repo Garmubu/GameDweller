@@ -129,6 +129,9 @@ export const downloadsApi = {
   forGame: (gameId: number) => call<Download[]>('downloads_for_game', { gameId }),
   remove: (id: number, removeFromClient: boolean, deleteFiles: boolean) =>
     call<void>('download_remove', { id, removeFromClient, deleteFiles }),
+  /** Checks the password of a protected download; returns the report of the extracted files. */
+  unlock: (id: number, password: string) => call<number>('downloads_unlock', { id, password }),
+  passwordNote: (id: number) => call<string | null>('downloads_password_note', { id }),
 };
 
 export const securityApi = {

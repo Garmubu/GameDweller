@@ -4,6 +4,7 @@ use std::time::Duration;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::games::{self, GameStatus, ReleaseState};
 use gd_core::indexers;
+use gd_core::protected_releases::{self, Protection};
 use gd_core::releases::{self, NewRelease, Release};
 use gd_core::time::now_ms;
 use gd_indexers::links::redact_api_key;
@@ -159,6 +160,10 @@ pub async fn search_releases(
         .collect();
     let median = median_size(&full_game_sizes);
     let now = now_ms();
+    // Releases already found protected (password note, encrypted archive).
+    let known_protected = protected_releases::list(&state.db)
+        .await
+        .unwrap_or_default();
 
     let new_releases: Vec<NewRelease> = analysed
         .into_iter()
@@ -178,6 +183,14 @@ pub async fn search_releases(
                 .info_hash
                 .clone()
                 .or_else(|| item.magnet.as_deref().and_then(magnet_info_hash));
+            let protection = protected_releases::protection_of(
+                &known_protected,
+                info_hash.as_deref(),
+                &item.title,
+                Some(indexer_id),
+            )
+            .or(parsed.password_protected.then_some(Protection::Probable))
+            .map(|protection| protection.as_str().to_owned());
             NewRelease {
                 indexer_id: Some(indexer_id),
                 guid: item.guid.clone(),
@@ -203,6 +216,7 @@ pub async fn search_releases(
                 parsed: serde_json::to_value(&parsed).unwrap_or_default(),
                 risk_flags: serde_json::to_value(&risks).unwrap_or_default(),
                 relevance: Some((score * 100.0).round() / 100.0),
+                protection,
             }
         })
         .collect();

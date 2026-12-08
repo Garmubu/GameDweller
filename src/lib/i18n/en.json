@@ -180,7 +180,11 @@
       "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them."
     },
     "install_no_executable": "No executable was found after the installation.",
-    "install_iso_sandbox": "A disc image cannot be tested in the sandbox."
+    "install_iso_sandbox": "A disc image cannot be tested in the sandbox.",
+    "install_wrong_password": "Wrong password.",
+    "unlock": {
+      "not_protected": "No password-protected archive was found in this download."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -380,7 +384,8 @@
       "risks": "Risks"
     },
     "download": "Download",
-    "paused": "paused"
+    "paused": "paused",
+    "hideProtected": "Hide protected releases ({count})"
   },
   "releaseType": {
     "full": "Full game",
@@ -402,7 +407,6 @@
     "recent_untrusted": "Published {hours} h ago on an indexer that is not marked as trusted.",
     "dangerous_extension": "Dangerous file excluded from the download: {path}",
     "double_extension": "Double extension (disguised file) excluded from the download: {path}",
-    "password_archive": "Lone archive shipped with a “password” ({path}): a common trick to hide malware from antivirus software.",
     "no_game_content": "No installer or game data in this torrent."
   },
   "riskShort": {
@@ -413,7 +417,6 @@
     "recent_untrusted": "Recent",
     "dangerous_extension": "Dangerous file",
     "double_extension": "Double extension",
-    "password_archive": "Password",
     "no_game_content": "Content"
   },
   "indexers": {
@@ -594,7 +597,7 @@
     "disguised_executable": "Program disguised as a document or media file: {path}",
     "tiny_release": "Tiny content ({size}) for a game, containing an executable.",
     "size_mismatch": "The downloaded content ({size}) is much smaller than the announced size ({declared}).",
-    "encrypted_archive": "Password-protected archive: its content cannot be analysed ({path}).",
+    "encrypted_archive": "Password-protected archive: {path}. Content not analysed: protected archive (analysed once the password is entered).",
     "packed_executable": "Packed or protected executable ({packers}): {path}",
     "high_entropy_code": "Encrypted or compressed executable code (sections {sections}): {path}",
     "signature_tampered": "Invalid digital signature: the file was modified after being signed ({path}).",
@@ -602,7 +605,8 @@
     "signature_untrusted": "Signed with an untrusted certificate ({path}).",
     "signature_expired": "Expired signature ({path}).",
     "unsigned_executable": "Unsigned executable: {path}",
-    "defender_threat": "Microsoft Defender detected: {threats}"
+    "defender_threat": "Microsoft Defender detected: {threats}",
+    "unreadable_archive": "Unreadable archive ({path}): {error}. This is not a proven protection."
   },
   "install": {
     "section": "Installation",
@@ -873,7 +877,8 @@
       "library_scan": "Games folder analysis: {added} added, {missing} missing, {unknown} not recognised",
       "sandbox_test_shortened": "Shortened isolated test of {release}: {verdict}",
       "sandbox_test_incomplete": "Incomplete isolated test of {release}: {reason}",
-      "installation_dropped": "{title} installed; links left out: {files}"
+      "installation_dropped": "{title} installed; links left out: {files}",
+      "release_protected": "{release}: {protection}"
     }
   },
   "catalog": {
@@ -1021,5 +1026,20 @@
     "layout": "Game cards",
     "landscape": "Landscape",
     "portrait": "Portrait"
+  },
+  "protection": {
+    "probable": "Protected (probable)",
+    "confirmed": "Protected (confirmed)",
+    "help": "This release is a password-protected archive. A password will be asked at installation. Protected releases are often fakes: check where the password comes from.",
+    "title": "Archive password",
+    "required": "The archive is protected by a password. Enter it to analyse its content before the test and the installation.",
+    "enter": "Enter the password",
+    "analysisHelp": "The archive is extracted into a temporary folder and the extracted files get a static analysis. The password is kept in the Windows Credential Manager until the download is deleted.",
+    "openNote": "Open the note",
+    "password": "Password",
+    "checking": "Extracting and analysing the files…",
+    "unlock": "Confirm",
+    "unlocked": "Archive extracted",
+    "unlockedHelp": "Analysis of the files extracted from the protected archive, after the password was entered."
   }
 }

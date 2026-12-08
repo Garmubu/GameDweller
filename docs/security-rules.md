@@ -44,8 +44,9 @@ unnoticed.
   very recent upload on an untrusted indexer (risk indicators shown before sending).
 - File list (from the `.torrent` or the client): dangerous extensions (`.scr`, `.lnk`,
   `.bat`, `.cmd`, `.vbs`, `.js`, `.ps1`, `.hta`, `.pif`, `.com`) and double extensions
-  are excluded from the transfer (priority 0); a lone password-protected archive with a
-  "password" text file and releases without installer or game data are flagged.
+  are excluded from the transfer (priority 0); releases without installer or game data are
+  flagged. An archive accompanied only by side files and a note whose name speaks of a
+  password labels the release "Protected (probable)" (see below).
 
 ## Static analysis (after the download)
 
@@ -53,9 +54,34 @@ Authenticode signature (`WinVerifyTrust`), PE analysis (known packer sections, a
 entropy of executable code), programs disguised as documents, tiny or truncated content,
 password-protected archives, Microsoft Defender scan when it is the active antivirus.
 Rule identifiers: `disguised_executable`, `tiny_release`, `size_mismatch`,
-`encrypted_archive`, `packed_executable`, `high_entropy_code`, `signature_tampered`,
-`signature_revoked`, `signature_expired`, `signature_untrusted`, `unsigned_executable`
-(info), `defender_threat` (critical).
+`encrypted_archive` (info: a password-protected archive labels the release "Protected"),
+`unreadable_archive` (medium: damaged or unexpected archive), `packed_executable`,
+`high_entropy_code`, `signature_tampered`, `signature_revoked`, `signature_expired`,
+`signature_untrusted`, `unsigned_executable` (info), `defender_threat` (critical).
+
+## Password-protected releases
+
+A password-protected archive is neither blocked nor judged malicious: the release is
+labelled "Protected" and the user decides. Protected releases are often fakes (the
+password is sold, or hides a program that antivirus software cannot scan), so the label
+tells the user that a password will be asked and to check where it comes from.
+
+- **Label**: "Protected (probable)" when the release name speaks of a password
+  (`release_name.rs`) or when the torrent holds only archives, side files and a password
+  note (`file_rules.rs`); "Protected (confirmed)" when the static analysis finds an
+  encrypted ZIP, 7z or RAR archive. A confirmed label is never lowered.
+- **Memory**: labelled releases are recorded in `protected_releases` (info hash, title,
+  indexer, source); a search result with the same info hash, or the same title on the same
+  indexer, is labelled at once. "Hide protected releases" in the search window is saved in
+  the settings; protected releases come after the others of equal relevance.
+- **Password**: the test and the installation of a confirmed protected download ask for
+  the password first. The archives are extracted with it into a temporary folder of the
+  games folder, the extracted files get a static analysis (report "Archive extracted"),
+  then the folder is deleted. A wrong password shows "Wrong password" and can be typed
+  again without limit. The password is kept in the Windows Credential Manager
+  (`download.<id>.archive_password`) for the test and the installation, and deleted with
+  the download or the game; it is never written in a log, a report or a command line
+  (`gd-probe` reads it from a file of the work folder and deletes the file at once).
 
 ## Isolated test (Sandboxie)
 

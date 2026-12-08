@@ -180,7 +180,11 @@
       "downloads": "El cliente torrent descarga en {detail}: la carpeta de juegos no debe contener las descargas ni estar dentro de ellas."
     },
     "install_no_executable": "No se encontró ningún ejecutable tras la instalación.",
-    "install_iso_sandbox": "No se puede probar una imagen de disco en la caja de arena."
+    "install_iso_sandbox": "No se puede probar una imagen de disco en la caja de arena.",
+    "install_wrong_password": "Contraseña incorrecta.",
+    "unlock": {
+      "not_protected": "No se ha encontrado ningún archivo comprimido protegido con contraseña en esta descarga."
+    }
   },
   "settings": {
     "title": "Ajustes",
@@ -380,7 +384,8 @@
       "risks": "Riesgos"
     },
     "download": "Descargar",
-    "paused": "en pausa"
+    "paused": "en pausa",
+    "hideProtected": "Ocultar las releases protegidas ({count})"
   },
   "releaseType": {
     "full": "Juego completo",
@@ -402,7 +407,6 @@
     "recent_untrusted": "Publicado hace {hours} h en un indexador que no está marcado como de confianza.",
     "dangerous_extension": "Archivo peligroso excluido de la descarga: {path}",
     "double_extension": "Doble extensión (archivo disfrazado) excluida de la descarga: {path}",
-    "password_archive": "Archivo comprimido solitario acompañado de una «contraseña» ({path}): un truco habitual para ocultar programas maliciosos a los antivirus.",
     "no_game_content": "Ningún instalador ni dato del juego en este torrent."
   },
   "riskShort": {
@@ -413,7 +417,6 @@
     "recent_untrusted": "Reciente",
     "dangerous_extension": "Archivo peligroso",
     "double_extension": "Doble extensión",
-    "password_archive": "Contraseña",
     "no_game_content": "Contenido"
   },
   "indexers": {
@@ -594,7 +597,7 @@
     "disguised_executable": "Programa disfrazado de documento o archivo multimedia: {path}",
     "tiny_release": "Contenido diminuto ({size}) para un juego, que contiene un ejecutable.",
     "size_mismatch": "El contenido descargado ({size}) es mucho más pequeño que el tamaño anunciado ({declared}).",
-    "encrypted_archive": "Archivo comprimido protegido con contraseña: no se puede analizar su contenido ({path}).",
+    "encrypted_archive": "Archivo comprimido protegido con contraseña: {path}. Contenido no analizado: archivo protegido (se analiza tras introducir la contraseña).",
     "packed_executable": "Ejecutable empaquetado o protegido ({packers}): {path}",
     "high_entropy_code": "Código ejecutable cifrado o comprimido (secciones {sections}): {path}",
     "signature_tampered": "Firma digital no válida: el archivo se modificó después de firmarse ({path}).",
@@ -602,7 +605,8 @@
     "signature_untrusted": "Firmado con un certificado no fiable ({path}).",
     "signature_expired": "Firma caducada ({path}).",
     "unsigned_executable": "Ejecutable sin firmar: {path}",
-    "defender_threat": "Microsoft Defender ha detectado: {threats}"
+    "defender_threat": "Microsoft Defender ha detectado: {threats}",
+    "unreadable_archive": "Archivo comprimido ilegible ({path}): {error}. No es una protección comprobada."
   },
   "install": {
     "section": "Instalación",
@@ -873,7 +877,8 @@
       "library_scan": "Análisis de la carpeta de juegos: {added} añadidos, {missing} desaparecidos, {unknown} no reconocidos",
       "sandbox_test_shortened": "Prueba aislada acortada de {release}: {verdict}",
       "sandbox_test_incomplete": "Prueba aislada incompleta de {release}: {reason}",
-      "installation_dropped": "{title} instalado; enlaces descartados: {files}"
+      "installation_dropped": "{title} instalado; enlaces descartados: {files}",
+      "release_protected": "{release}: {protection}"
     }
   },
   "catalog": {
@@ -1021,5 +1026,20 @@
     "layout": "Presentación de los juegos",
     "landscape": "Horizontal",
     "portrait": "Vertical"
+  },
+  "protection": {
+    "probable": "Protegido (probable)",
+    "confirmed": "Protegido (confirmado)",
+    "help": "Esta release es un archivo comprimido protegido con contraseña. Se le pedirá una contraseña en la instalación. Las releases protegidas suelen ser falsas: compruebe el origen de la contraseña.",
+    "title": "Contraseña del archivo comprimido",
+    "required": "El archivo comprimido está protegido con contraseña. Introdúzcala para analizar su contenido antes de la prueba y de la instalación.",
+    "enter": "Introducir la contraseña",
+    "analysisHelp": "El archivo comprimido se extrae en una carpeta temporal y los archivos extraídos reciben un análisis estático. La contraseña se guarda en el Administrador de credenciales de Windows hasta que se elimine la descarga.",
+    "openNote": "Abrir la nota",
+    "password": "Contraseña",
+    "checking": "Extrayendo y analizando los archivos…",
+    "unlock": "Confirmar",
+    "unlocked": "Archivo comprimido extraído",
+    "unlockedHelp": "Análisis de los archivos extraídos del archivo comprimido protegido, tras introducir la contraseña."
   }
 }
