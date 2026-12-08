@@ -1559,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "gamedweller"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-clients",
  "gd-common",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "gd-clients"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "async-trait",
  "gd-common",
@@ -1605,14 +1605,14 @@ dependencies = [
 
 [[package]]
 name = "gd-common"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "windows 0.61.3",
 ]
 
 [[package]]
 name = "gd-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-common",
  "keyring",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "gd-indexers"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "encoding_rs",
  "fancy-regex",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "gd-install"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-common",
  "goblin",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "gd-metadata"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-core",
  "reqwest 0.12.28",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "gd-monitor"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ferrisetw",
  "gd-common",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "gd-probe"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "gd-common",
@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "gd-sandbox"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-common",
  "serde",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "gd-security"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "gd-common",
  "goblin",

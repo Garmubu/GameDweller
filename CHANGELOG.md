@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-08
+
 ### Added
 
 - Isolated test: "Finish the test now" button during the installation and the execution
@@ -272,7 +274,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Garmubu/GameDweller/releases/tag/v0.1.0
