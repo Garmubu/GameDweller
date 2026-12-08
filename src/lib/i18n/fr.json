@@ -167,7 +167,9 @@
       "not_a_game": "Ce produit n'est pas un jeu : il ne peut pas être ajouté à la bibliothèque.",
       "already_installed": "Ce jeu est déjà installé dans {detail}.",
       "folder_missing": "Le dossier {detail} n'existe plus.",
-      "scan_timeout": "L'analyse du dossier des jeux a pris trop de temps et a été arrêtée."
+      "scan_timeout": "L'analyse du dossier des jeux a pris trop de temps et a été arrêtée.",
+      "download_running": "Un téléchargement de ce jeu est en cours : mettez-le en pause ou supprimez-le d'abord.",
+      "test_running": "Un test isolé de ce jeu est en cours : attendez sa fin ou annulez-le d'abord."
     },
     "folder": {
       "unreadable": "Le chemin contient un caractère illisible ({detail}) : choisissez de nouveau le dossier.",
@@ -178,7 +180,8 @@
       "data_folder": "{detail} contient les données de GameDweller ou se trouve dedans : choisissez un autre dossier, par exemple D:\\Jeux.",
       "program_folder": "{detail} est le dossier du programme GameDweller : choisissez un autre dossier, par exemple D:\\Jeux.",
       "downloads": "Le client torrent télécharge dans {detail} : le dossier des jeux ne doit ni contenir les téléchargements ni se trouver dedans.",
-      "games_folder": "{detail} est le dossier des jeux ou le contient : il n'est jamais supprimé."
+      "games_folder": "{detail} est le dossier des jeux ou le contient : il n'est jamais supprimé.",
+      "outside_download": "{detail} n'est pas dans le dossier de téléchargement de son torrent : il n'est pas supprimé."
     },
     "install_no_executable": "Aucun exécutable trouvé après l'installation.",
     "install_iso_sandbox": "Impossible de tester une image disque dans le bac à sable.",
@@ -274,7 +277,8 @@
     "installed": "Installé",
     "error": "Erreur",
     "upcoming": "Pas encore sorti",
-    "released": "Sorti, à télécharger"
+    "released": "Sorti, à télécharger",
+    "removal_incomplete": "Suppression incomplète"
   },
   "discover": {
     "title": "Découvrir",
@@ -339,9 +343,6 @@
     "refreshMetadata": "Actualiser les informations",
     "refreshed": "Informations du jeu actualisées.",
     "remove": "Retirer de la bibliothèque",
-    "removeTitle": "Retirer ce jeu ?",
-    "removeMessage": "{title} sera retiré de la bibliothèque avec son historique de recherches et de téléchargements.\nLes fichiers déjà téléchargés ou installés ne sont pas supprimés.",
-    "removed": "{title} a été retiré de la bibliothèque.",
     "unreleased": "Disponible à partir de la sortie du jeu",
     "unreleasedHint": "GameDweller vérifie la date de sortie chaque jour et vous préviendra quand le jeu sera sorti.",
     "releasedHint": "Le jeu est sorti : lancez la recherche pour choisir une release.",
@@ -888,7 +889,8 @@
       "installation_dropped": "{title} installé ; liens écartés : {files}",
       "release_protected": "{release} : {protection}",
       "uninstallation": "{title} désinstallé ({size} libérés)",
-      "uninstaller_failed": "Échec du désinstalleur de {title} : {error}. Le dossier du jeu est supprimé directement."
+      "uninstaller_failed": "Échec du désinstalleur de {title} : {error}. Le dossier du jeu est supprimé directement.",
+      "game_removed_deleted": "{title} retiré et supprimé du PC ({size} libérés)"
     }
   },
   "catalog": {
@@ -1067,5 +1069,20 @@
     "more": "… et {count, plural, one {# autre} other {# autres}}",
     "retry": "Réessayer",
     "done": "{title} désinstallé ({size} libérés)"
+  },
+  "removal": {
+    "title": "Retirer {title} et le supprimer du PC ?",
+    "intro": "Seront supprimés :",
+    "installed": "Le jeu installé (dossier)",
+    "downloads": "{count, plural, one {Les fichiers téléchargés et le torrent dans le client} other {Les fichiers de # téléchargements et leurs torrents dans le client}}",
+    "history": "L'historique du jeu dans GameDweller (recherches, tests, rapports)",
+    "final": "La suppression ne peut pas être annulée.",
+    "running": "Suppression en cours…",
+    "action": "Retirer et supprimer",
+    "done": "{title} retiré et supprimé du PC ({size} libérés)",
+    "incomplete": "Suppression incomplète de {title} : le jeu reste dans la bibliothèque avec ce qui n'a pas pu être supprimé.",
+    "torrentInClient": "Le client torrent est injoignable : les fichiers de {name} sont supprimés, mais le torrent reste à retirer dans le client.",
+    "left": "Suppression incomplète : {count, plural, one {# élément reste} other {# éléments restent}} sur le disque ou dans le client torrent.",
+    "torrentLeft": "Torrent {name} (client injoignable, emplacement des fichiers inconnu)"
   }
 }

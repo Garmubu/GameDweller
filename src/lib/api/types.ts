@@ -224,8 +224,41 @@ export interface Game {
   releaseState: ReleaseState | null;
   /** Set for an installed game. */
   install: InstallFlags | null;
+  /** Set when the removal of the game from the computer is incomplete. */
+  removal: RemovalLeft | null;
   addedAt: number;
   updatedAt: number;
+}
+
+/** What an incomplete removal of a game from the computer left. */
+export interface RemovalLeft {
+  /** Files that could not be deleted (the first ones). */
+  files: string[];
+  fileCount: number;
+  /** Torrents that the client could not remove and whose files are not known locally. */
+  torrents: string[];
+}
+
+/** Downloaded files of a game, before they are deleted. */
+export interface DownloadedFiles {
+  name: string;
+  path: string | null;
+  size: number;
+}
+
+/** What removing a game will delete from the computer. */
+export interface RemovalPreview {
+  installation: InstalledFolder | null;
+  downloads: DownloadedFiles[];
+}
+
+export interface RemovalOutcome {
+  /** The game left the library; otherwise `left` says what remains. */
+  removed: boolean;
+  freed: number;
+  left: RemovalLeft;
+  /** Torrents that stay in the client (unreachable); their files were deleted. */
+  torrentsInClient: string[];
 }
 
 export interface InstallFlags {
@@ -685,8 +718,8 @@ export interface InstallationView extends Installation {
   running: boolean;
 }
 
-/** What the uninstallation of a game will delete. */
-export interface UninstallPreview {
+/** Folder of an installed game, before it is deleted. */
+export interface InstalledFolder {
   path: string;
   /** Size of the folder, in bytes. */
   size: number;
@@ -694,6 +727,10 @@ export interface UninstallPreview {
   inGamesFolder: boolean;
   /** Installer whose uninstaller runs first (`inno_setup`, `nsis`, `msi`). */
   uninstaller: string | null;
+}
+
+/** What the uninstallation of a game will delete. */
+export interface UninstallPreview extends InstalledFolder {
   /** A completed download is kept: the game can be installed again without downloading. */
   downloadKept: boolean;
 }

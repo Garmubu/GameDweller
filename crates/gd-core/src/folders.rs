@@ -32,6 +32,8 @@ pub enum FolderError {
     Downloads(String),
     #[error("{0} is the games folder or contains it: it is never deleted")]
     GamesFolder(String),
+    #[error("{0} is not inside the download folder of its torrent: it is not deleted")]
+    OutsideDownload(String),
 }
 
 impl FolderError {
@@ -46,6 +48,7 @@ impl FolderError {
             FolderError::ProgramFolder(_) => "folder.program_folder",
             FolderError::Downloads(_) => "folder.downloads",
             FolderError::GamesFolder(_) => "folder.games_folder",
+            FolderError::OutsideDownload(_) => "folder.outside_download",
         }
     }
 
@@ -60,7 +63,8 @@ impl FolderError {
             | FolderError::DataFolder(path)
             | FolderError::ProgramFolder(path)
             | FolderError::Downloads(path)
-            | FolderError::GamesFolder(path) => path.clone(),
+            | FolderError::GamesFolder(path)
+            | FolderError::OutsideDownload(path) => path.clone(),
         }
     }
 }
@@ -211,44 +215,63 @@ pub fn within(path: &Path, parent: &Path) -> bool {
     !parent.is_empty() && path.len() >= parent.len() && path[..parent.len()] == parent[..]
 }
 
-/// Checks a games folder. The folder may not exist yet.
-pub fn check_games_folder(folder: &str, context: &FolderContext) -> Result<(), FolderError> {
-    let text = folder.trim();
+/// Refuses a path that cannot be read, that is not absolute or that goes up with `..`
+/// (resolved only for folders that exist, so it could leave the folders it is compared
+/// with).
+fn absolute(text: &str) -> Result<&Path, FolderError> {
     if text.contains('\u{FFFD}') {
         return Err(FolderError::Unreadable(text.to_owned()));
     }
     let given = Path::new(text);
-    if text.is_empty() || !given.is_absolute() {
+    if text.is_empty()
+        || !given.is_absolute()
+        || given
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+    {
         return Err(FolderError::Relative(text.to_owned()));
     }
-    let path = real_path(given);
+    Ok(given)
+}
+
+/// Refuses the root of the system disk, the system and user folders, the data and the
+/// program folders of GameDweller. `path` is `given` with its links resolved.
+fn check_protected(path: &Path, given: &Path, context: &FolderContext) -> Result<(), FolderError> {
     let shown = path.display().to_string();
     if let Some(drive) = &context.system_drive
-        && same_path(&path, &real_path(drive))
+        && same_path(path, &real_path(drive))
     {
         return Err(FolderError::SystemDrive(shown));
     }
     for system in &context.system_folders {
-        if within(&path, &real_path(system)) || within(given, system) {
+        if within(path, &real_path(system)) || within(given, system) {
             return Err(FolderError::SystemFolder(shown));
         }
     }
     for exact in &context.exact_folders {
-        if same_path(&path, &real_path(exact)) {
+        if same_path(path, &real_path(exact)) {
             return Err(FolderError::TooBroad(shown));
         }
     }
     if let Some(data) = &context.data_dir {
         let data = real_path(data);
-        if within(&path, &data) || within(&data, &path) {
+        if within(path, &data) || within(&data, path) {
             return Err(FolderError::DataFolder(shown));
         }
     }
     if let Some(program) = &context.program_dir
-        && same_path(&path, &real_path(program))
+        && same_path(path, &real_path(program))
     {
         return Err(FolderError::ProgramFolder(shown));
     }
+    Ok(())
+}
+
+/// Checks a games folder. The folder may not exist yet.
+pub fn check_games_folder(folder: &str, context: &FolderContext) -> Result<(), FolderError> {
+    let given = absolute(folder.trim())?;
+    let path = real_path(given);
+    check_protected(&path, given, context)?;
     if let Some(downloads) = context
         .downloads
         .as_deref()
@@ -289,6 +312,28 @@ pub fn check_removal(
         return Err(FolderError::ProgramFolder(shown));
     }
     Ok(within(&path, &games))
+}
+
+/// Checks downloaded files before they are deleted by GameDweller (when the torrent client
+/// cannot do it): strictly inside the download folder of their torrent (`save_path`), and
+/// none of the protected folders nor a folder containing the games folder.
+pub fn check_download_removal(
+    content: &Path,
+    save_path: &Path,
+    games_folder: &Path,
+    context: &FolderContext,
+) -> Result<(), FolderError> {
+    let given = absolute(content.to_str().unwrap_or("\u{FFFD}"))?;
+    let path = real_path(given);
+    let save = real_path(save_path);
+    let shown = path.display().to_string();
+    if !save_path.is_absolute() || !within(&path, &save) || same_path(&path, &save) {
+        return Err(FolderError::OutsideDownload(shown));
+    }
+    if within(&real_path(games_folder), &path) {
+        return Err(FolderError::GamesFolder(shown));
+    }
+    check_protected(&path, given, context)
 }
 
 #[cfg(test)]
@@ -436,5 +481,42 @@ mod tests {
             Err("folder.program_folder")
         );
         assert_eq!(code(PathBuf::from("Jeux")), Err("folder.relative"));
+    }
+
+    #[test]
+    fn downloaded_files_are_removed_only_inside_their_folder() {
+        let root = temp("download-removal");
+        let context = context(&root);
+        let games = root.join("Jeux");
+        let torrents = root.join("Torrents");
+        let code = |path: PathBuf, save: &Path| {
+            check_download_removal(&path, save, &games, &context).map_err(|e| e.code())
+        };
+        assert_eq!(code(torrents.join("Hades-GRP"), &torrents), Ok(()));
+        assert_eq!(code(torrents.join("hades.iso"), &torrents), Ok(()));
+        assert_eq!(
+            code(torrents.clone(), &torrents),
+            Err("folder.outside_download")
+        );
+        assert_eq!(
+            code(root.join("Autres").join("Hades-GRP"), &torrents),
+            Err("folder.outside_download")
+        );
+        assert_eq!(
+            code(torrents.join("..").join("Jeux"), &torrents),
+            Err("folder.relative")
+        );
+        assert_eq!(
+            code(root.join("Hades-GRP"), Path::new("Torrents")),
+            Err("folder.outside_download")
+        );
+        // A client downloading into the user folder: the user folder itself is refused.
+        let users = root.join("Users");
+        assert_eq!(code(users.join("alice"), &users), Err("folder.too_broad"));
+        assert_eq!(code(games.clone(), &root), Err("folder.games_folder"));
+        assert_eq!(
+            code(PathBuf::from("Hades-GRP"), &torrents),
+            Err("folder.relative")
+        );
     }
 }

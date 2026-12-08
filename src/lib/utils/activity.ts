@@ -39,8 +39,15 @@ export function describeActivity(
   const code = text(data, 'code');
   const verdict = text(data, 'verdict');
   switch (event.kind) {
-    case 'game_added':
     case 'game_removed':
+      if (data?.deleted === true) {
+        return t('activity.message.game_removed_deleted', {
+          title,
+          size: formatBytes(Number(text(data, 'freed') ?? 0), locale),
+        });
+      }
+      return title ? t('activity.message.game_removed', { title }) : event.message;
+    case 'game_added':
     case 'game_launched':
     case 'game_released':
       return title ? t(`activity.message.${event.kind}`, { title }) : event.message;

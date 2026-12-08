@@ -14,6 +14,7 @@ mod launcher;
 mod locale;
 mod logging;
 mod protection;
+mod removal;
 mod sandbox;
 mod scan;
 mod state;
@@ -82,6 +83,7 @@ pub fn run() {
             commands::library::library_list,
             commands::library::library_get,
             commands::library::library_genres,
+            commands::library::library_remove_preview,
             commands::library::library_remove,
             commands::library::library_refresh_metadata,
             commands::library::library_scan_start,
