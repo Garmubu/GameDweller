@@ -71,6 +71,11 @@ sandbox test needs `gd-probe.exe` next to the application: `cargo build -p gd-pr
 `cargo run -p gd-indexers --example catalog_probe -- "Portal 2" thepiratebay` downloads the
 definition catalog and runs a search on some sites, with the engine debug logs.
 
+The checks also run on Linux (the application itself runs on Windows only) once the Tauri
+libraries are installed: `apt install libwebkit2gtk-4.1-dev libgtk-3-dev
+libayatana-appindicator3-dev librsvg2-dev`. The code behind `#[cfg(windows)]` is then not
+compiled: only the CI checks it.
+
 ## Rules that every change follows
 
 - **No `unwrap()` or `expect()`** outside tests (denied by Clippy). Return typed errors with

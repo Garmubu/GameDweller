@@ -4,6 +4,8 @@
 //! Missing keys fall back to their default value, so new settings never require a
 //! migration.
 
+use std::path::MAIN_SEPARATOR_STR;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -86,7 +88,8 @@ pub struct PathMapping {
     pub local: String,
 }
 
-/// Applies the first mapping whose remote path starts `path`.
+/// Applies the first mapping whose remote path starts `path`; the rest of the path takes
+/// the separator of this system.
 pub fn map_local_path(path: &str, mappings: &[PathMapping]) -> String {
     for mapping in mappings {
         let remote = mapping.remote.trim();
@@ -100,11 +103,13 @@ pub fn map_local_path(path: &str, mappings: &[PathMapping]) -> String {
                 continue;
             }
             let local = mapping.local.trim().trim_end_matches(['/', '\\']);
-            let rest = rest.trim_start_matches(['/', '\\']).replace('/', "\\");
+            let rest = rest
+                .trim_start_matches(['/', '\\'])
+                .replace(['/', '\\'], MAIN_SEPARATOR_STR);
             return if rest.is_empty() {
                 local.to_owned()
             } else {
-                format!("{local}\\{rest}")
+                format!("{local}{MAIN_SEPARATOR_STR}{rest}")
             };
         }
     }
@@ -308,6 +313,7 @@ mod tests {
 
     #[test]
     fn path_mappings_translate_client_paths() {
+        let local = |parts: &[&str]| parts.join(MAIN_SEPARATOR_STR);
         let mappings = [
             PathMapping {
                 remote: "/downloads".into(),
@@ -320,12 +326,12 @@ mod tests {
         ];
         assert_eq!(
             map_local_path("/downloads/Game/setup.exe", &mappings),
-            "D:\\Torrents\\Game\\setup.exe"
+            local(&["D:\\Torrents", "Game", "setup.exe"])
         );
         assert_eq!(map_local_path("/downloads", &mappings), "D:\\Torrents");
         assert_eq!(
             map_local_path("\\\\nas\\share\\Game", &mappings),
-            "Z:\\Game"
+            local(&["Z:", "Game"])
         );
         // Not on a folder boundary, or not mapped: unchanged.
         assert_eq!(

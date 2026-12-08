@@ -50,16 +50,19 @@ pub fn parse_pid_list(output: &str) -> Vec<u32> {
         .collect()
 }
 
+#[cfg(windows)]
 fn command(program: &Path) -> Command {
+    use std::os::windows::process::CommandExt;
+    /// `CREATE_NO_WINDOW`.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        /// `CREATE_NO_WINDOW`.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    command.creation_flags(CREATE_NO_WINDOW);
     command
+}
+
+#[cfg(not(windows))]
+fn command(program: &Path) -> Command {
+    Command::new(program)
 }
 
 /// Waits for a child process with a time limit, collecting its output.
