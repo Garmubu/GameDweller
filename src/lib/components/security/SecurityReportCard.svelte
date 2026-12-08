@@ -9,6 +9,7 @@
   import { incompleteSentence } from '$lib/utils/testing';
 
   import DetectionList from './DetectionList.svelte';
+  import PasswordDialog from './PasswordDialog.svelte';
   import SandboxDetails from './SandboxReportDetails.svelte';
   import VerdictBadge from './VerdictBadge.svelte';
 
@@ -23,6 +24,7 @@
 
   let open = $state(false);
   let choosing = $state(false);
+  let askingPassword = $state(false);
 
   const staticDetails = $derived(
     report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
@@ -54,8 +56,10 @@
     );
   });
   const installedFiles = $derived(sandboxDetails?.probe?.installError?.files ?? []);
+  /** The test stopped on a password-protected archive. */
+  const passwordAsked = $derived(sandboxDetails?.probe?.installError?.code === 'install_password');
 
-  async function rerun(executable: string) {
+  async function rerun(executable?: string) {
     try {
       await testsApi.start(report.downloadId, executable);
       notify('success', t('test.queued'));
@@ -74,6 +78,7 @@
     <div class="flex flex-wrap items-center gap-3">
       <h3 class="text-sm font-semibold">{t(`security.kind.${report.kind}`)}</h3>
       <VerdictBadge verdict={report.verdict} kind={report.kind} />
+      {#if report.mode === 'unlocked'}<span class="chip" title={t('protection.unlockedHelp')}>{t('protection.unlocked')}</span>{/if}
       <span class="text-xs text-subtle">
         {formatDateTime(report.startedAt, getLocale())}{#if duration} · {duration}{/if}
       </span>
@@ -101,6 +106,8 @@
           <p>{incomplete}</p>
           {#if sandboxDetails?.incomplete === 'no_executable'}
             <button class="btn btn-sm" onclick={() => (choosing = true)}>{t('install.chooseExecutable')}</button>
+          {:else if passwordAsked}
+            <button class="btn btn-sm" onclick={() => (askingPassword = true)}>{t('protection.enter')}</button>
           {/if}
         </div>
       {/if}
@@ -200,4 +207,12 @@
 
 {#if installedFiles.length > 0}
   <ExecutableDialog open={choosing} testFiles={installedFiles} onchoose={rerun} onclose={() => (choosing = false)} />
+{/if}
+{#if passwordAsked}
+  <PasswordDialog
+    open={askingPassword}
+    downloadId={report.downloadId}
+    onclose={() => (askingPassword = false)}
+    onunlocked={() => rerun()}
+  />
 {/if}

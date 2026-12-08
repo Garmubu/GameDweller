@@ -40,6 +40,28 @@ pub struct InstallRequest {
     pub excluded: Vec<PathBuf>,
     /// Disc images are mounted. Not in the isolated test: a box cannot mount an image.
     pub mount_images: bool,
+    /// Password of the protected archives of the release.
+    pub password: Option<ArchivePassword>,
+}
+
+/// Password of an archive: never printed (`Debug` shows `***`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ArchivePassword(String);
+
+impl ArchivePassword {
+    pub fn new(password: impl Into<String>) -> Self {
+        Self(password.into())
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ArchivePassword {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("***")
+    }
 }
 
 /// Result of an installation.
@@ -200,8 +222,10 @@ fn step(
         InstallerKind::Zip | InstallerKind::SevenZip | InstallerKind::Rar => {
             let staging = request.work_dir.join(format!("extract-{depth}"));
             fsops::remove_dir(&staging);
-            let result = extract::extract(detected.kind, &detected.entry, &staging, observer)
-                .and_then(|()| process(request, &staging, true, depth + 1, observer, state));
+            let password = request.password.as_ref().map(ArchivePassword::expose);
+            let result =
+                extract::extract(detected.kind, &detected.entry, &staging, observer, password)
+                    .and_then(|()| process(request, &staging, true, depth + 1, observer, state));
             fsops::remove_dir(&staging);
             result
         }
@@ -300,6 +324,7 @@ mod tests {
             installer_timeout: None,
             excluded,
             mount_images: true,
+            password: None,
         }
     }
 
@@ -492,6 +517,44 @@ mod tests {
             matches!(error, InstallError::PasswordProtected(_)),
             "{error:?}"
         );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn extracts_protected_zip_with_its_password() {
+        let root = temp_dir("unlocked");
+        let download = root.join("download");
+        fs::create_dir_all(&download).unwrap();
+        let file = fs::File::create(download.join("locked.zip")).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let aes = || {
+            zip::write::SimpleFileOptions::default()
+                .with_aes_encryption(zip::AesMode::Aes256, "secret")
+        };
+        writer.start_file("Game/Game.exe", aes()).unwrap();
+        writer.write_all(b"MZ game").unwrap();
+        writer.start_file("Game/data.pak", aes()).unwrap();
+        writer.write_all(&[7u8; 4096]).unwrap();
+        writer.finish().unwrap();
+
+        let mut request = request(&root, download, Vec::new());
+        request.password = Some(ArchivePassword::new("wrong"));
+        let error = install(&request, &crate::progress::Silent).unwrap_err();
+        assert_eq!(error.code(), "install_wrong_password");
+
+        fsops::remove_dir(&request.target);
+        request.password = Some(ArchivePassword::new("secret"));
+        install(&request, &crate::progress::Silent).unwrap();
+        assert_eq!(
+            fs::read(request.target.join("Game.exe")).unwrap(),
+            b"MZ game"
+        );
+        assert_eq!(
+            fs::read(request.target.join("data.pak")).unwrap().len(),
+            4096
+        );
+        // The password is never printed.
+        assert!(!format!("{request:?}").contains("secret"));
         fs::remove_dir_all(&root).unwrap();
     }
 

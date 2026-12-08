@@ -50,6 +50,10 @@ pub struct FileCheck {
     pub excluded: Vec<usize>,
     /// Paths of the excluded files.
     pub excluded_paths: Vec<String>,
+    /// Note giving the password of an archive (path in the torrent): the release is
+    /// probably a password-protected archive. Not a finding: the download continues and
+    /// the release is labelled "Protected".
+    pub password_note: Option<String>,
 }
 
 impl FileCheck {
@@ -86,20 +90,39 @@ fn is_archive(name: &str) -> bool {
             && last[1..].chars().all(|c| c.is_ascii_digit()))
 }
 
+/// Text file, Internet shortcut or web page whose name speaks of a password.
 fn looks_like_password_note(name: &str) -> bool {
     let lower = name.to_lowercase();
-    let note = lower.ends_with(".txt") || lower.ends_with(".url") || lower.ends_with(".html");
+    let note = lower.ends_with(".txt")
+        || lower.ends_with(".url")
+        || lower.ends_with(".html")
+        || lower.ends_with(".htm");
     note && [
         "password",
+        "passwd",
         "pass",
         "pwd",
         "mdp",
         "mot de passe",
         "motdepasse",
+        "contraseña",
+        "passwort",
+        "senha",
+        "unlock",
         "key",
     ]
     .iter()
     .any(|word| lower.contains(word))
+}
+
+/// Files that accompany a release without being part of it.
+fn is_side_file(name: &str) -> bool {
+    extensions(name).first().is_some_and(|last| {
+        [
+            "nfo", "sfv", "md5", "jpg", "jpeg", "png", "url", "txt", "html", "htm",
+        ]
+        .contains(&last.as_str())
+    })
 }
 
 /// Applies the rules to the file list.
@@ -144,23 +167,25 @@ pub fn check_files(files: &[FileEntry]) -> FileCheck {
         }
     }
 
-    // A lone (possibly multi-part) archive shipped with a "password" note is the classic
-    // bait of password-protected malware.
-    let archives: Vec<&FileEntry> = files
+    // A lone (possibly multi-part) archive shipped with a "password" note: probably a
+    // password-protected archive. Such releases are often fakes, but the user decides:
+    // the release is labelled, not blocked.
+    let archives = files
         .iter()
         .filter(|f| is_archive(file_name(&f.path)))
-        .collect();
-    let notes: Vec<&FileEntry> = files
+        .count();
+    let note = files
         .iter()
-        .filter(|f| looks_like_password_note(file_name(&f.path)))
-        .collect();
-    let others = files.len() - archives.len() - notes.len();
-    if !archives.is_empty() && !notes.is_empty() && others == 0 {
-        check.findings.push(RiskFlag::new(
-            "password_archive",
-            Severity::High,
-            json!({ "path": notes[0].path }),
-        ));
+        .find(|f| looks_like_password_note(file_name(&f.path)));
+    let others = files
+        .iter()
+        .filter(|f| {
+            let name = file_name(&f.path);
+            !is_archive(name) && !looks_like_password_note(name) && !is_side_file(name)
+        })
+        .count();
+    if archives > 0 && others == 0 {
+        check.password_note = note.map(|note| note.path.clone());
     }
 
     // Nothing that can be an installer or game data.
@@ -250,17 +275,34 @@ mod tests {
     }
 
     #[test]
-    fn password_bait() {
-        let check = check_files(&files(&[("Game.rar", 30_000_000), ("PASSWORD.txt", 50)]));
-        assert_eq!(codes(&check), ["password_archive"]);
+    fn password_notes_label_the_release() {
+        // Probably protected: no finding, nothing excluded, the note is kept.
+        let check = check_files(&files(&[
+            ("Game.rar", 30_000_000),
+            ("PASSWORD.txt", 50),
+            ("game.nfo", 50),
+        ]));
+        assert!(check.findings.is_empty() && check.excluded.is_empty());
+        assert_eq!(check.password_note.as_deref(), Some("PASSWORD.txt"));
         let multipart = check_files(&files(&[
             ("Game.part1.rar", 30_000_000),
             ("Game.part2.rar", 30_000_000),
             ("mot de passe.txt", 50),
+            ("cover.jpg", 50),
         ]));
-        assert_eq!(codes(&multipart), ["password_archive"]);
-        let normal = check_files(&files(&[("Game.rar", 30_000_000), ("Game.nfo", 50)]));
-        assert!(normal.findings.is_empty());
+        assert_eq!(multipart.password_note.as_deref(), Some("mot de passe.txt"));
+        let unlock = check_files(&files(&[("Game.7z", 30_000_000), ("Unlock here.url", 50)]));
+        assert_eq!(unlock.password_note.as_deref(), Some("Unlock here.url"));
+        // Without a password word, or beside game files: nothing.
+        let readme = check_files(&files(&[("Game.rar", 30_000_000), ("readme.txt", 50)]));
+        assert_eq!(readme.password_note, None);
+        let game = check_files(&files(&[
+            ("Game/data.pak", 30_000_000),
+            ("Game/game.exe", 3_000_000),
+            ("Game/extras.zip", 3_000),
+            ("Game/password.txt", 50),
+        ]));
+        assert_eq!(game.password_note, None);
     }
 
     #[test]

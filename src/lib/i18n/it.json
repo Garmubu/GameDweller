@@ -180,7 +180,11 @@
       "downloads": "Il client torrent scarica in {detail}: la cartella dei giochi non deve contenere i download né trovarsi al loro interno."
     },
     "install_no_executable": "Nessun eseguibile trovato dopo l'installazione.",
-    "install_iso_sandbox": "Impossibile testare un'immagine disco nella sandbox."
+    "install_iso_sandbox": "Impossibile testare un'immagine disco nella sandbox.",
+    "install_wrong_password": "Password errata.",
+    "unlock": {
+      "not_protected": "Nessun archivio protetto da password è stato trovato in questo download."
+    }
   },
   "settings": {
     "title": "Impostazioni",
@@ -380,7 +384,8 @@
       "risks": "Rischi"
     },
     "download": "Scarica",
-    "paused": "in pausa"
+    "paused": "in pausa",
+    "hideProtected": "Nascondi le release protette ({count})"
   },
   "releaseType": {
     "full": "Gioco completo",
@@ -402,7 +407,6 @@
     "recent_untrusted": "Pubblicato {hours} h fa su un indexer non segnato come attendibile.",
     "dangerous_extension": "File pericoloso escluso dal download: {path}",
     "double_extension": "Doppia estensione (file camuffato) esclusa dal download: {path}",
-    "password_archive": "Archivio isolato accompagnato da una «password» ({path}): un trucco comune per nascondere malware agli antivirus.",
     "no_game_content": "Nessun programma di installazione né dato del gioco in questo torrent."
   },
   "riskShort": {
@@ -413,7 +417,6 @@
     "recent_untrusted": "Recente",
     "dangerous_extension": "File pericoloso",
     "double_extension": "Doppia estensione",
-    "password_archive": "Password",
     "no_game_content": "Contenuto"
   },
   "indexers": {
@@ -594,7 +597,7 @@
     "disguised_executable": "Programma camuffato da documento o file multimediale: {path}",
     "tiny_release": "Contenuto minuscolo ({size}) per un gioco, che contiene un eseguibile.",
     "size_mismatch": "Il contenuto scaricato ({size}) è molto più piccolo della dimensione annunciata ({declared}).",
-    "encrypted_archive": "Archivio protetto da password: il suo contenuto non può essere analizzato ({path}).",
+    "encrypted_archive": "Archivio protetto da password: {path}. Contenuto non analizzato: archivio protetto (analizzato dopo l'inserimento della password).",
     "packed_executable": "Eseguibile compresso o protetto ({packers}): {path}",
     "high_entropy_code": "Codice eseguibile cifrato o compresso (sezioni {sections}): {path}",
     "signature_tampered": "Firma digitale non valida: il file è stato modificato dopo la firma ({path}).",
@@ -602,7 +605,8 @@
     "signature_untrusted": "Firmato con un certificato non attendibile ({path}).",
     "signature_expired": "Firma scaduta ({path}).",
     "unsigned_executable": "Eseguibile non firmato: {path}",
-    "defender_threat": "Microsoft Defender ha rilevato: {threats}"
+    "defender_threat": "Microsoft Defender ha rilevato: {threats}",
+    "unreadable_archive": "Archivio illeggibile ({path}): {error}. Non è una protezione accertata."
   },
   "install": {
     "section": "Installazione",
@@ -873,7 +877,8 @@
       "library_scan": "Analisi della cartella dei giochi: {added} aggiunti, {missing} scomparsi, {unknown} non riconosciuti",
       "sandbox_test_shortened": "Prova isolata abbreviata di {release}: {verdict}",
       "sandbox_test_incomplete": "Prova isolata incompleta di {release}: {reason}",
-      "installation_dropped": "{title} installato; collegamenti esclusi: {files}"
+      "installation_dropped": "{title} installato; collegamenti esclusi: {files}",
+      "release_protected": "{release}: {protection}"
     }
   },
   "catalog": {
@@ -1021,5 +1026,20 @@
     "layout": "Visualizzazione dei giochi",
     "landscape": "Orizzontale",
     "portrait": "Verticale"
+  },
+  "protection": {
+    "probable": "Protetto (probabile)",
+    "confirmed": "Protetto (confermato)",
+    "help": "Questa release è un archivio protetto da password. Una password verrà richiesta all'installazione. Le release protette sono spesso dei falsi: verificate la provenienza della password.",
+    "title": "Password dell'archivio",
+    "required": "L'archivio è protetto da password. Inseritela per analizzarne il contenuto prima del test e dell'installazione.",
+    "enter": "Inserisci la password",
+    "analysisHelp": "L'archivio viene estratto in una cartella temporanea e i file estratti ricevono un'analisi statica. La password è conservata in Gestione credenziali di Windows fino all'eliminazione del download.",
+    "openNote": "Apri la nota",
+    "password": "Password",
+    "checking": "Estrazione e analisi dei file in corso…",
+    "unlock": "Conferma",
+    "unlocked": "Archivio estratto",
+    "unlockedHelp": "Analisi dei file estratti dall'archivio protetto, dopo l'inserimento della password."
   }
 }

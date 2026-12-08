@@ -119,6 +119,7 @@ fn install(options: &Options) -> Result<()> {
             .collect(),
         // A box cannot mount a disc image.
         mount_images: false,
+        password: read_password(options),
     };
     // Executable chosen by the user after a test that found none (relative path).
     let chosen = options
@@ -195,6 +196,18 @@ fn install(options: &Options) -> Result<()> {
     }
     result.finished_at = now_ms();
     write_json(&result_path, &result)
+}
+
+/// Password of the protected archives, given by the application in a file of the work
+/// folder (never on the command line), deleted as soon as it is read.
+fn read_password(options: &Options) -> Option<gd_install::ArchivePassword> {
+    let path = options.path("password-file").ok()?;
+    let password = std::fs::read_to_string(&path).ok();
+    let _ = std::fs::remove_file(&path);
+    password
+        .map(|password| password.trim_end_matches(['\r', '\n']).to_owned())
+        .filter(|password| !password.is_empty())
+        .map(gd_install::ArchivePassword::new)
 }
 
 /// Error of an installation that gave no executable, with the first files obtained.
@@ -530,6 +543,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_password_file_is_read_once() {
+        let dir = temp_dir("password");
+        let file = dir.join("password");
+        std::fs::write(&file, "s3cret\r\n").unwrap();
+        let options = Options::parse(
+            ["--password-file", file.to_str().unwrap()]
+                .into_iter()
+                .map(String::from),
+        )
+        .unwrap();
+        assert_eq!(read_password(&options).unwrap().expose(), "s3cret");
+        assert!(!file.exists());
+        assert!(read_password(&options).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

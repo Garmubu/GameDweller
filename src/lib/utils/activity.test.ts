@@ -56,6 +56,9 @@ describe('describeActivity', () => {
     expect(describeActivity(event('release_sent', { release: 'Hades-GRP', excluded: ['a.lnk', 'b.scr'] }), t, tOr)).toBe(
       'activity.message.files_excluded {"release":"Hades-GRP","count":2}',
     );
+    expect(describeActivity(event('release_sent', { release: 'Hades-GRP', protection: 'probable' }), t, tOr)).toBe(
+      'activity.message.release_protected {"release":"Hades-GRP","protection":"protection.probable"}',
+    );
     expect(describeActivity(event('error', { code: 'install_password' }), t, tOr)).toBe('password');
     expect(describeActivity(event('error', { code: 'unknown_code' }), t, tOr)).toBe('raw message');
   });

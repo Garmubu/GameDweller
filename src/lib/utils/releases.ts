@@ -45,33 +45,40 @@ function compareNullable<T>(a: T | null, b: T | null, compare: (x: T, y: T) => n
 
 /**
  * Sorts releases. Missing values always come last, whatever the direction. Age sorts by
- * publication date (ascending = most recent first).
+ * publication date (ascending = most recent first). At equal value, a password-protected
+ * release comes after the others.
  */
 export function sortReleases(releases: Release[], key: ReleaseSortKey, descending: boolean): Release[] {
-  const direction = descending ? -1 : 1;
   const sorted = [...releases];
-  sorted.sort((a, b) => {
-    switch (key) {
-      case 'title':
-        return direction * a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
-      case 'indexer':
-        return direction * (a.indexerName ?? '').localeCompare(b.indexerName ?? '');
-      case 'size':
-        return compareNullable(a.size, b.size, (x, y) => direction * (x - y));
-      case 'seeders':
-        return compareNullable(a.seeders, b.seeders, (x, y) => direction * (x - y));
-      case 'age':
-        return compareNullable(a.publishedAt, b.publishedAt, (x, y) => direction * (y - x));
-      case 'version':
-        return compareNullable(a.version, b.version, (x, y) => direction * compareVersions(x, y));
-      case 'relevance':
-        return compareNullable(a.relevance, b.relevance, (x, y) => direction * (x - y));
-      case 'risk':
-        return direction * (riskLevel(a) - riskLevel(b));
-    }
-    return 0;
-  });
+  sorted.sort((a, b) => compareBy(a, b, key, descending) || Number(isProtected(a)) - Number(isProtected(b)));
   return sorted;
+}
+
+/** Whether a release is known or announced as a password-protected archive. */
+export function isProtected(release: Release): boolean {
+  return release.protection !== null && release.protection !== undefined;
+}
+
+function compareBy(a: Release, b: Release, key: ReleaseSortKey, descending: boolean): number {
+  const direction = descending ? -1 : 1;
+  switch (key) {
+    case 'title':
+      return direction * a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+    case 'indexer':
+      return direction * (a.indexerName ?? '').localeCompare(b.indexerName ?? '');
+    case 'size':
+      return compareNullable(a.size, b.size, (x, y) => direction * (x - y));
+    case 'seeders':
+      return compareNullable(a.seeders, b.seeders, (x, y) => direction * (x - y));
+    case 'age':
+      return compareNullable(a.publishedAt, b.publishedAt, (x, y) => direction * (y - x));
+    case 'version':
+      return compareNullable(a.version, b.version, (x, y) => direction * compareVersions(x, y));
+    case 'relevance':
+      return compareNullable(a.relevance, b.relevance, (x, y) => direction * (x - y));
+    case 'risk':
+      return direction * (riskLevel(a) - riskLevel(b));
+  }
 }
 
 /** Whether a release is likely unrelated to the searched game. */

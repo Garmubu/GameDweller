@@ -26,7 +26,7 @@ use crate::state::AppState;
 const INSTALLER_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
 
 /// Name of the temporary folder created in the library for extractions.
-const WORK_FOLDER: &str = ".gamedweller-work";
+pub(crate) const WORK_FOLDER: &str = ".gamedweller-work";
 
 /// An installation in progress.
 pub struct InstallJob {
@@ -140,6 +140,8 @@ pub struct InstallCheck {
     pub test_required: bool,
     /// A verdict reports malicious behaviour: an explicit confirmation is required.
     pub risky: bool,
+    /// The download is a password-protected archive whose password was not given yet.
+    pub password_required: bool,
 }
 
 /// What an installation would do.
@@ -158,6 +160,8 @@ pub struct InstallPreviewView {
 
 /// Evaluates the security reports of a download.
 pub async fn check(state: &AppState, download_id: i64) -> CommandResult<InstallCheck> {
+    let download = downloads::get(&state.db, download_id).await?;
+    let password_required = crate::protection::needs_password(state, &download);
     let static_report =
         security_reports::latest_for_download(&state.db, download_id, KIND_STATIC).await?;
     let sandbox_report =
@@ -180,6 +184,7 @@ pub async fn check(state: &AppState, download_id: i64) -> CommandResult<InstallC
         analysis_running,
         test_required: !tested && !allow_untested,
         risky,
+        password_required,
     })
 }
 
@@ -342,6 +347,14 @@ pub async fn start(
             "Malicious behaviour was reported: confirm the installation.",
         ));
     }
+    if check.password_required {
+        return Err(CommandError::new(
+            "install_password",
+            "The archive is protected by a password.",
+        ));
+    }
+    let password =
+        crate::protection::password(&state, download.id).map(gd_install::ArchivePassword::new);
     let (content, excluded) = download_paths(&download)?;
     let library = state.library_dir().await?;
     check_free_space(&state, &library, download.total_size).await?;
@@ -370,6 +383,7 @@ pub async fn start(
         installer_timeout: Some(INSTALLER_TIMEOUT),
         excluded,
         mount_images: true,
+        password,
     };
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {

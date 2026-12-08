@@ -61,7 +61,11 @@ pub async fn library_genres(state: State<'_, AppState>) -> CommandResult<Vec<Str
 #[tauri::command]
 pub async fn library_remove(state: State<'_, AppState>, id: i64) -> CommandResult<()> {
     let game = games::get(&state.db, id).await?;
+    let downloads = gd_core::downloads::list_for_game(&state.db, id).await?;
     games::delete(&state.db, id).await?;
+    for download in downloads {
+        crate::protection::forget_password(&state, download.id);
+    }
     activity::record_quietly(
         &state.db,
         NewActivity::new(

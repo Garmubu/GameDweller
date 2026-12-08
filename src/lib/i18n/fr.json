@@ -180,7 +180,11 @@
       "downloads": "Le client torrent télécharge dans {detail} : le dossier des jeux ne doit ni contenir les téléchargements ni se trouver dedans."
     },
     "install_no_executable": "Aucun exécutable trouvé après l'installation.",
-    "install_iso_sandbox": "Impossible de tester une image disque dans le bac à sable."
+    "install_iso_sandbox": "Impossible de tester une image disque dans le bac à sable.",
+    "install_wrong_password": "Mot de passe incorrect.",
+    "unlock": {
+      "not_protected": "Aucune archive protégée par mot de passe n'a été trouvée dans ce téléchargement."
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -380,7 +384,8 @@
       "risks": "Risques"
     },
     "download": "Télécharger",
-    "paused": "en pause"
+    "paused": "en pause",
+    "hideProtected": "Masquer les releases protégées ({count})"
   },
   "releaseType": {
     "full": "Version complète",
@@ -402,7 +407,6 @@
     "recent_untrusted": "Publié il y a {hours} h sur un indexeur non marqué comme fiable.",
     "dangerous_extension": "Fichier dangereux exclu du téléchargement : {path}",
     "double_extension": "Double extension (fichier déguisé) exclue du téléchargement : {path}",
-    "password_archive": "Archive seule accompagnée d'un « mot de passe » ({path}) : technique courante pour dissimuler un logiciel malveillant aux antivirus.",
     "no_game_content": "Aucun installeur ni donnée de jeu dans ce torrent."
   },
   "riskShort": {
@@ -413,7 +417,6 @@
     "recent_untrusted": "Récent",
     "dangerous_extension": "Fichier dangereux",
     "double_extension": "Double extension",
-    "password_archive": "Mot de passe",
     "no_game_content": "Contenu"
   },
   "indexers": {
@@ -594,7 +597,7 @@
     "disguised_executable": "Programme déguisé en document ou en média : {path}",
     "tiny_release": "Contenu minuscule ({size}) pour un jeu, contenant un exécutable.",
     "size_mismatch": "Le contenu téléchargé ({size}) est bien plus petit que la taille annoncée ({declared}).",
-    "encrypted_archive": "Archive protégée par mot de passe : son contenu ne peut pas être analysé ({path}).",
+    "encrypted_archive": "Archive protégée par mot de passe : {path}. Contenu non analysé : archive protégée (analysé après la saisie du mot de passe).",
     "packed_executable": "Exécutable compressé ou protégé ({packers}) : {path}",
     "high_entropy_code": "Code exécutable chiffré ou compressé (sections {sections}) : {path}",
     "signature_tampered": "Signature numérique invalide : le fichier a été modifié après signature ({path}).",
@@ -602,7 +605,8 @@
     "signature_untrusted": "Signé par un certificat non approuvé ({path}).",
     "signature_expired": "Signature expirée ({path}).",
     "unsigned_executable": "Exécutable non signé : {path}",
-    "defender_threat": "Microsoft Defender a détecté : {threats}"
+    "defender_threat": "Microsoft Defender a détecté : {threats}",
+    "unreadable_archive": "Archive illisible ({path}) : {error}. Ce n'est pas une protection avérée."
   },
   "install": {
     "section": "Installation",
@@ -873,7 +877,8 @@
       "library_scan": "Analyse du dossier des jeux : {added, plural, =0 {aucun ajouté} one {# ajouté} other {# ajoutés}}, {missing, plural, =0 {aucun introuvable} one {# introuvable} other {# introuvables}}, {unknown, plural, =0 {tous reconnus} one {# non reconnu} other {# non reconnus}}",
       "sandbox_test_shortened": "Test isolé écourté de {release} : {verdict}",
       "sandbox_test_incomplete": "Test isolé incomplet de {release} : {reason}",
-      "installation_dropped": "{title} installé ; liens écartés : {files}"
+      "installation_dropped": "{title} installé ; liens écartés : {files}",
+      "release_protected": "{release} : {protection}"
     }
   },
   "catalog": {
@@ -1021,5 +1026,20 @@
     "layout": "Affichage des jeux",
     "landscape": "Paysage",
     "portrait": "Portrait"
+  },
+  "protection": {
+    "probable": "Protégé (probable)",
+    "confirmed": "Protégé (confirmé)",
+    "help": "Cette release est une archive protégée par mot de passe. Un mot de passe vous sera demandé à l'installation. Les releases protégées sont souvent des faux : vérifiez la source du mot de passe.",
+    "title": "Mot de passe de l'archive",
+    "required": "L'archive est protégée par un mot de passe. Saisissez-le pour analyser son contenu avant le test et l'installation.",
+    "enter": "Saisir le mot de passe",
+    "analysisHelp": "L'archive est extraite dans un dossier temporaire et les fichiers extraits reçoivent une analyse statique. Le mot de passe est conservé dans le Gestionnaire d'identification Windows jusqu'à la suppression du téléchargement.",
+    "openNote": "Ouvrir la note",
+    "password": "Mot de passe",
+    "checking": "Extraction et analyse des fichiers en cours…",
+    "unlock": "Valider",
+    "unlocked": "Archive extraite",
+    "unlockedHelp": "Analyse des fichiers extraits de l'archive protégée, après la saisie du mot de passe."
   }
 }

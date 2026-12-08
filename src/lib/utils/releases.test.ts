@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Release } from '$lib/api';
 
-import { compareVersions, isLowRelevance, riskLevel, sortReleases } from './releases';
+import { compareVersions, isLowRelevance, isProtected, riskLevel, sortReleases } from './releases';
 
 function release(overrides: Partial<Release>): Release {
   return {
@@ -25,6 +25,7 @@ function release(overrides: Partial<Release>): Release {
     parsed: null,
     riskFlags: [],
     relevance: 1,
+    protection: null,
     createdAt: 0,
     ...overrides,
   };
@@ -90,5 +91,17 @@ describe('risk and relevance', () => {
     expect(isLowRelevance(release({ relevance: 0.3 }))).toBe(true);
     expect(isLowRelevance(release({ relevance: 0.9 }))).toBe(false);
     expect(isLowRelevance(release({ relevance: null }))).toBe(false);
+  });
+});
+
+describe('protected releases', () => {
+  it('come after the others at equal value', () => {
+    const locked = release({ id: 1, relevance: 1, seeders: 10, protection: 'confirmed' });
+    const open = release({ id: 2, relevance: 1, seeders: 10 });
+    const releases = [locked, open, release({ id: 3, relevance: 0.9, seeders: 50 })];
+    expect(sortReleases(releases, 'relevance', true).map((r) => r.id)).toEqual([2, 1, 3]);
+    expect(sortReleases(releases, 'seeders', true).map((r) => r.id)).toEqual([3, 2, 1]);
+    expect(isProtected(locked)).toBe(true);
+    expect(isProtected(open)).toBe(false);
   });
 });

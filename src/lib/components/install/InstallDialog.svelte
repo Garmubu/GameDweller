@@ -3,6 +3,7 @@
   import { installApi, type InstallMode, type InstallPreview } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
   import VerdictBadge from '$lib/components/security/VerdictBadge.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -23,6 +24,7 @@
   let mode = $state<InstallMode>('silent');
   let acceptRisk = $state(false);
   let starting = $state(false);
+  let askingPassword = $state(false);
 
   $effect(() => {
     if (open && downloadId !== null) {
@@ -46,6 +48,7 @@
   const blocked = $derived(
     !preview ||
       preview.kind === null ||
+      preview.check.passwordRequired ||
       preview.check.testRequired ||
       preview.check.analysisRunning ||
       (preview.check.risky && !acceptRisk),
@@ -112,6 +115,13 @@
         <p class="rounded-lg bg-accent/10 px-3 py-2 text-accent-strong">{t('errors.install.analysis_running')}</p>
       {/if}
 
+      {#if preview.check.passwordRequired}
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning/10 px-3 py-2 text-warning">
+          <p>{t('protection.required')}</p>
+          <button class="btn btn-sm" onclick={() => (askingPassword = true)}>{t('protection.enter')}</button>
+        </div>
+      {/if}
+
       {#if preview.check.testRequired}
         <div class="rounded-lg bg-warning/10 px-3 py-2 text-warning">
           <p>{t('install.testRequired')}</p>
@@ -176,3 +186,12 @@
     </button>
   {/snippet}
 </Modal>
+
+{#if preview && downloadId !== null}
+  <PasswordDialog
+    open={askingPassword}
+    {downloadId}
+    onclose={() => (askingPassword = false)}
+    onunlocked={() => downloadId !== null && load(downloadId)}
+  />
+{/if}

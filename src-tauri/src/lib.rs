@@ -13,6 +13,7 @@ mod installation;
 mod launcher;
 mod locale;
 mod logging;
+mod protection;
 mod sandbox;
 mod scan;
 mod state;
@@ -114,6 +115,8 @@ pub fn run() {
             commands::client::client_save,
             commands::downloads::download_release,
             commands::downloads::downloads_list,
+            commands::downloads::downloads_unlock,
+            commands::downloads::downloads_password_note,
             commands::downloads::downloads_for_game,
             commands::downloads::download_remove,
             commands::security::analysis_static_run,

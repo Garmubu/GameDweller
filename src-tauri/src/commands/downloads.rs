@@ -5,6 +5,7 @@ use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download, state};
 use gd_core::games::{self, GameStatus};
 use gd_core::indexers;
+use gd_core::protected_releases::Source;
 use gd_core::releases;
 use gd_indexers::download::TorrentPayload;
 use gd_security::file_rules::{FileEntry, check_files};
@@ -207,7 +208,16 @@ async fn apply_file_rules(
     let check = check_files(&entries);
     let findings = serde_json::to_value(&check.findings).unwrap_or_default();
     downloads::set_file_check(&state.db, download_id, &check.excluded_paths, &findings).await?;
-    let download = downloads::get(&state.db, download_id).await?;
+    let mut download = downloads::get(&state.db, download_id).await?;
+    if let Some(note) = check.password_note.as_deref() {
+        // Probably a password-protected archive: labelled, the download continues.
+        if let Err(error) =
+            crate::protection::mark(&state.db, &download, Source::Note, Some(note)).await
+        {
+            tracing::warn!(%error, "cannot label the protected release");
+        }
+        download = downloads::get(&state.db, download_id).await?;
+    }
 
     if !check.findings.is_empty() {
         activity::record_quietly(
@@ -281,6 +291,7 @@ pub async fn download_remove(
         tracing::warn!(%error, "could not remove the torrent from the client");
     }
     downloads::delete(&state.db, id).await?;
+    crate::protection::forget_password(&state, id);
     let game = games::get(&state.db, download.game_id).await?;
     let others = downloads::list_for_game(&state.db, game.id).await?;
     if others.is_empty() && matches!(game.status, GameStatus::Downloading | GameStatus::Error) {
@@ -289,4 +300,21 @@ pub async fn download_remove(
     }
     let _ = app.emit(events::DOWNLOADS_CHANGED, ());
     Ok(())
+}
+
+/// Checks the password of a password-protected download (archives extracted with it,
+/// extracted files analysed) and keeps it for the test and the installation. Returns the
+/// id of the static report of the extracted files.
+#[tauri::command]
+pub async fn downloads_unlock(app: AppHandle, id: i64, password: String) -> CommandResult<i64> {
+    crate::protection::unlock(&app, id, password).await
+}
+
+/// Text of the note that gives the password of a protected download, if there is one.
+#[tauri::command]
+pub async fn downloads_password_note(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CommandResult<Option<String>> {
+    crate::protection::note(&state, id).await
 }

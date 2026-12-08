@@ -19,6 +19,8 @@ export interface AppSettings {
   /** The first-launch assistant was completed. */
   setupCompleted: boolean;
   gameCardLayout: CardLayout;
+  /** Search results that are password-protected archives are hidden. */
+  hideProtectedReleases: boolean;
 }
 
 /** Shape of the game cards in the Library and Discover. */
@@ -407,8 +409,13 @@ export interface Release {
   parsed: ParsedRelease | null;
   riskFlags: RiskFlag[];
   relevance: number | null;
+  /** Password-protected archive: from its name or a note (`probable`), or found encrypted
+   * by the static analysis (`confirmed`). */
+  protection: Protection | null;
   createdAt: number;
 }
+
+export type Protection = 'probable' | 'confirmed';
 
 export interface IndexerOutcome {
   indexerId: number;
@@ -507,6 +514,10 @@ export interface Download {
   excludedFiles: string[];
   fileFindings: RiskFlag[];
   error: string | null;
+  /** Password-protected archive (`probable`: password note; `confirmed`: encrypted). */
+  protection: Protection | null;
+  /** Note giving the password (path in the download). */
+  passwordNote: string | null;
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
@@ -638,6 +649,8 @@ export interface InstallCheck {
   analysisRunning: boolean;
   testRequired: boolean;
   risky: boolean;
+  /** Protected archive whose password was not given yet. */
+  passwordRequired: boolean;
 }
 
 export interface InstallPreview {

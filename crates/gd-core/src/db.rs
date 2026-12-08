@@ -91,6 +91,7 @@ mod tests {
                 "indexers",
                 "installations",
                 "metadata_cache",
+                "protected_releases",
                 "releases",
                 "security_reports",
                 "settings",
@@ -282,5 +283,37 @@ mod tests {
             .await
             .unwrap();
         assert!(crate::security_reports::get(&db, 7).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn upgrade_from_version_0_2_labels_the_former_password_findings() {
+        let db = database_at_version(6).await;
+        for statement in [
+            "INSERT INTO games (id, title, slug, status, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'downloading', 0, 0)",
+            "INSERT INTO releases (id, game_id, guid, title, created_at) \
+             VALUES (1, 1, 'g1', 'Hades-GRP', 0), (2, 1, 'g2', 'Hades-OTHER', 0)",
+            r#"INSERT INTO downloads (id, release_id, game_id, state, file_findings, created_at,
+             updated_at) VALUES (1, 1, 1, 'downloading', '[{"code":"password_archive",
+             "severity":"high","params":{"path":"Hades/PASSWORD.txt"}},{"code":"few_files",
+             "severity":"low","params":{}}]', 0, 0), (2, 2, 1, 'downloading', '[]', 0, 0)"#,
+        ] {
+            sqlx::query(statement).execute(db.pool()).await.unwrap();
+        }
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        let flagged = crate::downloads::get(&db, 1).await.unwrap();
+        assert_eq!(flagged.protection.as_deref(), Some("probable"));
+        assert_eq!(flagged.password_note.as_deref(), Some("Hades/PASSWORD.txt"));
+        assert_eq!(
+            flagged.file_findings,
+            serde_json::json!([{ "code": "few_files", "severity": "low", "params": {} }])
+        );
+        let other = crate::downloads::get(&db, 2).await.unwrap();
+        assert_eq!(other.protection, None);
+        let release = crate::releases::get(&db, 1).await.unwrap();
+        assert_eq!(release.protection.as_deref(), Some("probable"));
+        assert_eq!(crate::releases::get(&db, 2).await.unwrap().protection, None);
     }
 }

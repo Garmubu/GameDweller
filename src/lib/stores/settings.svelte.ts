@@ -17,6 +17,7 @@ const defaults: AppSettings = {
   // Until the settings are loaded: the assistant is not shown by mistake.
   setupCompleted: true,
   gameCardLayout: 'landscape',
+  hideProtectedReleases: false,
 };
 
 export const appState = $state<{

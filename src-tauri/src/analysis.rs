@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
-use gd_core::downloads;
+use gd_core::downloads::{self, Download};
+use gd_core::protected_releases::Source;
 use gd_core::releases;
 use gd_core::security_reports::{self, KIND_STATIC};
 use gd_security::Verdict;
@@ -25,19 +26,29 @@ pub async fn start_static_analysis(app: &AppHandle, download_id: i64) -> Command
     tauri::async_runtime::spawn(async move {
         if let Err(error) = run_static_analysis(&handle, download_id, report_id).await {
             tracing::warn!(download_id, %error, "static analysis failed");
-            let state = handle.state::<AppState>();
-            let _ = security_reports::finish(
-                &state.db,
-                report_id,
-                Verdict::Error.as_str(),
-                &json!([]),
-                &json!({ "error": error.message }),
-            )
-            .await;
-            let _ = handle.emit(events::SECURITY_CHANGED, download.game_id);
+            record_failure(&handle, report_id, download.game_id, &error).await;
         }
     });
     Ok(report_id)
+}
+
+/// Ends a static report that could not be completed with the "Error" verdict.
+pub(crate) async fn record_failure(
+    app: &AppHandle,
+    report_id: i64,
+    game_id: i64,
+    error: &CommandError,
+) {
+    let state = app.state::<AppState>();
+    let _ = security_reports::finish(
+        &state.db,
+        report_id,
+        Verdict::Error.as_str(),
+        &json!([]),
+        &json!({ "error": error.message }),
+    )
+    .await;
+    let _ = app.emit(events::SECURITY_CHANGED, game_id);
 }
 
 async fn run_static_analysis(
@@ -74,9 +85,32 @@ async fn run_static_analysis(
         declared_size: release.size,
         defender: true,
     };
+    analyse(app, &download, report_id, input).await
+}
+
+/// Runs a static analysis and stores its report: the downloaded files, or the files
+/// extracted from the protected archives of a download (`unlocked` report).
+pub(crate) async fn analyse(
+    app: &AppHandle,
+    download: &Download,
+    report_id: i64,
+    input: StaticInput,
+) -> CommandResult<()> {
+    let state = app.state::<AppState>();
     let report = tauri::async_runtime::spawn_blocking(move || static_analysis::analyze(&input))
         .await
         .map_err(|e| CommandError::internal(e.to_string()))?;
+    // A password-protected archive: labelled "Protected", its content is analysed once
+    // the password is given.
+    if report
+        .archives
+        .iter()
+        .any(|archive| archive.encrypted == Some(true))
+        && let Err(error) =
+            crate::protection::mark(&state.db, download, Source::Archive, None).await
+    {
+        tracing::warn!(%error, "cannot label the protected release");
+    }
 
     let detections = serde_json::to_value(&report.detections).unwrap_or_default();
     let full = serde_json::to_value(&report).unwrap_or_default();

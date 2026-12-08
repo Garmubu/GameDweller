@@ -8,6 +8,7 @@
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
+  import ProtectionChip from './ProtectionChip.svelte';
   import RiskBadges from './RiskBadges.svelte';
 
   interface Props {
@@ -50,7 +51,10 @@
               href={resolve('/library/[id]', { id: String(download.gameId) })}>{download.gameTitle}</a
             >
           {/if}
-          <div class="truncate text-sm text-muted" title={download.releaseTitle}>{download.releaseTitle}</div>
+          <div class="flex min-w-0 items-center gap-2">
+            <div class="truncate text-sm text-muted" title={download.releaseTitle}>{download.releaseTitle}</div>
+            {#if download.protection}<ProtectionChip protection={download.protection} />{/if}
+          </div>
         </div>
         <div class="flex items-center gap-2">
           <span

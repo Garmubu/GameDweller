@@ -107,6 +107,11 @@ pub mod names {
     pub fn download_client_credentials(client_id: i64) -> String {
         format!("download_client.{client_id}.credentials")
     }
+
+    /// Password of the protected archives of a download (deleted with the download).
+    pub fn download_archive_password(download_id: i64) -> String {
+        format!("download.{download_id}.archive_password")
+    }
 }
 
 #[cfg(test)]

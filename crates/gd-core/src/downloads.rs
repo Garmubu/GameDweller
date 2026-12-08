@@ -58,6 +58,10 @@ pub struct Download {
     pub excluded_files: Vec<String>,
     pub file_findings: Value,
     pub error: Option<String>,
+    /// `probable` or `confirmed` for a password-protected archive.
+    pub protection: Option<String>,
+    /// Note giving the password (path inside the download).
+    pub password_note: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
     pub completed_at: Option<i64>,
@@ -83,6 +87,8 @@ struct Row {
     excluded_files: String,
     file_findings: String,
     error: Option<String>,
+    protection: Option<String>,
+    password_note: Option<String>,
     created_at: i64,
     updated_at: i64,
     completed_at: Option<i64>,
@@ -115,6 +121,8 @@ impl From<Row> for Download {
             excluded_files: serde_json::from_str(&row.excluded_files).unwrap_or_default(),
             file_findings: serde_json::from_str(&row.file_findings).unwrap_or(Value::Array(vec![])),
             error: row.error,
+            protection: row.protection,
+            password_note: row.password_note,
             created_at: row.created_at,
             updated_at: row.updated_at,
             completed_at: row.completed_at,
@@ -125,7 +133,8 @@ impl From<Row> for Download {
 const SELECT: &str = "SELECT d.id, d.release_id, r.title AS release_title, d.game_id, \
      g.title AS game_title, g.images AS game_images, d.client_id, d.client_hash, d.save_path, \
      d.content_path, d.state, d.progress, d.download_speed, d.eta_seconds, d.total_size, \
-     d.excluded_files, d.file_findings, d.error, d.created_at, d.updated_at, d.completed_at \
+     d.excluded_files, d.file_findings, d.error, d.protection, d.password_note, d.created_at, \
+     d.updated_at, d.completed_at \
      FROM downloads d JOIN releases r ON r.id = d.release_id JOIN games g ON g.id = d.game_id";
 
 pub async fn insert(
@@ -251,6 +260,28 @@ pub async fn set_file_check(
         .bind(id)
         .execute(db.pool())
         .await?;
+    Ok(())
+}
+
+/// Marks a download as a password-protected archive. A confirmed protection is never
+/// lowered; `note` is the path of the note giving the password, when there is one.
+pub async fn set_protection(
+    db: &Database,
+    id: i64,
+    protection: crate::protected_releases::Protection,
+    note: Option<&str>,
+) -> CoreResult<()> {
+    sqlx::query(
+        "UPDATE downloads SET \
+         protection = CASE WHEN protection = 'confirmed' THEN protection ELSE ?1 END, \
+         password_note = COALESCE(?2, password_note), updated_at = ?3 WHERE id = ?4",
+    )
+    .bind(protection.as_str())
+    .bind(note)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
     Ok(())
 }
 
@@ -386,5 +417,38 @@ mod tests {
         assert_eq!(list_for_game(&db, game_id).await.unwrap().len(), 1);
         delete(&db, download.id).await.unwrap();
         assert!(list(&db).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn protection_is_never_lowered() {
+        let (db, game_id, release_id, client_id) = setup().await;
+        let download = insert(&db, release_id, game_id, client_id, "ABC")
+            .await
+            .unwrap();
+        assert_eq!(download.protection, None);
+        use crate::protected_releases::Protection;
+        set_protection(
+            &db,
+            download.id,
+            Protection::Probable,
+            Some("Game/PASSWORD.txt"),
+        )
+        .await
+        .unwrap();
+        let probable = get(&db, download.id).await.unwrap();
+        assert_eq!(probable.protection.as_deref(), Some("probable"));
+        assert_eq!(probable.password_note.as_deref(), Some("Game/PASSWORD.txt"));
+        set_protection(&db, download.id, Protection::Confirmed, None)
+            .await
+            .unwrap();
+        set_protection(&db, download.id, Protection::Probable, None)
+            .await
+            .unwrap();
+        let confirmed = get(&db, download.id).await.unwrap();
+        assert_eq!(confirmed.protection.as_deref(), Some("confirmed"));
+        assert_eq!(
+            confirmed.password_note.as_deref(),
+            Some("Game/PASSWORD.txt")
+        );
     }
 }
