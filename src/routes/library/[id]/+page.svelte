@@ -337,6 +337,9 @@
                 <li class="truncate" title={torrent}>{t('removal.torrentLeft', { name: torrent })}</li>
               {/each}
             </ul>
+            {#if game.removal.fileCount > game.removal.files.length}
+              <p class="text-xs">{t('uninstall.more', { count: game.removal.fileCount - game.removal.files.length })}</p>
+            {/if}
             <button class="btn btn-sm" onclick={() => (confirmRemove = true)}>{t('uninstall.retry')}</button>
           </div>
         {/if}
