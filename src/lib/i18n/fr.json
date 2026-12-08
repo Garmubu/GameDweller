@@ -177,13 +177,18 @@
       "too_broad": "{detail} contient bien plus que des jeux : choisissez un dossier à l'intérieur, par exemple D:\\Jeux.",
       "data_folder": "{detail} contient les données de GameDweller ou se trouve dedans : choisissez un autre dossier, par exemple D:\\Jeux.",
       "program_folder": "{detail} est le dossier du programme GameDweller : choisissez un autre dossier, par exemple D:\\Jeux.",
-      "downloads": "Le client torrent télécharge dans {detail} : le dossier des jeux ne doit ni contenir les téléchargements ni se trouver dedans."
+      "downloads": "Le client torrent télécharge dans {detail} : le dossier des jeux ne doit ni contenir les téléchargements ni se trouver dedans.",
+      "games_folder": "{detail} est le dossier des jeux ou le contient : il n'est jamais supprimé."
     },
     "install_no_executable": "Aucun exécutable trouvé après l'installation.",
     "install_iso_sandbox": "Impossible de tester une image disque dans le bac à sable.",
     "install_wrong_password": "Mot de passe incorrect.",
     "unlock": {
       "not_protected": "Aucune archive protégée par mot de passe n'a été trouvée dans ce téléchargement."
+    },
+    "uninstall": {
+      "refused": "GameDweller ne supprime pas {detail} : c'est un dossier protégé (système, utilisateur, données ou programme GameDweller, téléchargements ou dossier des jeux). Supprimez-le vous-même si nécessaire, puis utilisez « Oublier l'installation ».",
+      "confirm_outside": "Le dossier {detail} est hors du dossier des jeux : confirmez sa suppression."
     }
   },
   "settings": {
@@ -676,7 +681,9 @@
     "forget": "Oublier l'installation",
     "forgetTitle": "Oublier l'installation ?",
     "forgetMessage": "GameDweller ne suivra plus cette installation. Les fichiers du dossier {path} ne sont pas supprimés.",
-    "forgotten": "Installation oubliée."
+    "forgotten": "Installation oubliée.",
+    "moreActions": "Autres actions",
+    "forgetHint": "Si vous avez supprimé le dossier vous-même : GameDweller ne suit plus cette installation."
   },
   "installerKind": {
     "inno_setup": "Installeur Inno Setup",
@@ -848,7 +855,8 @@
       "settings_changed": "Paramètres",
       "error": "Erreur",
       "game_released": "Sortie",
-      "library_scan": "Analyse du dossier"
+      "library_scan": "Analyse du dossier",
+      "uninstallation": "Désinstallation"
     },
     "message": {
       "game_added": "{title} ajouté à la bibliothèque",
@@ -878,7 +886,9 @@
       "sandbox_test_shortened": "Test isolé écourté de {release} : {verdict}",
       "sandbox_test_incomplete": "Test isolé incomplet de {release} : {reason}",
       "installation_dropped": "{title} installé ; liens écartés : {files}",
-      "release_protected": "{release} : {protection}"
+      "release_protected": "{release} : {protection}",
+      "uninstallation": "{title} désinstallé ({size} libérés)",
+      "uninstaller_failed": "Échec du désinstalleur de {title} : {error}. Le dossier du jeu est supprimé directement."
     }
   },
   "catalog": {
@@ -1041,5 +1051,21 @@
     "unlock": "Valider",
     "unlocked": "Archive extraite",
     "unlockedHelp": "Analyse des fichiers extraits de l'archive protégée, après la saisie du mot de passe."
+  },
+  "uninstall": {
+    "action": "Désinstaller",
+    "title": "Désinstaller {title} ?",
+    "folder": "Le dossier du jeu sera supprimé ({size}) :",
+    "uninstaller": "Le désinstalleur du jeu ({installer}) sera lancé d'abord, pour retirer aussi ce que l'installeur a placé hors du dossier.",
+    "downloadKept": "Le téléchargement est conservé : vous pourrez réinstaller le jeu sans le retélécharger.",
+    "noDownload": "Ce jeu n'a pas de téléchargement dans GameDweller : il faudra le retélécharger pour le réinstaller.",
+    "saves": "Vos sauvegardes situées hors du dossier du jeu sont conservées.",
+    "outside": "Ce dossier n'est pas dans le dossier des jeux.",
+    "confirmOutside": "Je confirme la suppression de {path}",
+    "running": "Désinstallation en cours…",
+    "left": "{count, plural, one {# fichier n'a pas pu être supprimé} other {# fichiers n'ont pas pu être supprimés}}. Ils sont peut-être utilisés par un programme ou par un antivirus : fermez-le, puis réessayez.",
+    "more": "… et {count, plural, one {# autre} other {# autres}}",
+    "retry": "Réessayer",
+    "done": "{title} désinstallé ({size} libérés)"
   }
 }

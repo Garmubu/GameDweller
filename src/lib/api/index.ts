@@ -36,6 +36,8 @@ import type {
   SearchResponse,
   SecurityReport,
   TestStatus,
+  UninstallOutcome,
+  UninstallPreview,
 } from './types';
 
 export { ApiError, call, toApiError } from './core';
@@ -152,6 +154,10 @@ export const installApi = {
     call<Installation>('installation_set_executable', { gameId, executable, arguments: args }),
   openFolder: (gameId: number) => call<void>('installation_open_folder', { gameId }),
   forget: (gameId: number) => call<void>('installation_forget', { gameId }),
+  uninstallPreview: (gameId: number) => call<UninstallPreview>('installation_uninstall_preview', { gameId }),
+  /** `confirmedPath` repeats the folder when it is outside the games folder. */
+  uninstall: (gameId: number, confirmedPath: string | null) =>
+    call<UninstallOutcome>('installation_uninstall', { gameId, confirmedPath }),
   launch: (gameId: number) => call<void>('game_launch', { gameId }),
   running: () => call<number[]>('games_running'),
 };

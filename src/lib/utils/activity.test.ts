@@ -59,6 +59,12 @@ describe('describeActivity', () => {
     expect(describeActivity(event('release_sent', { release: 'Hades-GRP', protection: 'probable' }), t, tOr)).toBe(
       'activity.message.release_protected {"release":"Hades-GRP","protection":"protection.probable"}',
     );
+    expect(describeActivity(event('uninstallation', { title: 'Hades', freed: 1536 }), t, tOr, 'fr')).toBe(
+      'activity.message.uninstallation {"title":"Hades","size":"1,5 Ko"}',
+    );
+    expect(describeActivity(event('uninstallation', { title: 'Hades', uninstallerError: 'exit code 2' }), t, tOr)).toBe(
+      'activity.message.uninstaller_failed {"title":"Hades","error":"exit code 2"}',
+    );
     expect(describeActivity(event('error', { code: 'install_password' }), t, tOr)).toBe('password');
     expect(describeActivity(event('error', { code: 'unknown_code' }), t, tOr)).toBe('raw message');
   });

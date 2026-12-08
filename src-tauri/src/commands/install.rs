@@ -1,9 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use gd_core::downloads;
-use gd_core::games::{self, GameStatus};
+use gd_core::games;
 use gd_core::installations::{self, Installation};
-use gd_core::security_reports::{self, KIND_SANDBOX};
 use gd_install::{ExeSelection, InstallMode};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -11,9 +9,10 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{CommandError, CommandResult};
 use crate::events;
-use crate::installation::{self, InstallPreviewView, InstallStatus};
+use crate::installation::{self, InstallPreviewView, InstallStatus, installation_of};
 use crate::launcher;
 use crate::state::AppState;
+use crate::uninstall::{UninstallOutcome, UninstallPreview};
 
 /// An installation with the resolved executable and the running state.
 #[derive(Debug, Clone, Serialize)]
@@ -25,12 +24,6 @@ pub struct InstallationView {
     pub executable_exists: bool,
     pub folder_exists: bool,
     pub running: bool,
-}
-
-async fn installation_of(state: &AppState, game_id: i64) -> CommandResult<Installation> {
-    installations::get_for_game(&state.db, game_id)
-        .await?
-        .ok_or_else(|| CommandError::new("install.not_installed", "This game is not installed."))
 }
 
 #[tauri::command]
@@ -151,37 +144,33 @@ pub async fn installation_forget(
     state: State<'_, AppState>,
     game_id: i64,
 ) -> CommandResult<()> {
-    if state.running.list().contains(&game_id) {
-        return Err(CommandError::new(
-            "launch.already_running",
-            "This game is running.",
-        ));
-    }
-    installations::delete_for_game(&state.db, game_id).await?;
-    let completed = downloads::list_for_game(&state.db, game_id)
-        .await?
-        .into_iter()
-        .find(|download| download.state == downloads::state::COMPLETED);
-    let status = match completed {
-        Some(download) => {
-            let tested =
-                security_reports::latest_for_download(&state.db, download.id, KIND_SANDBOX)
-                    .await?
-                    .is_some_and(|report| {
-                        report.finished_at.is_some()
-                            && security_reports::is_complete_test(&report.verdict)
-                    });
-            if tested {
-                GameStatus::Tested
-            } else {
-                GameStatus::ToAnalyze
-            }
-        }
-        None => GameStatus::Wanted,
-    };
-    games::set_status(&state.db, game_id, status, None).await?;
+    crate::uninstall::refuse_if_busy(&state, game_id)?;
+    installations::forget(&state.db, game_id).await?;
     let _ = app.emit(events::LIBRARY_CHANGED, game_id);
     Ok(())
+}
+
+/// What the uninstallation of a game will delete (confirmation window).
+#[tauri::command]
+pub async fn installation_uninstall_preview(
+    state: State<'_, AppState>,
+    game_id: i64,
+) -> CommandResult<UninstallPreview> {
+    crate::uninstall::preview(&state, game_id).await
+}
+
+/// Removes a game from the computer (its uninstaller, then its folder); the download is
+/// kept. `confirmed_path` repeats the folder when it is outside the games folder.
+#[tauri::command]
+pub async fn installation_uninstall(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: i64,
+    confirmed_path: Option<String>,
+) -> CommandResult<UninstallOutcome> {
+    let outcome = crate::uninstall::uninstall(&state, game_id, confirmed_path).await?;
+    let _ = app.emit(events::LIBRARY_CHANGED, game_id);
+    Ok(outcome)
 }
 
 #[tauri::command]

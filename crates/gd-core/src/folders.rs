@@ -30,6 +30,8 @@ pub enum FolderError {
         "the torrent client downloads into {0}: the games folder must neither contain the downloads nor be inside them"
     )]
     Downloads(String),
+    #[error("{0} is the games folder or contains it: it is never deleted")]
+    GamesFolder(String),
 }
 
 impl FolderError {
@@ -43,6 +45,7 @@ impl FolderError {
             FolderError::DataFolder(_) => "folder.data_folder",
             FolderError::ProgramFolder(_) => "folder.program_folder",
             FolderError::Downloads(_) => "folder.downloads",
+            FolderError::GamesFolder(_) => "folder.games_folder",
         }
     }
 
@@ -56,7 +59,8 @@ impl FolderError {
             | FolderError::TooBroad(path)
             | FolderError::DataFolder(path)
             | FolderError::ProgramFolder(path)
-            | FolderError::Downloads(path) => path.clone(),
+            | FolderError::Downloads(path)
+            | FolderError::GamesFolder(path) => path.clone(),
         }
     }
 }
@@ -263,6 +267,30 @@ pub fn check_games_folder(folder: &str, context: &FolderContext) -> Result<(), F
     Ok(())
 }
 
+/// Checks the folder of an installed game before it is deleted: the checks of a games
+/// folder (system, user, data, program and download folders), and never the games folder
+/// itself nor a folder that contains it or the program. Returns whether the folder is
+/// inside the games folder (otherwise the user confirms the full path).
+pub fn check_removal(
+    folder: &Path,
+    games_folder: &Path,
+    context: &FolderContext,
+) -> Result<bool, FolderError> {
+    let path = real_path(folder);
+    let games = real_path(games_folder);
+    let shown = path.display().to_string();
+    if folder.is_absolute() && within(&games, &path) {
+        return Err(FolderError::GamesFolder(shown));
+    }
+    check_games_folder(&folder.display().to_string(), context)?;
+    if let Some(program) = &context.program_dir
+        && within(&real_path(program), &path)
+    {
+        return Err(FolderError::ProgramFolder(shown));
+    }
+    Ok(within(&path, &games))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -377,5 +405,36 @@ mod tests {
         assert!(within(a, a));
         assert!(!within(Path::new("/data/Games2"), a));
         assert!(same_path(Path::new("/data/Games/"), a));
+    }
+
+    #[test]
+    fn removal_stays_in_the_games_folder() {
+        let root = temp("removal");
+        let context = context(&root);
+        let games = root.join("Jeux");
+        let code = |path: PathBuf| check_removal(&path, &games, &context).map_err(|e| e.code());
+        assert_eq!(code(games.join("Hollow Knight")), Ok(true));
+        assert_eq!(code(root.join("Autres").join("Celeste")), Ok(false));
+        assert_eq!(code(games.clone()), Err("folder.games_folder"));
+        assert_eq!(code(root.clone()), Err("folder.games_folder"));
+        assert_eq!(
+            code(root.join("Program Files").join("Jeu")),
+            Err("folder.system_folder")
+        );
+        assert_eq!(code(root.join("Users")), Err("folder.too_broad"));
+        assert_eq!(code(root.join("Downloads")), Err("folder.downloads"));
+        assert_eq!(
+            code(root.join("Users").join("alice").join("AppData")),
+            Err("folder.data_folder")
+        );
+        let program_inside = FolderContext {
+            program_dir: Some(root.join("Autres").join("GameDweller")),
+            ..context.clone()
+        };
+        assert_eq!(
+            check_removal(&root.join("Autres"), &games, &program_inside).map_err(|e| e.code()),
+            Err("folder.program_folder")
+        );
+        assert_eq!(code(PathBuf::from("Jeux")), Err("folder.relative"));
     }
 }

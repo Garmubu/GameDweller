@@ -3,7 +3,10 @@
 use serde::Serialize;
 
 use crate::db::Database;
+use crate::downloads;
 use crate::error::{CoreError, CoreResult};
+use crate::games::{self, GameStatus};
+use crate::security_reports;
 use crate::time::now_ms;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
@@ -190,10 +193,42 @@ pub async fn delete_for_game(db: &Database, game_id: i64) -> CoreResult<bool> {
     Ok(result.rows_affected() > 0)
 }
 
+/// Forgets the installation of a game and puts the game back to the status of its
+/// download: "Tested" after a complete isolated test of its completed download, "To
+/// analyse" with a completed download, "Wanted" otherwise. Returns the new status.
+pub async fn forget(db: &Database, game_id: i64) -> CoreResult<GameStatus> {
+    delete_for_game(db, game_id).await?;
+    let completed = downloads::list_for_game(db, game_id)
+        .await?
+        .into_iter()
+        .find(|download| download.state == downloads::state::COMPLETED);
+    let status = match completed {
+        Some(download) => {
+            let tested = security_reports::latest_for_download(
+                db,
+                download.id,
+                security_reports::KIND_SANDBOX,
+            )
+            .await?
+            .is_some_and(|report| {
+                report.finished_at.is_some() && security_reports::is_complete_test(&report.verdict)
+            });
+            if tested {
+                GameStatus::Tested
+            } else {
+                GameStatus::ToAnalyze
+            }
+        }
+        None => GameStatus::Wanted,
+    };
+    games::set_status(db, game_id, status, None).await?;
+    Ok(status)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::{self, NewGame};
+    use crate::games::NewGame;
 
     async fn setup() -> (Database, i64) {
         let db = Database::in_memory().await.unwrap();
@@ -319,5 +354,69 @@ mod tests {
         .unwrap();
         assert_eq!(installed.origin, ORIGIN_INSTALLED);
         assert!(!installed.missing);
+    }
+
+    #[tokio::test]
+    async fn forgetting_goes_back_to_the_download_status() {
+        let (db, game_id) = setup().await;
+        let installed = NewInstallation {
+            game_id,
+            path: r"D:\Jeux\Hades".into(),
+            ..NewInstallation::default()
+        };
+        save(&db, &installed).await.unwrap();
+        // No download: the game is wanted again.
+        assert_eq!(forget(&db, game_id).await.unwrap(), GameStatus::Wanted);
+        assert!(get_for_game(&db, game_id).await.unwrap().is_none());
+
+        let release = crate::releases::save_search_results(
+            &db,
+            game_id,
+            &[crate::releases::NewRelease {
+                guid: "g".into(),
+                title: "Hades-GRP".into(),
+                ..Default::default()
+            }],
+        )
+        .await
+        .unwrap();
+        let client = crate::download_clients::save_default(
+            &db,
+            &crate::download_clients::ClientInput {
+                kind: "qbittorrent".into(),
+                url: "http://localhost:8080".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let download = downloads::insert(&db, release[0].id, game_id, client.id, "abc")
+            .await
+            .unwrap();
+        downloads::set_state(&db, download.id, downloads::state::COMPLETED, None)
+            .await
+            .unwrap();
+        save(&db, &installed).await.unwrap();
+        assert_eq!(forget(&db, game_id).await.unwrap(), GameStatus::ToAnalyze);
+
+        let report =
+            security_reports::start(&db, download.id, security_reports::KIND_SANDBOX, None)
+                .await
+                .unwrap();
+        security_reports::finish(
+            &db,
+            report,
+            "nothing_detected",
+            &serde_json::json!([]),
+            &serde_json::json!({}),
+        )
+        .await
+        .unwrap();
+        save(&db, &installed).await.unwrap();
+        assert_eq!(forget(&db, game_id).await.unwrap(), GameStatus::Tested);
+        assert_eq!(
+            games::get(&db, game_id).await.unwrap().status,
+            GameStatus::Tested
+        );
     }
 }

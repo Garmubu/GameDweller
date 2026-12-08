@@ -4,7 +4,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
-    import { formatDateTime, formatPlaytime } from '$lib/utils/format';
+  import { formatDateTime, formatPlaytime } from '$lib/utils/format';
 
   import ExecutableDialog from './ExecutableDialog.svelte';
 
@@ -20,6 +20,16 @@
 
   let confirmForget = $state(false);
   let forgetting = $state(false);
+  let menuOpen = $state(false);
+  let menu = $state<HTMLDivElement | null>(null);
+
+  /** Closes the menu on a click outside it or on Escape. */
+  function closeMenu(event: MouseEvent | KeyboardEvent) {
+    if (!menuOpen) return;
+    if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu?.contains(event.target as Node)) {
+      menuOpen = false;
+    }
+  }
 
   const steps = $derived(
     (installation.installerKind ?? '')
@@ -111,12 +121,39 @@
     </dd>
   </dl>
 
-  <div class="mt-4 flex justify-end">
-    <button class="btn btn-sm btn-ghost text-muted" onclick={() => (confirmForget = true)} disabled={running}>
-      {t('install.forget')}
+  <div class="relative mt-4 flex justify-end" bind:this={menu}>
+    <button
+      class="btn btn-sm btn-ghost text-muted"
+      aria-label={t('install.moreActions')}
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      onclick={() => (menuOpen = !menuOpen)}
+    >
+      <Icon name="more" size={16} />
     </button>
+    {#if menuOpen}
+      <div
+        class="absolute right-0 bottom-full z-10 mb-1 w-72 rounded-lg border border-line bg-elevated p-1 shadow-panel"
+        role="menu"
+      >
+        <button
+          class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-white/5 disabled:opacity-50"
+          role="menuitem"
+          disabled={running}
+          onclick={() => {
+            menuOpen = false;
+            confirmForget = true;
+          }}
+        >
+          {t('install.forget')}
+          <span class="block text-xs text-muted">{t('install.forgetHint')}</span>
+        </button>
+      </div>
+    {/if}
   </div>
 </div>
+
+<svelte:window onclick={closeMenu} onkeydown={closeMenu} />
 
 <ExecutableDialog open={choosing} {installation} onclose={() => (choosing = false)} onsaved={onchanged} />
 
