@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The CI runs once per pull request, instead of also on each push of its branch.
+
 ## [0.2.3] - 2026-12-08
 
 ### Added
