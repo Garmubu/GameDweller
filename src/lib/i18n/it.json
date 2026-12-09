@@ -347,7 +347,9 @@
     "unreleasedHint": "GameDweller controlla la data di uscita ogni giorno e ti avviserà quando il gioco sarà uscito.",
     "releasedHint": "Il gioco è uscito: avvia la ricerca per scegliere una release.",
     "released": "{title} è uscito: puoi avviare la ricerca.",
-    "searchNow": "Cerca"
+    "searchNow": "Cerca",
+    "showMore": "Mostra di più",
+    "showLess": "Mostra meno"
   },
   "services": {
     "secretsNote": "Le chiavi sono salvate in Gestione credenziali di Windows, mai in chiaro sul disco.",

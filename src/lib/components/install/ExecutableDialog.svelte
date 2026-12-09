@@ -98,7 +98,7 @@
 </script>
 
 <Modal {open} title={t('install.chooseExecutable')} size="max-w-2xl" {onclose}>
-  <div class="space-y-4 text-sm">
+  <div class="space-y-4 p-5 text-sm">
     {#if selection?.ambiguous}
       <p class="rounded-lg bg-accent/10 px-3 py-2 text-accent-strong">{t('install.ambiguous')}</p>
     {/if}

@@ -347,7 +347,9 @@
     "unreleasedHint": "GameDweller prüft das Erscheinungsdatum jeden Tag und benachrichtigt dich, sobald das Spiel erschienen ist.",
     "releasedHint": "Das Spiel ist erschienen: Starte die Suche, um ein Release zu wählen.",
     "released": "{title} ist erschienen: Du kannst die Suche starten.",
-    "searchNow": "Suchen"
+    "searchNow": "Suchen",
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen"
   },
   "services": {
     "secretsNote": "Schlüssel werden in der Windows-Anmeldeinformationsverwaltung gespeichert, nie im Klartext auf der Festplatte.",
