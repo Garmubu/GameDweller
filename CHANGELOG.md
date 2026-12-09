@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-09
+
 ### Added
 
 - "Uninstall" on the page of an installed game: the uninstaller of the game runs first
@@ -35,7 +37,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- The install, executable and password windows have an inner margin again.
+- The install, executable and password windows have an inner margin (their content touched
+  the edges).
 - Path mappings give paths with the separator of the system, so that the checks and tests
   also pass on Linux (no change on Windows).
 
@@ -306,7 +309,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...v0.2.2
 [0.2.0]: https://github.com/Garmubu/GameDweller/compare/v0.1.0...v0.2.0
