@@ -144,8 +144,28 @@ pub struct Game {
     pub release_state: Option<ReleaseState>,
     /// Set for an installed game.
     pub install: Option<InstallFlags>,
+    /// Set when the removal of the game from the computer is incomplete.
+    pub removal: Option<RemovalLeft>,
     pub added_at: i64,
     pub updated_at: i64,
+}
+
+/// What an incomplete removal of a game from the computer left: the game stays in the
+/// library, so that nothing on the disk stops being followed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemovalLeft {
+    /// Files that could not be deleted (the first ones).
+    pub files: Vec<String>,
+    pub file_count: usize,
+    /// Torrents that the client could not remove and whose files are not known locally.
+    pub torrents: Vec<String>,
+}
+
+impl RemovalLeft {
+    pub fn is_empty(&self) -> bool {
+        self.file_count == 0 && self.torrents.is_empty()
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -166,6 +186,7 @@ struct GameRow {
     install_origin: Option<String>,
     install_missing: Option<bool>,
     install_no_executable: Option<bool>,
+    removal: Option<String>,
     added_at: i64,
     updated_at: i64,
 }
@@ -191,6 +212,10 @@ impl From<GameRow> for Game {
                 needs_executable: row.install_no_executable.unwrap_or(false),
                 found_by_scan: origin == "scan",
             }),
+            removal: row
+                .removal
+                .as_deref()
+                .and_then(|text| serde_json::from_str(text).ok()),
             added_at: row.added_at,
             updated_at: row.updated_at,
         }
@@ -202,7 +227,7 @@ const GAME_COLUMNS: &str = "id, steam_appid, igdb_id, title, slug, description, 
      (SELECT i.origin FROM installations i WHERE i.game_id = games.id) AS install_origin, \
      (SELECT i.missing FROM installations i WHERE i.game_id = games.id) AS install_missing, \
      (SELECT i.executable IS NULL FROM installations i WHERE i.game_id = games.id) \
-     AS install_no_executable, added_at, updated_at";
+     AS install_no_executable, removal, added_at, updated_at";
 
 /// Data of a game to add to the library.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -429,6 +454,21 @@ fn escape_like(value: &str) -> String {
         escaped.push(c);
     }
     escaped
+}
+
+/// Records what an incomplete removal from the computer left, or clears it (`None`).
+pub async fn set_removal(db: &Database, id: i64, left: Option<&RemovalLeft>) -> CoreResult<()> {
+    let text = left.map(serde_json::to_string).transpose()?;
+    let result = sqlx::query("UPDATE games SET removal = ?1, updated_at = ?2 WHERE id = ?3")
+        .bind(text)
+        .bind(now_ms())
+        .bind(id)
+        .execute(db.pool())
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(CoreError::NotFound(format!("game #{id}")));
+    }
+    Ok(())
 }
 
 /// Updates the status of a game. `detail` explains an error status.
@@ -858,6 +898,17 @@ mod tests {
         let updated = get(&db, game.id).await.unwrap();
         assert_eq!(updated.status, GameStatus::Error);
         assert_eq!(updated.status_detail.as_deref(), Some("disk full"));
+        assert_eq!(updated.removal, None);
+
+        let left = RemovalLeft {
+            files: vec![r"D:\Jeux\Braid\braid.exe".into()],
+            file_count: 1,
+            torrents: vec!["Braid-GRP".into()],
+        };
+        set_removal(&db, game.id, Some(&left)).await.unwrap();
+        assert_eq!(get(&db, game.id).await.unwrap().removal, Some(left));
+        set_removal(&db, game.id, None).await.unwrap();
+        assert_eq!(get(&db, game.id).await.unwrap().removal, None);
 
         delete(&db, game.id).await.unwrap();
         assert!(matches!(

@@ -184,6 +184,18 @@ folder is deleted anyway, without following links, with 3 attempts one second ap
 files in use. The download, the security reports and the game are kept: the game goes back
 to "Tested", "To analyse" or "Wanted" (`installations::forget`).
 
+**Removal from the library** (`src-tauri/src/removal.rs`) deletes the game from the
+computer: refused while the game runs, is installed or tested, or one of its downloads is
+in progress. The installed game is uninstalled as above; each torrent is removed from the
+client with its files, or, when the client cannot do it, its files are deleted by
+GameDweller if they are strictly inside the download folder of the torrent
+(`folders::check_download_removal`) and the torrent stays to be removed in the client;
+work folders, archive passwords and the history of the game go too, then the game (its
+releases, downloads and reports by cascade), and one Activity event keeps the title and the
+space freed. When something cannot be deleted, the game stays in the library with what is
+left (`games.removal`, "Removal incomplete") and the removal can be tried again; the memory
+of protected releases is kept.
+
 ## Data locations
 
 | Data | Location |

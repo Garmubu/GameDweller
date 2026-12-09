@@ -29,6 +29,7 @@
   import InstallDialog from '$lib/components/install/InstallDialog.svelte';
   import InstallProgress from '$lib/components/install/InstallProgress.svelte';
   import UninstallDialog from '$lib/components/install/UninstallDialog.svelte';
+  import RemoveGameDialog from '$lib/components/games/RemoveGameDialog.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
   import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
@@ -51,7 +52,6 @@
   let error = $state<string | null>(null);
   let refreshing = $state(false);
   let confirmRemove = $state(false);
-  let removing = $state(false);
   let zoomed = $state<string | null>(null);
   let downloads = $state<Download[]>([]);
   let reports = $state<SecurityReport[]>([]);
@@ -256,21 +256,6 @@
     }
   }
 
-  async function remove() {
-    if (!game) return;
-    removing = true;
-    try {
-      await libraryApi.remove(game.id);
-      notify('success', t('game.removed', { title: game.title }));
-      await goto(resolve('/library'));
-    } catch (err) {
-      notifyError(err);
-    } finally {
-      removing = false;
-      confirmRemove = false;
-    }
-  }
-
   const releaseLabel = $derived.by(() => {
     if (!game) return '';
     if (game.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(game.releaseDate)) {
@@ -319,7 +304,7 @@
       <div class="min-w-0 pt-20">
         <div class="flex flex-wrap items-center gap-3">
           <h1 class="text-3xl font-semibold tracking-tight">{game.title}</h1>
-          <StatusBadge status={game.status} releaseState={game.releaseState} />
+          <StatusBadge status={game.status} releaseState={game.releaseState} removing={game.removal !== null} />
           <InstallBadges install={game.install} />
         </div>
         {#if game.install?.foundByScan}
@@ -327,6 +312,20 @@
         {/if}
         {#if game.status === 'error' && game.statusDetail}
           <p class="mt-2 text-sm text-danger">{game.statusDetail}</p>
+        {/if}
+        {#if game.removal}
+          <div class="mt-3 space-y-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+            <p>{t('removal.left', { count: game.removal.fileCount + game.removal.torrents.length })}</p>
+            <ul class="max-h-40 space-y-0.5 overflow-y-auto font-mono text-xs">
+              {#each game.removal.files as file (file)}
+                <li class="truncate" title={file}>{file}</li>
+              {/each}
+              {#each game.removal.torrents as torrent (torrent)}
+                <li class="truncate" title={torrent}>{t('removal.torrentLeft', { name: torrent })}</li>
+              {/each}
+            </ul>
+            <button class="btn btn-sm" onclick={() => (confirmRemove = true)}>{t('uninstall.retry')}</button>
+          </div>
         {/if}
         <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
           <span class="inline-flex items-center gap-1.5"><Icon name="clock" size={14} />{releaseLabel}</span>
@@ -580,15 +579,18 @@
     />
   {/if}
 
-  <ConfirmDialog
+  <RemoveGameDialog
     open={confirmRemove}
-    title={t('game.removeTitle')}
-    message={t('game.removeMessage', { title: game.title })}
-    confirmLabel={t('game.remove')}
-    danger
-    busy={removing}
-    onconfirm={remove}
-    oncancel={() => (confirmRemove = false)}
+    gameId={game.id}
+    title={game.title}
+    onclose={() => (confirmRemove = false)}
+    onremoved={() => void goto(resolve('/library'))}
+    onincomplete={() => {
+      if (!game) return;
+      void load(game.id);
+      void loadDownloads(game.id);
+      void loadInstallation(game.id);
+    }}
   />
 {/if}
 

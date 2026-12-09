@@ -31,6 +31,8 @@ import type {
   LibraryQuery,
   Release,
   ReleaseSearchResponse,
+  RemovalOutcome,
+  RemovalPreview,
   SandboxieView,
   ScanReport,
   SearchResponse,
@@ -72,7 +74,11 @@ export const libraryApi = {
   list: (query: LibraryQuery) => call<Game[]>('library_list', { query }),
   get: (id: number) => call<Game>('library_get', { id }),
   genres: () => call<string[]>('library_genres'),
-  remove: (id: number) => call<void>('library_remove', { id }),
+  removePreview: (id: number) => call<RemovalPreview>('library_remove_preview', { id }),
+  /** Removes the game and deletes it from the computer; `confirmedPath` repeats an
+   * installation folder outside the games folder. */
+  remove: (id: number, confirmedPath: string | null) =>
+    call<RemovalOutcome>('library_remove', { id, confirmedPath }),
   refreshMetadata: (id: number) => call<Game>('library_refresh_metadata', { id }),
   scanStart: () => call<boolean>('library_scan_start'),
   scanReport: () => call<ScanReport>('library_scan_report'),

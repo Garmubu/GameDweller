@@ -167,7 +167,9 @@
       "not_a_game": "Dieses Produkt ist kein Spiel: Es kann nicht zur Bibliothek hinzugefügt werden.",
       "already_installed": "Dieses Spiel ist bereits in {detail} installiert.",
       "folder_missing": "Der Ordner {detail} existiert nicht mehr.",
-      "scan_timeout": "Die Analyse des Spieleordners hat zu lange gedauert und wurde abgebrochen."
+      "scan_timeout": "Die Analyse des Spieleordners hat zu lange gedauert und wurde abgebrochen.",
+      "download_running": "Ein Download dieses Spiels läuft: Pausieren oder löschen Sie ihn zuerst.",
+      "test_running": "Ein isolierter Test dieses Spiels läuft: Warten Sie sein Ende ab oder brechen Sie ihn zuerst ab."
     },
     "folder": {
       "unreadable": "Der Pfad enthält ein unlesbares Zeichen ({detail}): Wähle den Ordner erneut.",
@@ -178,7 +180,8 @@
       "data_folder": "{detail} enthält die Daten von GameDweller oder liegt darin: Wähle einen anderen Ordner, zum Beispiel D:\\Spiele.",
       "program_folder": "{detail} ist der Programmordner von GameDweller: Wähle einen anderen Ordner, zum Beispiel D:\\Spiele.",
       "downloads": "Der Torrent-Client lädt nach {detail} herunter: Der Spieleordner darf die Downloads weder enthalten noch darin liegen.",
-      "games_folder": "{detail} ist der Spieleordner oder enthält ihn: Er wird nie gelöscht."
+      "games_folder": "{detail} ist der Spieleordner oder enthält ihn: Er wird nie gelöscht.",
+      "outside_download": "{detail} liegt nicht im Download-Ordner seines Torrents: Es wird nicht gelöscht."
     },
     "install_no_executable": "Nach der Installation wurde keine ausführbare Datei gefunden.",
     "install_iso_sandbox": "Ein Disk-Image kann nicht in der Sandbox getestet werden.",
@@ -274,7 +277,8 @@
     "installed": "Installiert",
     "error": "Fehler",
     "upcoming": "Noch nicht erschienen",
-    "released": "Erschienen, herunterzuladen"
+    "released": "Erschienen, herunterzuladen",
+    "removal_incomplete": "Entfernen unvollständig"
   },
   "discover": {
     "title": "Entdecken",
@@ -339,9 +343,6 @@
     "refreshMetadata": "Informationen aktualisieren",
     "refreshed": "Spielinformationen aktualisiert.",
     "remove": "Aus der Bibliothek entfernen",
-    "removeTitle": "Dieses Spiel entfernen?",
-    "removeMessage": "{title} wird mit seinem Such- und Download-Verlauf aus der Bibliothek entfernt.\nBereits heruntergeladene oder installierte Dateien werden nicht gelöscht.",
-    "removed": "{title} wurde aus der Bibliothek entfernt.",
     "unreleased": "Ab dem Erscheinen des Spiels verfügbar",
     "unreleasedHint": "GameDweller prüft das Erscheinungsdatum jeden Tag und benachrichtigt dich, sobald das Spiel erschienen ist.",
     "releasedHint": "Das Spiel ist erschienen: Starte die Suche, um ein Release zu wählen.",
@@ -888,7 +889,8 @@
       "installation_dropped": "{title} installiert; ausgelassene Links: {files}",
       "release_protected": "{release}: {protection}",
       "uninstallation": "{title} deinstalliert ({size} freigegeben)",
-      "uninstaller_failed": "Das Deinstallationsprogramm von {title} ist fehlgeschlagen: {error}. Der Spielordner wird direkt gelöscht."
+      "uninstaller_failed": "Das Deinstallationsprogramm von {title} ist fehlgeschlagen: {error}. Der Spielordner wird direkt gelöscht.",
+      "game_removed_deleted": "{title} entfernt und vom Computer gelöscht ({size} freigegeben)"
     }
   },
   "catalog": {
@@ -1067,5 +1069,20 @@
     "more": "… und {count, plural, one {# weitere} other {# weitere}}",
     "retry": "Erneut versuchen",
     "done": "{title} deinstalliert ({size} freigegeben)"
+  },
+  "removal": {
+    "title": "{title} entfernen und vom Computer löschen?",
+    "intro": "Gelöscht werden:",
+    "installed": "Das installierte Spiel (Ordner)",
+    "downloads": "{count, plural, one {Die heruntergeladenen Dateien und der Torrent im Client} other {Die Dateien von # Downloads und ihre Torrents im Client}}",
+    "history": "Der Verlauf des Spiels in GameDweller (Suchen, Tests, Berichte)",
+    "final": "Das Löschen kann nicht rückgängig gemacht werden.",
+    "running": "Wird gelöscht…",
+    "action": "Entfernen und löschen",
+    "done": "{title} entfernt und vom Computer gelöscht ({size} freigegeben)",
+    "incomplete": "Entfernen von {title} unvollständig: Das Spiel bleibt mit dem, was nicht gelöscht werden konnte, in der Bibliothek.",
+    "torrentInClient": "Der Torrent-Client ist nicht erreichbar: Die Dateien von {name} sind gelöscht, der Torrent muss aber noch im Client entfernt werden.",
+    "left": "Entfernen unvollständig: {count, plural, one {# Element bleibt} other {# Elemente bleiben}} auf dem Datenträger oder im Torrent-Client.",
+    "torrentLeft": "Torrent {name} (Client nicht erreichbar, Speicherort der Dateien unbekannt)"
   }
 }

@@ -22,12 +22,12 @@ use crate::state::AppState;
 const REMOVE_ATTEMPTS: u32 = 3;
 const REMOVE_PAUSE: Duration = Duration::from_secs(1);
 /// Files left listed at most.
-const LISTED_FILES: usize = 20;
+pub const LISTED_FILES: usize = 20;
 
-/// What the uninstallation of a game will delete.
+/// Folder of an installed game, before it is deleted.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UninstallPreview {
+pub struct InstalledFolder {
     pub path: String,
     /// Size of the folder, in bytes.
     pub size: u64,
@@ -35,6 +35,14 @@ pub struct UninstallPreview {
     pub in_games_folder: bool,
     /// Installer whose uninstaller runs first (`inno_setup`, `nsis`, `msi`).
     pub uninstaller: Option<String>,
+}
+
+/// What the uninstallation of a game will delete.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallPreview {
+    #[serde(flatten)]
+    pub folder: InstalledFolder,
     /// A completed download is kept: the game can be installed again without downloading.
     pub download_kept: bool,
 }
@@ -77,7 +85,7 @@ pub fn refuse_if_busy(state: &AppState, game_id: i64) -> CommandResult<()> {
 
 /// Checks the folder before it is deleted (never a system, user, data, program or
 /// download folder, nor the games folder itself); `true` when it is in the games folder.
-async fn check_folder(state: &AppState, folder: &Path) -> CommandResult<bool> {
+pub async fn check_folder(state: &AppState, folder: &Path) -> CommandResult<bool> {
     let mappings = state.settings.read().await.path_mappings.clone();
     let context = crate::commands::settings::folder_context(state, mappings).await?;
     let games_folder = state.library_dir().await?;
@@ -92,28 +100,38 @@ async fn check_folder(state: &AppState, folder: &Path) -> CommandResult<bool> {
     })
 }
 
+/// The folder of an installed game: checked, measured, with its uninstaller.
+pub async fn installed_folder(
+    state: &AppState,
+    installation: &Installation,
+) -> CommandResult<InstalledFolder> {
+    let folder = PathBuf::from(&installation.path);
+    let in_games_folder = check_folder(state, &folder).await?;
+    let kind = installation.installer_kind.clone();
+    let (size, uninstaller) = tauri::async_runtime::spawn_blocking(move || {
+        let uninstaller = Uninstaller::find(&folder, kind.as_deref());
+        (uninstall::size_of(&folder), uninstaller)
+    })
+    .await
+    .map_err(|error| CommandError::internal(error.to_string()))?;
+    Ok(InstalledFolder {
+        path: installation.path.clone(),
+        size,
+        in_games_folder,
+        uninstaller: uninstaller.map(|found| found.kind().as_str().to_owned()),
+    })
+}
+
 /// What the uninstallation of the game will delete.
 pub async fn preview(state: &AppState, game_id: i64) -> CommandResult<UninstallPreview> {
     refuse_if_busy(state, game_id)?;
     let installation = installation_of(state, game_id).await?;
-    let folder = PathBuf::from(&installation.path);
-    let in_games_folder = check_folder(state, &folder).await?;
     let download_kept = downloads::list_for_game(&state.db, game_id)
         .await?
         .iter()
         .any(|download| download.state == downloads::state::COMPLETED);
-    let kind = installation.installer_kind.clone();
-    let (size, uninstaller) = tauri::async_runtime::spawn_blocking(move || {
-        let uninstaller = Uninstaller::find(&folder, kind.as_deref());
-        (uninstall::folder_size(&folder), uninstaller)
-    })
-    .await
-    .map_err(|error| CommandError::internal(error.to_string()))?;
     Ok(UninstallPreview {
-        path: installation.path,
-        size,
-        in_games_folder,
-        uninstaller: uninstaller.map(|found| found.kind().as_str().to_owned()),
+        folder: installed_folder(state, &installation).await?,
         download_kept,
     })
 }
@@ -138,7 +156,7 @@ pub async fn remove_files(
     let kind = installation.installer_kind.clone();
     tracing::info!(game_id = installation.game_id, folder = %folder.display(), "uninstallation started");
     tauri::async_runtime::spawn_blocking(move || {
-        let size = uninstall::folder_size(&folder);
+        let size = uninstall::size_of(&folder);
         let uninstaller_error = Uninstaller::find(&folder, kind.as_deref()).and_then(|found| {
             match found.run(&folder) {
                 Ok(0) => None,
@@ -147,7 +165,7 @@ pub async fn remove_files(
             }
         });
         let left = uninstall::remove_folder(&folder, REMOVE_ATTEMPTS, REMOVE_PAUSE);
-        let freed = size.saturating_sub(uninstall::folder_size(&folder));
+        let freed = size.saturating_sub(uninstall::size_of(&folder));
         Removal {
             outcome: UninstallOutcome {
                 freed,

@@ -19,6 +19,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Removing a game from the library deletes it from the computer: the installed game (with
+  its uninstaller), the downloaded files and the torrents in the client, the work files,
+  the archive passwords and the history of the game; one Activity event keeps its title
+  and the space freed. The confirmation lists what will be deleted with the sizes; saves
+  outside the folder of the game are kept. Refused while the game runs or is installed,
+  tested or downloaded. When the client cannot be reached, GameDweller deletes the files
+  itself and says that the torrent remains in the client; when something cannot be
+  deleted, the game stays in the library as "Removal incomplete", with what is left and
+  "Try again".
 - The CI runs once per pull request, instead of also on each push of its branch.
 
 ### Fixed

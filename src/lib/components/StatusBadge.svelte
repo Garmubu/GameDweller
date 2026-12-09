@@ -6,10 +6,12 @@
     status: GameStatus;
     /** A game added before its release shows its release state instead of its status. */
     releaseState?: ReleaseState | null;
+    /** The removal of the game from the computer is incomplete. */
+    removing?: boolean;
     class?: string;
   }
 
-  let { status, releaseState = null, class: className = '' }: Props = $props();
+  let { status, releaseState = null, removing = false, class: className = '' }: Props = $props();
 
   const releaseStyles: Record<ReleaseState, string> = {
     upcoming: 'bg-info/15 text-info',
@@ -32,9 +34,9 @@
 <span
   class={[
     'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap uppercase',
-    shownState ? releaseStyles[shownState] : styles[status],
+    removing ? 'bg-danger/15 text-danger' : shownState ? releaseStyles[shownState] : styles[status],
     className,
   ]}
 >
-  {shownState ? t(`status.${shownState}`) : t(`status.${status}`)}
+  {removing ? t('status.removal_incomplete') : shownState ? t(`status.${shownState}`) : t(`status.${status}`)}
 </span>

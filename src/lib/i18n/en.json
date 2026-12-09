@@ -167,7 +167,9 @@
       "not_a_game": "This product is not a game: it cannot be added to the library.",
       "already_installed": "This game is already installed in {detail}.",
       "folder_missing": "The folder {detail} no longer exists.",
-      "scan_timeout": "The analysis of the games folder took too long and was stopped."
+      "scan_timeout": "The analysis of the games folder took too long and was stopped.",
+      "download_running": "A download of this game is in progress: pause or delete it first.",
+      "test_running": "An isolated test of this game is in progress: wait for its end or cancel it first."
     },
     "folder": {
       "unreadable": "The path contains an unreadable character ({detail}): choose the folder again.",
@@ -178,7 +180,8 @@
       "data_folder": "{detail} contains the data of GameDweller or is inside it: choose another folder, for example D:\\Games.",
       "program_folder": "{detail} is the folder of the GameDweller program: choose another folder, for example D:\\Games.",
       "downloads": "The torrent client downloads into {detail}: the games folder must neither contain the downloads nor be inside them.",
-      "games_folder": "{detail} is the games folder or contains it: it is never deleted."
+      "games_folder": "{detail} is the games folder or contains it: it is never deleted.",
+      "outside_download": "{detail} is not in the download folder of its torrent: it is not deleted."
     },
     "install_no_executable": "No executable was found after the installation.",
     "install_iso_sandbox": "A disc image cannot be tested in the sandbox.",
@@ -274,7 +277,8 @@
     "installed": "Installed",
     "error": "Error",
     "upcoming": "Not released yet",
-    "released": "Released, to download"
+    "released": "Released, to download",
+    "removal_incomplete": "Removal incomplete"
   },
   "discover": {
     "title": "Discover",
@@ -339,9 +343,6 @@
     "refreshMetadata": "Refresh information",
     "refreshed": "Game information refreshed.",
     "remove": "Remove from library",
-    "removeTitle": "Remove this game?",
-    "removeMessage": "{title} will be removed from the library with its search and download history.\nFiles that were already downloaded or installed are not deleted.",
-    "removed": "{title} was removed from the library.",
     "unreleased": "Available from the game's release",
     "unreleasedHint": "GameDweller checks the release date every day and will let you know when the game is out.",
     "releasedHint": "The game is out: start the search to choose a release.",
@@ -888,7 +889,8 @@
       "installation_dropped": "{title} installed; links left out: {files}",
       "release_protected": "{release}: {protection}",
       "uninstallation": "{title} uninstalled ({size} freed)",
-      "uninstaller_failed": "The uninstaller of {title} failed: {error}. The folder of the game is deleted directly."
+      "uninstaller_failed": "The uninstaller of {title} failed: {error}. The folder of the game is deleted directly.",
+      "game_removed_deleted": "{title} removed and deleted from the computer ({size} freed)"
     }
   },
   "catalog": {
@@ -1067,5 +1069,20 @@
     "more": "… and {count, plural, one {# other} other {# others}}",
     "retry": "Try again",
     "done": "{title} uninstalled ({size} freed)"
+  },
+  "removal": {
+    "title": "Remove {title} and delete it from the computer?",
+    "intro": "Will be deleted:",
+    "installed": "The installed game (folder)",
+    "downloads": "{count, plural, one {The downloaded files and the torrent in the client} other {The files of # downloads and their torrents in the client}}",
+    "history": "The history of the game in GameDweller (searches, tests, reports)",
+    "final": "The deletion cannot be undone.",
+    "running": "Deleting…",
+    "action": "Remove and delete",
+    "done": "{title} removed and deleted from the computer ({size} freed)",
+    "incomplete": "Removal of {title} incomplete: the game stays in the library with what could not be deleted.",
+    "torrentInClient": "The torrent client cannot be reached: the files of {name} are deleted, but the torrent still has to be removed in the client.",
+    "left": "Removal incomplete: {count, plural, one {# item remains} other {# items remain}} on the disk or in the torrent client.",
+    "torrentLeft": "Torrent {name} (client unreachable, location of the files unknown)"
   }
 }

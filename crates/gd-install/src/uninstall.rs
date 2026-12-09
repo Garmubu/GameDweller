@@ -189,14 +189,18 @@ fn same_folder(a: &str, b: &str) -> bool {
     gd_common::win::path_in_folder(a, b) && gd_common::win::path_in_folder(b, a)
 }
 
-/// Size of the files of a folder (links are not followed).
-pub fn folder_size(folder: &Path) -> u64 {
-    total_size(&list_tree(folder, &[]))
+/// Size of a file, or of the files of a folder (links are not followed).
+pub fn size_of(path: &Path) -> u64 {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => metadata.len(),
+        Ok(metadata) if metadata.is_dir() => total_size(&list_tree(path, &[])),
+        _ => 0,
+    }
 }
 
-/// Deletes a folder and everything in it, without following links. What cannot be
-/// deleted (a file in use) is tried again `attempts` times, `pause` apart. Returns what is
-/// left (nothing when the folder is gone).
+/// Deletes a folder and everything in it (or a file), without following links. What cannot
+/// be deleted (a file in use) is tried again `attempts` times, `pause` apart. Returns what
+/// is left (nothing when the folder is gone).
 pub fn remove_folder(folder: &Path, attempts: u32, pause: Duration) -> Vec<PathBuf> {
     let attempts = attempts.max(1);
     for attempt in 1..=attempts {
@@ -342,12 +346,15 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside, game.join("saves")).unwrap();
 
-        assert_eq!(folder_size(&game), 150);
+        assert_eq!(size_of(&game), 150);
+        assert_eq!(size_of(&game.join("Game.exe")), 100);
         assert!(remove_folder(&game, 3, Duration::ZERO).is_empty());
         assert!(!game.exists());
         assert!(outside.join("save.dat").exists());
-        // A missing folder is already removed.
+        // A missing folder is already removed; a file is removed too.
         assert!(remove_folder(&game, 1, Duration::ZERO).is_empty());
+        assert!(remove_folder(&outside.join("save.dat"), 1, Duration::ZERO).is_empty());
+        assert!(!outside.join("save.dat").exists());
     }
 
     #[cfg(windows)]

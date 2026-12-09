@@ -65,6 +65,12 @@ describe('describeActivity', () => {
     expect(describeActivity(event('uninstallation', { title: 'Hades', uninstallerError: 'exit code 2' }), t, tOr)).toBe(
       'activity.message.uninstaller_failed {"title":"Hades","error":"exit code 2"}',
     );
+    expect(describeActivity(event('game_removed', { title: 'Hades', freed: 0, deleted: true }), t, tOr)).toBe(
+      'activity.message.game_removed_deleted {"title":"Hades","size":"0 B"}',
+    );
+    expect(describeActivity(event('game_removed', { title: 'Hades' }), t, tOr)).toBe(
+      'activity.message.game_removed {"title":"Hades"}',
+    );
     expect(describeActivity(event('error', { code: 'install_password' }), t, tOr)).toBe('password');
     expect(describeActivity(event('error', { code: 'unknown_code' }), t, tOr)).toBe('raw message');
   });

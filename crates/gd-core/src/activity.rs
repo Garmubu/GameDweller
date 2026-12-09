@@ -227,6 +227,15 @@ pub async fn list(db: &Database, filter: &ActivityFilter) -> CoreResult<Vec<Acti
     Ok(rows.into_iter().map(ActivityEvent::from).collect())
 }
 
+/// Deletes the events of a game (a game removed from the computer leaves no history).
+pub async fn delete_for_game(db: &Database, game_id: i64) -> CoreResult<u64> {
+    let result = sqlx::query("DELETE FROM activity WHERE game_id = ?1")
+        .bind(game_id)
+        .execute(db.pool())
+        .await?;
+    Ok(result.rows_affected())
+}
+
 /// Deletes events older than the given timestamp. Returns the number of deleted events.
 pub async fn prune_before(db: &Database, timestamp_ms: i64) -> CoreResult<u64> {
     let result = sqlx::query("DELETE FROM activity WHERE timestamp < ?1")
@@ -320,5 +329,32 @@ mod tests {
             .unwrap();
         let removed = prune_before(&db, now_ms() + 1_000).await.unwrap();
         assert_eq!(removed, 1);
+    }
+
+    #[tokio::test]
+    async fn the_events_of_a_game_are_deleted() {
+        let db = Database::in_memory().await.unwrap();
+        let game = crate::games::insert(
+            &db,
+            &crate::games::NewGame {
+                steam_appid: Some(1145360),
+                title: "Hades".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        for kind in [ActivityKind::GameAdded, ActivityKind::Search] {
+            record(&db, NewActivity::new(kind, "event").game(game.id))
+                .await
+                .unwrap();
+        }
+        record(&db, NewActivity::new(ActivityKind::AppStarted, "started"))
+            .await
+            .unwrap();
+        assert_eq!(delete_for_game(&db, game.id).await.unwrap(), 2);
+        let events = list(&db, &ActivityFilter::default()).await.unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, "app_started");
     }
 }

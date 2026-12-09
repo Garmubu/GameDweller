@@ -6,6 +6,7 @@ use tauri::{Emitter, State};
 
 use crate::error::{CommandError, CommandResult};
 use crate::events;
+use crate::removal::{RemovalOutcome, RemovalPreview};
 use crate::state::AppState;
 
 /// Adds a game found on the Discover page to the library.
@@ -57,26 +58,25 @@ pub async fn library_genres(state: State<'_, AppState>) -> CommandResult<Vec<Str
     Ok(games::genres(&state.db).await?)
 }
 
-/// Removes a game from the library (downloaded and installed files are not touched).
+/// What removing a game will delete from the computer (confirmation window).
 #[tauri::command]
-pub async fn library_remove(state: State<'_, AppState>, id: i64) -> CommandResult<()> {
-    let game = games::get(&state.db, id).await?;
-    let downloads = gd_core::downloads::list_for_game(&state.db, id).await?;
-    games::delete(&state.db, id).await?;
-    for download in downloads {
-        crate::protection::forget_password(&state, download.id);
-    }
-    activity::record_quietly(
-        &state.db,
-        NewActivity::new(
-            ActivityKind::GameRemoved,
-            format!("{} removed from the library", game.title),
-        )
-        .data(json!({ "title": game.title })),
-    )
-    .await;
-    let _ = state.app.emit(events::LIBRARY_CHANGED, id);
-    Ok(())
+pub async fn library_remove_preview(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CommandResult<RemovalPreview> {
+    crate::removal::preview(&state, id).await
+}
+
+/// Removes a game from the library and deletes it from the computer: installed game,
+/// downloads with their torrents and files, work files and history. `confirmed_path`
+/// repeats the installation folder when it is outside the games folder.
+#[tauri::command]
+pub async fn library_remove(
+    state: State<'_, AppState>,
+    id: i64,
+    confirmed_path: Option<String>,
+) -> CommandResult<RemovalOutcome> {
+    crate::removal::remove(&state, id, confirmed_path).await
 }
 
 /// Downloads the metadata of a game again (title, description, artwork…).

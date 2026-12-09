@@ -214,7 +214,7 @@
         >
           {#snippet badge()}
             <span class="flex flex-col items-end gap-1">
-              <StatusBadge status={game.status} releaseState={game.releaseState} class="shadow-sm backdrop-blur" />
+              <StatusBadge status={game.status} releaseState={game.releaseState} removing={game.removal !== null} class="shadow-sm backdrop-blur" />
               <InstallBadges install={game.install} compact class="shadow-sm backdrop-blur" />
             </span>
           {/snippet}
@@ -250,7 +250,7 @@
               </td>
               <td class="px-4 py-2">
                 <span class="flex flex-wrap gap-1">
-                  <StatusBadge status={game.status} releaseState={game.releaseState} />
+                  <StatusBadge status={game.status} releaseState={game.releaseState} removing={game.removal !== null} />
                   <InstallBadges install={game.install} />
                 </span>
               </td>
