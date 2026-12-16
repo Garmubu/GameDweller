@@ -12,6 +12,8 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod watch;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -185,7 +187,21 @@ fn install(options: &Options) -> Result<()> {
         };
         match launched {
             Ok(launched) => {
-                let reason = wait_for_end(&finish, duration);
+                let pid = launched.as_ref().map(game::Launched::pid);
+                let captures = watch::captures_folder(&result_path);
+                let mut partial = result.clone();
+                let (reason, diagnostic) = watch::run_phase(
+                    &request.target,
+                    pid,
+                    &finish,
+                    duration,
+                    &captures,
+                    &mut |diagnostic| {
+                        partial.diagnostic = diagnostic.clone();
+                        let _ = write_json(&result_path, &partial);
+                    },
+                );
+                result.diagnostic = diagnostic;
                 let launched_running = game::stop(launched);
                 result.still_running = stop_programs_in(&request.target) || launched_running;
                 result.end_reason = Some(reason);
@@ -278,20 +294,6 @@ fn finish_reason(path: &Path) -> Option<RunEndReason> {
     RunEndReason::parse(&std::fs::read_to_string(path).ok()?)
 }
 
-/// Waits until `duration` elapses or the application asks to end the phase.
-fn wait_for_end(finish: &Path, duration: Duration) -> RunEndReason {
-    let started = Instant::now();
-    loop {
-        if let Some(reason) = finish_reason(finish) {
-            return reason;
-        }
-        if started.elapsed() >= duration {
-            return RunEndReason::DurationElapsed;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-}
-
 #[cfg(windows)]
 mod game {
     use std::path::Path;
@@ -317,6 +319,12 @@ mod game {
     pub struct Launched {
         child: Child,
         job: Option<Job>,
+    }
+
+    impl Launched {
+        pub fn pid(&self) -> u32 {
+            self.child.id()
+        }
     }
 
     /// Starts the game in a job, so that its whole process tree can be stopped.
@@ -362,6 +370,12 @@ mod game {
     use anyhow::{Result, bail};
 
     pub enum Launched {}
+
+    impl Launched {
+        pub fn pid(&self) -> u32 {
+            match *self {}
+        }
+    }
 
     pub fn launch(_executable: &Path) -> Result<Launched> {
         bail!("games can only be started on Windows")
@@ -590,14 +604,22 @@ mod tests {
     fn the_application_ends_the_execution_phase() {
         let dir = temp_dir("finish");
         let finish = dir.join(FINISH_FILE);
-        assert_eq!(
-            wait_for_end(&finish, Duration::from_millis(10)),
-            RunEndReason::DurationElapsed
-        );
+        let run = |duration| {
+            watch::run_phase(
+                &dir,
+                None,
+                &finish,
+                duration,
+                &dir.join("captures"),
+                &mut |_| {},
+            )
+            .0
+        };
+        assert_eq!(run(Duration::ZERO), RunEndReason::DurationElapsed);
         std::fs::write(&finish, "all_processes_exited").unwrap();
         let started = Instant::now();
         assert_eq!(
-            wait_for_end(&finish, Duration::from_secs(60)),
+            run(Duration::from_secs(60)),
             RunEndReason::AllProcessesExited
         );
         assert!(started.elapsed() < Duration::from_secs(5));

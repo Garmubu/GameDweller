@@ -868,7 +868,84 @@ export interface ProbeError {
   files?: ProbeFile[];
 }
 
-export type IncompleteReason = 'install_interrupted' | 'install_failed' | 'no_executable' | 'run_failed' | 'not_run';
+export type IncompleteReason =
+  | 'install_interrupted'
+  | 'install_failed'
+  | 'no_executable'
+  | 'run_failed'
+  | 'not_run'
+  | 'game_crashed'
+  | 'game_hung';
+
+/** How the game ended during an isolated test. */
+export type DiagnosticOutcome = 'ran_normally' | 'crashed' | 'hung' | 'no_window' | 'closed_by_user';
+
+export interface DiagnosticEvent {
+  /** Milliseconds since the start of the game. */
+  atMs: number;
+  kind: 'exit' | 'hang_start' | 'hang_end' | 'no_window' | 'network_blocked' | 'crash_report' | 'capture';
+  program?: string;
+  code?: number;
+  /** Destination of a blocked network attempt. */
+  target?: string;
+}
+
+export interface StackFrame {
+  module: string;
+  /** Nearest exported function. */
+  function?: string;
+}
+
+export interface CaptureThread {
+  id: number;
+  main: boolean;
+  cpuMs: number;
+  frames: StackFrame[];
+  /** `network`, `graphics`, `platform`, `audio`, `input`, `files` or `wait`. */
+  category?: string;
+}
+
+export interface DiagnosticCapture {
+  reason: 'hung' | 'end' | 'crash';
+  program: string;
+  atMs: number;
+  content?: { threads: CaptureThread[]; exception?: { code: number; frame?: StackFrame } };
+  error?: string;
+}
+
+export interface LogExtract {
+  /** Path of the log, user name hidden. */
+  path: string;
+  engine?: string;
+  /** Main log of the detected engine. */
+  main: boolean;
+  skippedLines: number;
+  text: string;
+  important: { number: number; text: string }[];
+}
+
+/** Elements of the synthesis sentence of a diagnostic. */
+export interface DiagnosticSynthesis {
+  outcome: DiagnosticOutcome;
+  atMs?: number;
+  program?: string;
+  code?: number;
+  /** Crash within 10 seconds of the start. */
+  startup: boolean;
+  thread?: { module: string; function?: string; category?: string };
+  network: 'none' | 'coincidence' | 'probable';
+  networkGapMs?: number;
+  logLine?: string;
+  engine?: string;
+}
+
+export interface Diagnostic {
+  outcome: DiagnosticOutcome;
+  synthesis: DiagnosticSynthesis;
+  events: DiagnosticEvent[];
+  captures: DiagnosticCapture[];
+  logs: LogExtract[];
+}
 
 export type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
 
@@ -930,7 +1007,9 @@ export interface SandboxReportDetails {
   registryChangesNotable?: number;
   registryEntries?: RegistryChange[];
   incomplete?: IncompleteReason | null;
-  messages: { code: number; text: string }[];
+  /** Absent from the reports written before version 0.2.5. */
+  diagnostic?: Diagnostic | null;
+  messages: { code: number; text: string; time?: number | null }[];
   resources: {
     peakCpuPercent: number;
     peakMemoryMb: number;

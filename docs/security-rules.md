@@ -10,7 +10,7 @@ malicious behaviour; the best outcome is that *nothing suspicious was detected*.
 | 🔴 Malicious behaviour detected | at least one **critical** detection |
 | 🟠 Suspicious behaviour | **high** or **medium** detections |
 | ⚪ Nothing suspicious detected during the test | only **info** detections, or none |
-| 🟡 Incomplete test | isolated test during which the game was not run (installation failed or interrupted, no executable found, the game could not start), with only **info** detections or none |
+| 🟡 Incomplete test | isolated test during which the game was not run (installation failed or interrupted, no executable found, the game could not start), or crashed or froze, with only **info** detections or none |
 
 An incomplete test does not make the game "tested": installing it follows the
 "Allow Install without testing" setting, as for a game never tested. Detections made during
@@ -95,6 +95,42 @@ Sandboxie (blocked actions) and from resource samples (processor and memory).
 
 Programs that always run in a box (`gd-probe.exe`, Sandboxie helpers, `conhost.exe`) are
 ignored.
+
+### Diagnostic of a game that crashes or freezes
+
+The diagnostic explains how the game ended; it adds no detection. A game that crashes or
+freezes makes the test incomplete, with the synthesis as reason: it could not be observed
+normally.
+
+- **Signals of Windows**, collected by the probe in the box every second during the
+  execution: the exit code of each program of the game (`GetExitCodeProcess`, known codes
+  translated), the windows that stop responding (`IsHungAppWindow`, after 5 seconds
+  without messages) and the programs without a visible window 20 seconds after their
+  start. A crash is an exit with an error code (`0x8000_0000` and above) or the start of
+  `WerFault.exe`; within 10 seconds of the start it is a crash at startup. A game is frozen
+  when a window does not respond for 15 seconds, or still does not respond at the end.
+- **Captures**: a minidump without the memory of the process (threads, stacks, modules) of
+  a window frozen for 15 seconds, or of a game still frozen when the test stops it,
+  2 per test at most; a minidump written by Windows Error Reporting in the box is read
+  too. The host reads it without the symbols of the game and keeps only a summary: for the
+  main thread and the 5 busiest threads, the modules of the first 8 calls with the
+  nearest exported function, and the exception of a crash. The minidump is deleted with
+  the box. The categories of module (network, graphics, game platform, sound,
+  controllers, files, waiting for another thread) are data:
+  [`crates/gd-monitor/diagnostic-modules.toml`](../crates/gd-monitor/diagnostic-modules.toml).
+- **Logs of the game**, read in the box before it is deleted: the standard places of
+  Unity, Unreal, Godot and GameMaker (the engine is found from the files of the game, its
+  log first), then any `.log` file, or `.txt` file whose name holds `log`, `crash`,
+  `error` or `output`, written under the user profile of the box or the game folder. At
+  most 5 files, the last 400 lines or 64 KiB of each, 256 KiB in all; lines cut at
+  1,000 characters; the Windows user name is replaced by `%USERNAME%`. Lines holding
+  `Exception`, `Error`, `Failed`, `Crash`, `Fatal`, `Assert`, `NullReference`,
+  `Could not`, `Unable to`, `SteamAPI`, `timeout`, `socket`, `D3D` or `Vulkan` are shown
+  first.
+- **Link with the network**: the synthesis blames the blocked Internet access only when a
+  blocked attempt came less than 10 seconds before the crash or the freeze **and** the
+  capture or the log shows a network wait or error. A coincidence in time alone is
+  reported as such, without a confirmed link.
 
 
 ### Windows Defender

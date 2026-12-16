@@ -28,11 +28,12 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
-    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, HWND, LPARAM};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     };
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
         QueryFullProcessImageNameW, TerminateProcess,
@@ -41,9 +42,12 @@ mod imp {
         SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         ShellExecuteExW,
     };
-    use windows::core::{HRESULT, PCWSTR, PWSTR};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
+    };
+    use windows::core::{BOOL, HRESULT, PCWSTR, PWSTR};
 
-    use super::ElevationError;
+    use super::{ElevationError, Window};
 
     /// `SW_SHOWNORMAL`.
     const SHOW_NORMAL: i32 = 1;
@@ -159,6 +163,38 @@ mod imp {
         list
     }
 
+    unsafe extern "system" fn collect_window(hwnd: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: `data` is the address of the list passed to EnumWindows below, which
+        // outlives the enumeration.
+        let windows = unsafe { &mut *(data.0 as *mut Vec<Window>) };
+        // SAFETY: valid window handle given by EnumWindows.
+        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            let mut pid = 0u32;
+            // SAFETY: valid window handle and output pointer.
+            unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+            // SAFETY: valid window handle.
+            let hung = unsafe { IsHungAppWindow(hwnd) }.as_bool();
+            windows.push(Window { pid, hung });
+        }
+        BOOL(1)
+    }
+
+    /// Visible top-level windows of the desktop.
+    pub fn visible_windows() -> Vec<Window> {
+        let mut windows: Vec<Window> = Vec::new();
+        // SAFETY: the callback only uses the list for the duration of the call.
+        let _ = unsafe { EnumWindows(Some(collect_window), LPARAM(&raw mut windows as isize)) };
+        windows
+    }
+
+    /// Difference between the local time and UTC, in milliseconds (positive east of
+    /// Greenwich).
+    pub fn local_offset_ms() -> i64 {
+        // SAFETY: both calls only fill the returned structures.
+        let (local, utc) = unsafe { (GetLocalTime(), GetSystemTime()) };
+        crate::time::system_time_ms(&local) - crate::time::system_time_ms(&utc)
+    }
+
     /// Stops a process. Returns whether it was stopped.
     pub fn terminate_process(pid: u32) -> bool {
         // SAFETY: the handle is closed by `Owned`.
@@ -171,12 +207,27 @@ mod imp {
     }
 }
 
-#[cfg(windows)]
-pub use imp::{process_image, processes, start_elevated, terminate_process, wide};
+/// A visible top-level window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    /// Process that owns the window.
+    pub pid: u32,
+    /// Windows considers the window hung: it has not processed messages for 5 seconds.
+    pub hung: bool,
+}
 
-/// Stubs for the other systems, where no process is ever found.
+#[cfg(windows)]
+pub use imp::{
+    local_offset_ms, process_image, processes, start_elevated, terminate_process, visible_windows,
+    wide,
+};
+
+/// Stubs for the other systems, where no process or window is ever found and the local
+/// time is UTC.
 #[cfg(not(windows))]
 mod stub {
+    use super::Window;
+
     pub fn process_image(_pid: u32) -> Option<String> {
         None
     }
@@ -188,10 +239,18 @@ mod stub {
     pub fn terminate_process(_pid: u32) -> bool {
         false
     }
+
+    pub fn visible_windows() -> Vec<Window> {
+        Vec::new()
+    }
+
+    pub fn local_offset_ms() -> i64 {
+        0
+    }
 }
 
 #[cfg(not(windows))]
-pub use stub::{process_image, processes, terminate_process};
+pub use stub::{local_offset_ms, process_image, processes, terminate_process, visible_windows};
 
 /// Whether `path` is inside `folder`, as seen from the host or from inside a Sandboxie box
 /// (`…\drive\D\Games\X` for `D:\Games\X`). Case and `\\?\` prefixes are ignored.

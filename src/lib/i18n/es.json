@@ -551,7 +551,7 @@
       "suspicious": "Comportamientos sospechosos",
       "nothing_detected": "No se ha detectado nada sospechoso durante la prueba",
       "error": "Prueba interrumpida",
-      "incomplete": "Prueba incompleta: el juego no se ejecutó"
+      "incomplete": "Prueba incompleta"
     }
   },
   "security": {
@@ -788,7 +788,9 @@
       "archive": "No se pudo extraer el archivo {format}: {message}",
       "no_executable": "No se encontró ningún ejecutable tras la instalación.",
       "run_failed": "El juego no pudo iniciarse: {message}",
-      "not_run": "El juego no se ejecutó durante la prueba."
+      "not_run": "El juego no se ejecutó durante la prueba.",
+      "game_crashed": "El juego se cerró con un error durante la prueba: no se pudo observar con normalidad.",
+      "game_hung": "El juego se quedó colgado durante la prueba: no se pudo observar con normalidad."
     },
     "runError": "Error al iniciar",
     "installedFiles": "{count, plural, one {# archivo obtenido por la instalación} other {# archivos obtenidos por la instalación}}",
@@ -819,6 +821,79 @@
       "kind": {
         "created": "creada",
         "modified": "modificada"
+      }
+    },
+    "diagnostic": {
+      "title": "Diagnóstico",
+      "timeline": "Cronología desde el inicio del juego",
+      "moreEvents": "{count, plural, one {# evento más} other {# eventos más}}",
+      "threads": "Hilos capturados",
+      "mainThread": "hilo principal",
+      "thread": "hilo {id}",
+      "captureFailed": "No se pudo capturar {program}: {error}",
+      "mainLog": "Registro de {engine}",
+      "log": "Registro",
+      "skippedLines": "{count, plural, one {# línea más antigua no incluida} other {# líneas más antiguas no incluidas}}",
+      "codeWithMeaning": "{code} ({meaning})",
+      "codes": {
+        "c0000005": "acceso a memoria no válido",
+        "c0000409": "desbordamiento de búfer de pila o parada voluntaria",
+        "c0000135": "DLL no encontrada",
+        "c000007b": "arquitectura de DLL incorrecta",
+        "e06d7363": "excepción C++ no controlada",
+        "80000003": "punto de interrupción",
+        "c00000fd": "desbordamiento de pila",
+        "c0000142": "error al inicializar una DLL",
+        "c0000139": "función no encontrada en una DLL",
+        "c000001d": "instrucción no admitida por el procesador",
+        "c0000094": "división entera por cero",
+        "c0000374": "montón de memoria dañado"
+      },
+      "categories": {
+        "network": "red",
+        "graphics": "gráficos",
+        "platform": "plataforma de juegos",
+        "audio": "sonido",
+        "input": "mandos",
+        "files": "archivos",
+        "wait": "espera de otro hilo"
+      },
+      "causes": {
+        "graphics": "Causa probable: la inicialización gráfica en el entorno aislado.",
+        "platform": "Causa probable: la plataforma de juegos (Steam, Epic, GOG), ausente o bloqueada en el entorno aislado.",
+        "audio": "Causa probable: la inicialización del sonido en el entorno aislado.",
+        "input": "Causa probable: la detección de mandos en el entorno aislado.",
+        "files": "Causa probable: la lectura o creación de un archivo.",
+        "wait": "El hilo principal espera a otro hilo: la causa es indirecta."
+      },
+      "sentence": {
+        "crashed": "El juego se detuvo en {at} con el error {code}.",
+        "crashedAtStartup": "Fallo al iniciar: el juego se detuvo en {at} con el error {code}.",
+        "crashReport": "El juego falló en {at} (informe de errores de Windows).",
+        "hung": "El juego no responde desde {at}.",
+        "noWindow": "El juego no mostró ninguna ventana (comprobado en {at}).",
+        "closed": "El juego se cerró en {at} sin error, por el usuario o por sí mismo.",
+        "ranNormally": "El juego funcionó con normalidad durante la prueba.",
+        "networkBefore": "Se bloqueó un intento de acceso a Internet {gap} s antes.",
+        "networkCoincidence": "Coincide con un intento de acceso a Internet bloqueado {gap} s antes, sin relación confirmada.",
+        "threadWaits": "El hilo principal espera en {where}.",
+        "threadWaitsCategory": "El hilo principal espera en {where} ({category}).",
+        "threadCrashed": "El error se produjo en {where}.",
+        "threadCrashedCategory": "El error se produjo en {where} ({category}).",
+        "networkCause": "El bloqueo de Internet es la causa probable.",
+        "logLine": "Última línea importante del registro: «{line}»",
+        "logLineEngine": "Última línea importante del registro de {engine}: «{line}»",
+        "noCause": "No se encontró ninguna causa. Consulta los registros a continuación."
+      },
+      "events": {
+        "exit": "{program} terminó (código {code})",
+        "hang_start": "{program} dejó de responder",
+        "hang_end": "el juego vuelve a responder",
+        "no_window": "{program} no mostró ninguna ventana",
+        "network_blocked": "intento de acceso a Internet bloqueado",
+        "networkTarget": "intento de acceso a Internet bloqueado: {target}",
+        "crash_report": "informe de errores de Windows (WerFault)",
+        "capture": "captura de {program}"
       }
     }
   },

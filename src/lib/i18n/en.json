@@ -551,7 +551,7 @@
       "suspicious": "Suspicious behaviours",
       "nothing_detected": "Nothing suspicious detected during the test",
       "error": "Test interrupted",
-      "incomplete": "Incomplete test: the game was not run"
+      "incomplete": "Incomplete test"
     }
   },
   "security": {
@@ -788,7 +788,9 @@
       "archive": "The {format} archive could not be extracted: {message}",
       "no_executable": "No executable was found after the installation.",
       "run_failed": "The game could not start: {message}",
-      "not_run": "The game was not run during the test."
+      "not_run": "The game was not run during the test.",
+      "game_crashed": "The game crashed during the test: it could not be observed normally.",
+      "game_hung": "The game froze during the test: it could not be observed normally."
     },
     "runError": "Start error",
     "installedFiles": "{count, plural, one {# file obtained by the installation} other {# files obtained by the installation}}",
@@ -819,6 +821,79 @@
       "kind": {
         "created": "created",
         "modified": "modified"
+      }
+    },
+    "diagnostic": {
+      "title": "Diagnostic",
+      "timeline": "Timeline since the game started",
+      "moreEvents": "{count, plural, one {# more event} other {# more events}}",
+      "threads": "Captured threads",
+      "mainThread": "main thread",
+      "thread": "thread {id}",
+      "captureFailed": "Could not capture {program}: {error}",
+      "mainLog": "{engine} log",
+      "log": "Log",
+      "skippedLines": "{count, plural, one {# older line not included} other {# older lines not included}}",
+      "codeWithMeaning": "{code} ({meaning})",
+      "codes": {
+        "c0000005": "invalid memory access",
+        "c0000409": "stack buffer overrun or deliberate stop",
+        "c0000135": "DLL not found",
+        "c000007b": "wrong DLL architecture",
+        "e06d7363": "unhandled C++ exception",
+        "80000003": "breakpoint",
+        "c00000fd": "stack overflow",
+        "c0000142": "DLL initialization failed",
+        "c0000139": "function not found in a DLL",
+        "c000001d": "instruction not supported by the processor",
+        "c0000094": "integer division by zero",
+        "c0000374": "corrupted memory heap"
+      },
+      "categories": {
+        "network": "network",
+        "graphics": "graphics",
+        "platform": "game platform",
+        "audio": "sound",
+        "input": "controllers",
+        "files": "files",
+        "wait": "waiting for another thread"
+      },
+      "causes": {
+        "graphics": "Probable cause: the graphics initialization in the sandbox.",
+        "platform": "Probable cause: the game platform (Steam, Epic, GOG), missing or blocked in the sandbox.",
+        "audio": "Probable cause: the sound initialization in the sandbox.",
+        "input": "Probable cause: the controller detection in the sandbox.",
+        "files": "Probable cause: reading or creating a file.",
+        "wait": "The main thread waits for another thread: the cause is indirect."
+      },
+      "sentence": {
+        "crashed": "The game stopped at {at} with error {code}.",
+        "crashedAtStartup": "Crash at startup: the game stopped at {at} with error {code}.",
+        "crashReport": "The game crashed at {at} (Windows error report).",
+        "hung": "The game has not responded since {at}.",
+        "noWindow": "The game showed no window (noticed at {at}).",
+        "closed": "The game closed at {at} without error, by the user or by itself.",
+        "ranNormally": "The game ran normally during the test.",
+        "networkBefore": "An Internet access attempt was blocked {gap} s before.",
+        "networkCoincidence": "This coincides with an Internet access attempt blocked {gap} s before, with no confirmed link.",
+        "threadWaits": "The main thread is waiting in {where}.",
+        "threadWaitsCategory": "The main thread is waiting in {where} ({category}).",
+        "threadCrashed": "The error happened in {where}.",
+        "threadCrashedCategory": "The error happened in {where} ({category}).",
+        "networkCause": "The Internet blocking is the probable cause.",
+        "logLine": "Last important line of the log: “{line}”",
+        "logLineEngine": "Last important line of the {engine} log: “{line}”",
+        "noCause": "No cause found. See the logs below."
+      },
+      "events": {
+        "exit": "{program} ended (code {code})",
+        "hang_start": "{program} stopped responding",
+        "hang_end": "the game responds again",
+        "no_window": "{program} showed no window",
+        "network_blocked": "Internet access attempt blocked",
+        "networkTarget": "Internet access attempt blocked: {target}",
+        "crash_report": "Windows error report (WerFault)",
+        "capture": "capture of {program}"
       }
     }
   },

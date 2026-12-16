@@ -23,6 +23,24 @@ pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// Unix epoch milliseconds of a civil date and time (no time zone applied).
+pub fn civil_ms(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
+    ((days_from_civil(year, month, day) * 24 + hour) * 60 + minute) * 60_000 + second * 1000
+}
+
+/// Milliseconds of a Windows `SYSTEMTIME` as if it were UTC.
+#[cfg(windows)]
+pub(crate) fn system_time_ms(time: &windows::Win32::Foundation::SYSTEMTIME) -> i64 {
+    civil_ms(
+        i64::from(time.wYear),
+        i64::from(time.wMonth),
+        i64::from(time.wDay),
+        i64::from(time.wHour),
+        i64::from(time.wMinute),
+        i64::from(time.wSecond),
+    ) + i64::from(time.wMilliseconds)
+}
+
 /// Civil date (year, month, day) of a day number since 1970-01-01.
 ///
 /// Howard Hinnant's `civil_from_days` algorithm.
@@ -59,5 +77,11 @@ mod tests {
             (1999, 12, 31)
         );
         assert_eq!(civil_from_days(-1), (1969, 12, 31));
+        // 2024-01-01T00:00:00Z, then 2026-12-05 10:00:51.
+        assert_eq!(civil_ms(2024, 1, 1, 0, 0, 0), 1_704_067_200_000);
+        assert_eq!(
+            civil_ms(2026, 12, 5, 10, 0, 51) - civil_ms(2026, 12, 5, 0, 0, 0),
+            36_051_000
+        );
     }
 }

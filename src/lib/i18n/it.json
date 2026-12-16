@@ -551,7 +551,7 @@
       "suspicious": "Comportamenti sospetti",
       "nothing_detected": "Nessun elemento sospetto rilevato durante la prova",
       "error": "Prova interrotta",
-      "incomplete": "Test incompleto: il gioco non è stato eseguito"
+      "incomplete": "Test incompleto"
     }
   },
   "security": {
@@ -788,7 +788,9 @@
       "archive": "Impossibile estrarre l'archivio {format}: {message}",
       "no_executable": "Nessun eseguibile trovato dopo l'installazione.",
       "run_failed": "Il gioco non è potuto partire: {message}",
-      "not_run": "Il gioco non è stato eseguito durante il test."
+      "not_run": "Il gioco non è stato eseguito durante il test.",
+      "game_crashed": "Il gioco si è chiuso con un errore durante il test: non è stato possibile osservarlo normalmente.",
+      "game_hung": "Il gioco si è bloccato durante il test: non è stato possibile osservarlo normalmente."
     },
     "runError": "Errore all'avvio",
     "installedFiles": "{count, plural, one {# file ottenuto dall'installazione} other {# file ottenuti dall'installazione}}",
@@ -819,6 +821,79 @@
       "kind": {
         "created": "creata",
         "modified": "modificata"
+      }
+    },
+    "diagnostic": {
+      "title": "Diagnostica",
+      "timeline": "Cronologia dall'avvio del gioco",
+      "moreEvents": "{count, plural, one {# altro evento} other {# altri eventi}}",
+      "threads": "Thread catturati",
+      "mainThread": "thread principale",
+      "thread": "thread {id}",
+      "captureFailed": "Impossibile catturare {program}: {error}",
+      "mainLog": "Log di {engine}",
+      "log": "Log",
+      "skippedLines": "{count, plural, one {# riga più vecchia non inclusa} other {# righe più vecchie non incluse}}",
+      "codeWithMeaning": "{code} ({meaning})",
+      "codes": {
+        "c0000005": "accesso alla memoria non valido",
+        "c0000409": "sovraccarico del buffer dello stack o arresto volontario",
+        "c0000135": "DLL non trovata",
+        "c000007b": "architettura della DLL errata",
+        "e06d7363": "eccezione C++ non gestita",
+        "80000003": "punto di interruzione",
+        "c00000fd": "overflow dello stack",
+        "c0000142": "inizializzazione di una DLL non riuscita",
+        "c0000139": "funzione non trovata in una DLL",
+        "c000001d": "istruzione non supportata dal processore",
+        "c0000094": "divisione intera per zero",
+        "c0000374": "heap di memoria danneggiato"
+      },
+      "categories": {
+        "network": "rete",
+        "graphics": "grafica",
+        "platform": "piattaforma di gioco",
+        "audio": "audio",
+        "input": "controller",
+        "files": "file",
+        "wait": "attesa di un altro thread"
+      },
+      "causes": {
+        "graphics": "Causa probabile: l'inizializzazione grafica nella sandbox.",
+        "platform": "Causa probabile: la piattaforma di gioco (Steam, Epic, GOG), assente o bloccata nella sandbox.",
+        "audio": "Causa probabile: l'inizializzazione dell'audio nella sandbox.",
+        "input": "Causa probabile: il rilevamento dei controller nella sandbox.",
+        "files": "Causa probabile: la lettura o la creazione di un file.",
+        "wait": "Il thread principale attende un altro thread: la causa è indiretta."
+      },
+      "sentence": {
+        "crashed": "Il gioco si è fermato a {at} con l'errore {code}.",
+        "crashedAtStartup": "Arresto all'avvio: il gioco si è fermato a {at} con l'errore {code}.",
+        "crashReport": "Il gioco si è arrestato a {at} (segnalazione errori di Windows).",
+        "hung": "Il gioco non risponde da {at}.",
+        "noWindow": "Il gioco non ha mostrato alcuna finestra (rilevato a {at}).",
+        "closed": "Il gioco si è chiuso a {at} senza errori, dall'utente o da solo.",
+        "ranNormally": "Il gioco ha funzionato normalmente durante il test.",
+        "networkBefore": "Un tentativo di accesso a Internet è stato bloccato {gap} s prima.",
+        "networkCoincidence": "Coincide con un tentativo di accesso a Internet bloccato {gap} s prima, senza un legame confermato.",
+        "threadWaits": "Il thread principale è in attesa in {where}.",
+        "threadWaitsCategory": "Il thread principale è in attesa in {where} ({category}).",
+        "threadCrashed": "L'errore si è verificato in {where}.",
+        "threadCrashedCategory": "L'errore si è verificato in {where} ({category}).",
+        "networkCause": "Il blocco di Internet è la causa probabile.",
+        "logLine": "Ultima riga importante del log: «{line}»",
+        "logLineEngine": "Ultima riga importante del log di {engine}: «{line}»",
+        "noCause": "Nessuna causa trovata. Vedi i log qui sotto."
+      },
+      "events": {
+        "exit": "{program} è terminato (codice {code})",
+        "hang_start": "{program} non risponde più",
+        "hang_end": "il gioco risponde di nuovo",
+        "no_window": "{program} non ha mostrato alcuna finestra",
+        "network_blocked": "tentativo di accesso a Internet bloccato",
+        "networkTarget": "tentativo di accesso a Internet bloccato: {target}",
+        "crash_report": "segnalazione errori di Windows (WerFault)",
+        "capture": "cattura di {program}"
       }
     }
   },

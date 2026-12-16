@@ -10,6 +10,8 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::boxfs::{self, LoggedMessage, PathMapping};
+use crate::diagnostic::{self, Diagnostic, DiagnosticInput, Outcome};
+use crate::dump;
 use crate::hive::RegistryEntry;
 use crate::model::{MonitorEvent, MonitorOutput, NO_EXECUTABLE, ProbeResult};
 use crate::network::{self, NetworkAttempt, NetworkInput};
@@ -112,6 +114,10 @@ pub enum IncompleteReason {
     RunFailed,
     /// The probe ended, or stopped answering, without running the game.
     NotRun,
+    /// The game crashed during the execution (see the diagnostic).
+    GameCrashed,
+    /// The game stopped responding during the execution (see the diagnostic).
+    GameHung,
 }
 
 /// Why the game did not run, if it did not.
@@ -170,8 +176,10 @@ pub struct SandboxReport {
     pub detections: Vec<Detection>,
     pub rules: BTreeMap<String, Description>,
     pub omitted: BTreeMap<String, usize>,
-    /// Set when the game did not run: the verdict is then "incomplete" unless something
-    /// was detected.
+    /// How the game ended, with the captures and logs when something went wrong.
+    pub diagnostic: Option<Diagnostic>,
+    /// Set when the game did not run, or crashed or hung: the verdict is then "incomplete"
+    /// unless something was detected.
     pub incomplete: Option<IncompleteReason>,
     pub verdict: Verdict,
 }
@@ -409,7 +417,26 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
     let evaluation = rules::evaluate(rules, &observations);
     let registry = registry::summarize(&input.registry, &evaluation.detections, &input.game_title);
     let nothing_ran = input.probe.is_none() && process_count == 0 && files.is_empty();
-    let incomplete = incomplete_reason(&input.phases, input.probe.as_ref());
+    let diagnostic = input.probe.as_ref().and_then(|probe| {
+        diagnostic::build(&DiagnosticInput {
+            probe,
+            monitor: input.monitor.as_ref(),
+            messages: &input.messages,
+            box_folder: &input.box_folder,
+            mapping: &input.mapping,
+            files: &files,
+            game_folder: input.game_folders.first().map(String::as_str),
+            categories: dump::categories(),
+        })
+    });
+    // A crash or a hang: the game could not be observed normally (no detection added).
+    let incomplete = incomplete_reason(&input.phases, input.probe.as_ref()).or_else(|| {
+        match diagnostic.as_ref().map(|diagnostic| diagnostic.outcome) {
+            Some(Outcome::Crashed) => Some(IncompleteReason::GameCrashed),
+            Some(Outcome::Hung) => Some(IncompleteReason::GameHung),
+            _ => None,
+        }
+    });
     let verdict = match (
         nothing_ran,
         Verdict::from_detections(&evaluation.detections),
@@ -442,6 +469,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         detections: evaluation.detections,
         rules: evaluation.descriptions,
         omitted: evaluation.omitted,
+        diagnostic,
         incomplete,
         verdict,
     }
@@ -577,6 +605,7 @@ mod tests {
             messages: vec![LoggedMessage {
                 code: 1307,
                 text: "SBIE1307 … powershell.exe [GD_Test_7]".into(),
+                time: None,
             }],
             ..AnalysisInput::default()
         };
@@ -632,6 +661,45 @@ mod tests {
     }
 
     /// Box with the installed game, for the network tests.
+    #[test]
+    fn a_game_that_crashes_or_hangs_makes_the_test_incomplete() {
+        use crate::model::GameEvent;
+
+        let (folder, mut input) = game_box("crash");
+        let start = input
+            .probe
+            .as_ref()
+            .and_then(|probe| probe.run_started_at)
+            .unwrap();
+        if let Some(probe) = input.probe.as_mut() {
+            probe.diagnostic.events.push(GameEvent::Exit {
+                time: start + 2_000,
+                pid: 9,
+                image: r"D:\Games\Undertale\UNDERTALE.exe".into(),
+                code: 0xC000_0005,
+            });
+        }
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.incomplete, Some(IncompleteReason::GameCrashed));
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        let diagnostic = report.diagnostic.as_ref().unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Crashed);
+        assert_eq!(diagnostic.synthesis.engine, None);
+        assert!(report.detections.is_empty());
+
+        if let Some(probe) = input.probe.as_mut() {
+            probe.diagnostic.events = vec![GameEvent::HangStart {
+                time: start + 2_000,
+                pid: 9,
+                image: r"D:\Games\Undertale\UNDERTALE.exe".into(),
+            }];
+        }
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.incomplete, Some(IncompleteReason::GameHung));
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
     fn game_box(name: &str) -> (PathBuf, AnalysisInput) {
         let folder = temp_box(name);
         let game = folder
@@ -682,6 +750,7 @@ mod tests {
         input.messages = vec![LoggedMessage {
             code: 1307,
             text: "SBIE1307 Program cannot access the Internet due to restrictions - UNDERTALE.exe [GD_Test_3]".into(),
+            time: None,
         }];
         let report = analyze(&input, &embedded_rules().unwrap());
         assert!(

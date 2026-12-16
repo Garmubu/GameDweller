@@ -421,7 +421,7 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
             kind: NetworkKind::Blocked,
             target: String::new(),
             port: None,
-            time: None,
+            time: message.time,
             direct: false,
         });
     }
@@ -647,6 +647,7 @@ mod tests {
             text: format!(
                 "SBIE1307 Program cannot access the Internet due to restrictions - {name} [GD_Test_1]"
             ),
+            time: None,
         }
     }
 

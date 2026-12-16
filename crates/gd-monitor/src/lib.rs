@@ -4,7 +4,10 @@
 
 pub mod boxfs;
 pub mod collector;
+pub mod diagnostic;
+pub mod dump;
 pub mod hive;
+pub mod logs;
 pub mod model;
 pub mod network;
 pub mod registry;

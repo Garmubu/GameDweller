@@ -551,7 +551,7 @@
       "suspicious": "Comportements suspects",
       "nothing_detected": "Rien de suspect détecté pendant le test",
       "error": "Test interrompu",
-      "incomplete": "Test incomplet : le jeu n'a pas été exécuté"
+      "incomplete": "Test incomplet"
     }
   },
   "security": {
@@ -788,7 +788,9 @@
       "archive": "Échec de l'extraction de l'archive {format} : {message}",
       "no_executable": "Aucun exécutable trouvé après l'installation.",
       "run_failed": "Le jeu n'a pas pu démarrer : {message}",
-      "not_run": "Le jeu n'a pas été exécuté pendant le test."
+      "not_run": "Le jeu n'a pas été exécuté pendant le test.",
+      "game_crashed": "Le jeu a planté pendant le test : il n'a pas pu être observé normalement.",
+      "game_hung": "Le jeu s'est figé pendant le test : il n'a pas pu être observé normalement."
     },
     "runError": "Erreur au lancement",
     "installedFiles": "{count, plural, one {# fichier obtenu par l'installation} other {# fichiers obtenus par l'installation}}",
@@ -819,6 +821,79 @@
       "kind": {
         "created": "créée",
         "modified": "modifiée"
+      }
+    },
+    "diagnostic": {
+      "title": "Diagnostic",
+      "timeline": "Chronologie depuis le lancement du jeu",
+      "moreEvents": "{count, plural, one {# autre événement} other {# autres événements}}",
+      "threads": "Fils d'exécution capturés",
+      "mainThread": "fil principal",
+      "thread": "fil {id}",
+      "captureFailed": "Capture de {program} impossible : {error}",
+      "mainLog": "Journal {engine}",
+      "log": "Journal",
+      "skippedLines": "{count, plural, one {# ligne plus ancienne non reprise} other {# lignes plus anciennes non reprises}}",
+      "codeWithMeaning": "{code} ({meaning})",
+      "codes": {
+        "c0000005": "accès mémoire invalide",
+        "c0000409": "dépassement de pile ou arrêt volontaire",
+        "c0000135": "DLL introuvable",
+        "c000007b": "mauvaise architecture de DLL",
+        "e06d7363": "exception C++ non gérée",
+        "80000003": "point d'arrêt",
+        "c00000fd": "débordement de pile",
+        "c0000142": "échec de l'initialisation d'une DLL",
+        "c0000139": "fonction introuvable dans une DLL",
+        "c000001d": "instruction non prise en charge par le processeur",
+        "c0000094": "division entière par zéro",
+        "c0000374": "tas mémoire corrompu"
+      },
+      "categories": {
+        "network": "réseau",
+        "graphics": "graphique",
+        "platform": "plateforme de jeu",
+        "audio": "son",
+        "input": "manettes",
+        "files": "fichiers",
+        "wait": "attente d'un autre fil"
+      },
+      "causes": {
+        "graphics": "Cause probable : l'initialisation graphique dans le bac à sable.",
+        "platform": "Cause probable : la plateforme de jeu (Steam, Epic, GOG), absente ou bloquée dans le bac à sable.",
+        "audio": "Cause probable : l'initialisation du son dans le bac à sable.",
+        "input": "Cause probable : la détection des manettes dans le bac à sable.",
+        "files": "Cause probable : la lecture ou la création d'un fichier.",
+        "wait": "Le fil principal attend un autre fil : la cause est indirecte."
+      },
+      "sentence": {
+        "crashed": "Le jeu s'est arrêté à {at} avec l'erreur {code}.",
+        "crashedAtStartup": "Plantage au démarrage : le jeu s'est arrêté à {at} avec l'erreur {code}.",
+        "crashReport": "Le jeu a planté à {at} (rapport d'erreur de Windows).",
+        "hung": "Le jeu ne répond plus depuis {at}.",
+        "noWindow": "Le jeu n'a affiché aucune fenêtre (constaté à {at}).",
+        "closed": "Le jeu s'est fermé à {at} sans erreur, par l'utilisateur ou de lui-même.",
+        "ranNormally": "Le jeu a fonctionné normalement pendant le test.",
+        "networkBefore": "Une tentative d'accès à Internet a été bloquée {gap} s avant.",
+        "networkCoincidence": "Cela coïncide avec une tentative d'accès à Internet bloquée {gap} s avant, sans lien confirmé.",
+        "threadWaits": "Le fil principal attend dans {where}.",
+        "threadWaitsCategory": "Le fil principal attend dans {where} ({category}).",
+        "threadCrashed": "L'erreur s'est produite dans {where}.",
+        "threadCrashedCategory": "L'erreur s'est produite dans {where} ({category}).",
+        "networkCause": "Le blocage d'Internet est la cause probable.",
+        "logLine": "Dernière ligne importante du journal : « {line} »",
+        "logLineEngine": "Dernière ligne importante du journal {engine} : « {line} »",
+        "noCause": "Aucune cause trouvée. Voir les journaux ci-dessous."
+      },
+      "events": {
+        "exit": "{program} s'est terminé (code {code})",
+        "hang_start": "{program} ne répond plus",
+        "hang_end": "le jeu répond de nouveau",
+        "no_window": "{program} n'a affiché aucune fenêtre",
+        "network_blocked": "tentative d'accès à Internet bloquée",
+        "networkTarget": "tentative d'accès à Internet bloquée : {target}",
+        "crash_report": "rapport d'erreur de Windows (WerFault)",
+        "capture": "capture de {program}"
       }
     }
   },

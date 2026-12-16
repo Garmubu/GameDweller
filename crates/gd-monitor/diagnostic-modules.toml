@@ -1,0 +1,48 @@
+# Categories of the modules found in the call stacks of a game that crashed or stopped
+# responding during an isolated test (section "Diagnostic" of the report).
+#
+# `modules`: file names without extension, lower case, `*` as wildcard.
+# `functions`: `module!function` of an exported function, lower case, `*` as wildcard.
+# A thread takes the category of its first call (from the top of the stack) found in a
+# module list, else of a function list. A `fallback` category is used only when nothing
+# else is found and one of the first two calls matches it.
+
+[[category]]
+id = "network"
+modules = ["ws2_32", "mswsock", "winhttp", "wininet", "dnsapi", "iphlpapi", "nlaapi", "webio"]
+
+[[category]]
+id = "graphics"
+modules = [
+    "d3d9", "d3d10*", "d3d11", "d3d12*", "dxgi", "dxcore", "vulkan-1", "opengl32",
+    "nvwgf2um*", "nvoglv*", "nvldumd*", "amdxx*", "atio6axx", "atidxx*", "amdvlk*",
+    "igd10*", "igd12*", "igdgmm*", "igxelpicd*",
+]
+
+[[category]]
+id = "platform"
+modules = ["steam_api*", "steamclient*", "eossdk*", "galaxypeer*", "galaxy64", "galaxy"]
+
+[[category]]
+id = "audio"
+modules = ["xaudio2_*", "dsound", "fmod*", "wwise*", "aksoundengine*", "mmdevapi", "audioses"]
+
+[[category]]
+id = "input"
+modules = ["xinput*", "dinput8", "hid", "gameinput"]
+
+[[category]]
+id = "files"
+functions = [
+    "kernelbase!readfile*", "kernelbase!createfile*", "kernel32!readfile*",
+    "kernel32!createfile*", "ntdll!ntreadfile", "ntdll!ntcreatefile", "ntdll!ntopenfile",
+]
+
+[[category]]
+id = "wait"
+fallback = true
+functions = [
+    "ntdll!ntwaitfor*", "ntdll!zwwaitfor*", "ntdll!ntdelayexecution", "ntdll!zwdelayexecution",
+    "ntdll!ntremovei*", "kernelbase!waitfor*", "kernelbase!sleep*", "kernel32!sleep*",
+    "kernelbase!getqueuedcompletionstatus*",
+]

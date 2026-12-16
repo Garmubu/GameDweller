@@ -50,6 +50,7 @@
         path: error?.path,
         detail: error?.detail,
         runError: sandboxDetails.probe?.runError,
+        synthesis: sandboxDetails.diagnostic?.synthesis,
       },
       t,
       tOr,
