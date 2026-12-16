@@ -4,8 +4,9 @@
 //! - `HungGame.exe` shows a window, tries to reach an Internet address (blocked by
 //!   Sandboxie), writes the failure in its log, then stops processing its messages: the
 //!   window stops responding;
-//! - `CrashGame.exe` shows a window, then ends after 2 seconds with the code `0xC0000005`
-//!   (invalid memory access).
+//! - `FaultyGame.exe` shows a window, then ends after 2 seconds with the code `0xC0000005`
+//!   (invalid memory access). Its name does not hold `crash`, which marks crash reporters
+//!   that are never the game.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -125,7 +126,7 @@ fn main() {
             // The main thread no longer processes its messages: the window freezes.
             std::thread::sleep(Duration::from_secs(300));
         }
-        "crashgame" => std::process::exit(0xC000_0005_u32 as i32),
+        "faultygame" => std::process::exit(0xC000_0005_u32 as i32),
         _ => window::pump(Duration::from_secs(60)),
     }
 }

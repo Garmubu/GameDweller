@@ -58,7 +58,7 @@ impl Scenario {
         match self {
             Self::Malware => "FakeGame.exe",
             Self::Hung => "HungGame.exe",
-            Self::Crash => "CrashGame.exe",
+            Self::Crash => "FaultyGame.exe",
             Self::Normal => "NormalGame.exe",
         }
     }
@@ -230,7 +230,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let sandboxie = Sandboxie::new(&root);
     let probe = long_path(Path::new(probe));
 
-    let work = long_path(&std::env::temp_dir()).join("gd-e2e");
+    // Outside the user temporary folder, where a started program is suspicious.
+    let temp = std::env::var_os("RUNNER_TEMP").map_or_else(std::env::temp_dir, PathBuf::from);
+    let work = long_path(&temp).join("gd-e2e");
     let _ = std::fs::remove_dir_all(&work);
     let source = work.join("download").join("Fake Game");
     let boxes = work.join("boxes");
