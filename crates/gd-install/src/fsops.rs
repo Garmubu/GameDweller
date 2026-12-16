@@ -222,22 +222,30 @@ pub fn effective_root(root: &Path, excluded: &[PathBuf]) -> GameRoot {
     }
 }
 
-/// A program of the game within 2 levels, or the marker of a known engine (Unity
-/// `<name>_Data` with `UnityPlayer.dll`, Unreal `Engine`, Mono `MonoBleedingEdge`).
-pub fn holds_a_game(folder: &Path) -> bool {
-    let has_program = list_files(folder, 2, &[]).iter().any(|(path, _)| {
-        path.extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-            && path
-                .strip_prefix(folder)
-                .is_ok_and(|relative| !crate::executables::is_excluded(relative))
-    });
-    if has_program {
-        return true;
+/// Game engine recognised by the files of a game folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Unity,
+    Unreal,
+    Godot,
+    GameMaker,
+}
+
+impl Engine {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Engine::Unity => "unity",
+            Engine::Unreal => "unreal",
+            Engine::Godot => "godot",
+            Engine::GameMaker => "gamemaker",
+        }
     }
-    let Ok(entries) = fs::read_dir(folder) else {
-        return false;
-    };
+}
+
+/// Engine of a game folder, by its markers: Unity `<name>_Data` with `UnityPlayer.dll` (or
+/// `MonoBleedingEdge`), Unreal `Engine`, Godot `.pck`, GameMaker `data.win`.
+pub fn engine(folder: &Path) -> Option<Engine> {
+    let entries = fs::read_dir(folder).ok()?;
     let names: Vec<(String, bool)> = entries
         .flatten()
         .map(|entry| {
@@ -250,7 +258,33 @@ pub fn holds_a_game(folder: &Path) -> bool {
         && names
             .iter()
             .any(|(name, dir)| *dir && name.ends_with("_data"));
-    unity || has("engine", true) || has("monobleedingedge", true)
+    if unity || has("monobleedingedge", true) {
+        Some(Engine::Unity)
+    } else if has("engine", true) {
+        Some(Engine::Unreal)
+    } else if names
+        .iter()
+        .any(|(name, dir)| !dir && name.ends_with(".pck"))
+    {
+        Some(Engine::Godot)
+    } else if has("data.win", false) {
+        Some(Engine::GameMaker)
+    } else {
+        None
+    }
+}
+
+/// A program of the game within 2 levels, or the marker of a known engine (Unity
+/// `<name>_Data` with `UnityPlayer.dll`, Unreal `Engine`, Mono `MonoBleedingEdge`).
+pub fn holds_a_game(folder: &Path) -> bool {
+    let has_program = list_files(folder, 2, &[]).iter().any(|(path, _)| {
+        path.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+            && path
+                .strip_prefix(folder)
+                .is_ok_and(|relative| !crate::executables::is_excluded(relative))
+    });
+    has_program || matches!(engine(folder), Some(Engine::Unity | Engine::Unreal))
 }
 
 /// Whether a folder is missing or empty.
@@ -493,8 +527,21 @@ mod tests {
         assert!(!holds_a_game(&unity));
         fs::write(unity.join("UnityPlayer.dll"), b"MZ").unwrap();
         assert!(holds_a_game(&unity));
-        fs::remove_dir_all(&dir).unwrap();
-        fs::remove_dir_all(&unity).unwrap();
+        assert_eq!(engine(&dir), Some(Engine::Unreal));
+        assert_eq!(engine(&unity), Some(Engine::Unity));
+        let godot = temp_dir("godot");
+        fs::write(godot.join("Game.pck"), b"GDPC").unwrap();
+        assert_eq!(engine(&godot), Some(Engine::Godot));
+        // Godot and GameMaker games always come with their program.
+        assert!(!holds_a_game(&godot));
+        let gamemaker = temp_dir("gamemaker");
+        fs::write(gamemaker.join("data.win"), b"FORM").unwrap();
+        assert_eq!(engine(&gamemaker), Some(Engine::GameMaker));
+        assert_eq!(engine(&dir.join("missing")), None);
+        assert_eq!(Engine::GameMaker.as_str(), "gamemaker");
+        for folder in [dir, unity, godot, gamemaker] {
+            fs::remove_dir_all(&folder).unwrap();
+        }
     }
 
     #[test]

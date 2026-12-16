@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- "Diagnostic" section in the isolated test report when the game crashes, freezes, shows
+  no window or closes early: a sentence explaining what happened, a short timeline since
+  the start of the game (exit codes, freezes, blocked Internet accesses, Windows error
+  reports), the modules where the threads of a frozen or crashed game were (from a capture
+  summarised without keeping the memory of the process), and the end of the logs of the
+  game (Unity, Unreal, Godot, GameMaker and other log files) with "Copy". The Internet
+  blocking is named as the probable cause only when the capture or the log also shows a
+  network wait or error.
+
+### Changed
+
+- A game that crashes or freezes during the isolated test makes the test "Incomplete
+  test", with the diagnostic as reason; the label of this verdict no longer says that the
+  game was not run.
+
 ## [0.2.4] - 2026-12-09
 
 ### Added

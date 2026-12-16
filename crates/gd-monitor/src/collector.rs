@@ -125,15 +125,11 @@ mod imp {
     use gd_common::sync::lock;
     use gd_common::win::process_image;
     use gd_sandbox::api::SbieApi;
-    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
-    };
-    use windows::core::BOOL;
 
     use super::*;
     use crate::model::now_ms;
@@ -190,25 +186,11 @@ mod imp {
         ))
     }
 
-    unsafe extern "system" fn collect_window(hwnd: HWND, data: LPARAM) -> BOOL {
-        // SAFETY: `data` is the address of the set passed to EnumWindows below, which
-        // outlives the enumeration.
-        let owners = unsafe { &mut *(data.0 as *mut HashSet<u32>) };
-        // SAFETY: valid window handle given by EnumWindows.
-        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
-            let mut pid = 0u32;
-            // SAFETY: valid window handle and output pointer.
-            unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
-            owners.insert(pid);
-        }
-        BOOL(1)
-    }
-
     fn processes_with_window() -> HashSet<u32> {
-        let mut owners: HashSet<u32> = HashSet::new();
-        // SAFETY: the callback only uses the set for the duration of the call.
-        let _ = unsafe { EnumWindows(Some(collect_window), LPARAM(&raw mut owners as isize)) };
-        owners
+        gd_common::win::visible_windows()
+            .into_iter()
+            .map(|window| window.pid)
+            .collect()
     }
 
     fn on_process(state: &Mutex<Collected>, record: &EventRecord, locator: &SchemaLocator) {

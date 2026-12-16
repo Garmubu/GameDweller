@@ -4,6 +4,7 @@
   import { formatBytes, formatDuration } from '$lib/utils/format';
   import { groupNetworkAttempts, networkAttemptCount } from '$lib/utils/network';
 
+  import DiagnosticSection from './DiagnosticSection.svelte';
   import RegistryChanges from './RegistryChanges.svelte';
 
   interface Props {
@@ -39,9 +40,19 @@
   const endReason = $derived(details.probe?.endReason ?? null);
   const networkGroups = $derived(groupNetworkAttempts(details.network ?? []));
   const installedFiles = $derived(installError?.files ?? []);
+  const diagnostic = $derived(
+    details.diagnostic && details.diagnostic.outcome !== 'ran_normally' ? details.diagnostic : null,
+  );
 </script>
 
 <div class="space-y-5 text-sm">
+  {#if diagnostic}
+    <DiagnosticSection
+      {diagnostic}
+      synthesisShown={details.incomplete === 'game_crashed' || details.incomplete === 'game_hung'}
+    />
+  {/if}
+
   {#if details.phases.shortened && !details.phases.installInterrupted}
     <div class="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
       <p class="font-medium">

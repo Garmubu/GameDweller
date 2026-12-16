@@ -1,4 +1,4 @@
-import type { ActivityEvent, ActivityKind, IncompleteReason } from '$lib/api';
+import type { ActivityEvent, ActivityKind, DiagnosticSynthesis, IncompleteReason } from '$lib/api';
 
 import { formatBytes, type Locale } from './format';
 import { incompleteSentence } from './testing';
@@ -97,6 +97,7 @@ export function describeActivity(
             path: text(data, 'path'),
             detail: text(data, 'detail'),
             runError: text(data, 'runError'),
+            synthesis: (data?.synthesis as DiagnosticSynthesis | null | undefined) ?? null,
           },
           t,
           tOr,

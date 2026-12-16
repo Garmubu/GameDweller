@@ -146,7 +146,10 @@ are rebased on the new folder (the files are not moved) and the folder is read a
    `C:\gd-probe-<id>\finish`), holding the reason: `all_processes_exited` when no
    program other than the probe and the Sandboxie helpers has run in the box for
    5 seconds (the host lists the box processes with `Start.exe /listpids`), or
-   `finish_requested` when the user chose "Finish the test now". The probe then stops the
+   `finish_requested` when the user chose "Finish the test now". During the execution the
+   probe records the exits of the game programs with their code, the windows that stop
+   responding and the programs without window, and writes a minidump of a frozen game
+   next to its result (see the diagnostic in [security-rules.md](security-rules.md)). The probe then stops the
    game (its Job object and the programs of the game folder) and records the reason. A
    test finished early keeps an idle observation of 30 seconds at most; when the game did
    not run (installation failed or interrupted, no executable, start error), there is no
@@ -154,7 +157,9 @@ are rebased on the new folder (the files are not moved) and the folder is read a
 5. after the idle observation, the box is terminated, the collector stopped, and
    `gd-monitor` analyses the box files, the box registry hive (loaded offline and
    compared with the machine registry), the events and the messages against
-   `rules.toml` ([security-rules.md](security-rules.md));
+   `rules.toml` ([security-rules.md](security-rules.md)). When the game crashed, froze,
+   showed no window or closed early, it also summarises the captures and copies the end
+   of the game logs into the diagnostic of the report;
 6. the report is stored with the download, the box and the test folder are deleted.
 
 **Installation.** `gd-install` detects the release type, extracts archives with its own

@@ -169,6 +169,77 @@ impl RunEndReason {
     }
 }
 
+/// Event of the game seen by the probe during the execution phase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GameEvent {
+    /// A program of the game ended, with its exit code.
+    Exit {
+        time: i64,
+        pid: u32,
+        image: String,
+        code: u32,
+    },
+    /// A window of the program stopped responding. Windows says so after 5 seconds
+    /// without processing messages: `time` is set 5 seconds before it was seen.
+    HangStart { time: i64, pid: u32, image: String },
+    /// The window answers again.
+    HangEnd { time: i64, pid: u32 },
+    /// The program showed no visible window 20 seconds after it was first seen.
+    NoWindow { time: i64, pid: u32, image: String },
+}
+
+impl GameEvent {
+    pub fn time(&self) -> i64 {
+        match self {
+            GameEvent::Exit { time, .. }
+            | GameEvent::HangStart { time, .. }
+            | GameEvent::HangEnd { time, .. }
+            | GameEvent::NoWindow { time, .. } => *time,
+        }
+    }
+}
+
+/// A window that does not respond this long is captured, and makes the game "hung".
+pub const HANG_CAPTURE_MS: i64 = 15_000;
+
+/// Why the probe took a capture (minidump) of a program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DumpReason {
+    /// Its window did not respond for 15 seconds.
+    Hung,
+    /// It was still hung when the execution phase ended.
+    End,
+    /// Written by Windows Error Reporting after a crash.
+    Crash,
+}
+
+/// Capture of a program written by the probe in the box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeDump {
+    pub time: i64,
+    pub pid: u32,
+    pub image: String,
+    pub reason: DumpReason,
+    /// Path of the capture, as seen inside the box.
+    pub file: String,
+    /// Why the capture could not be written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// What the probe observed of the game itself: ends, hangs, windows and captures.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProbeDiagnostic {
+    pub events: Vec<GameEvent>,
+    pub dumps: Vec<ProbeDump>,
+    /// A program of the game showed a visible window.
+    pub window_seen: bool,
+}
+
 /// Result file written by `gd-probe install` (inside the box).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -187,6 +258,8 @@ pub struct ProbeResult {
     /// The installer had already started the game: it was observed, not launched again.
     pub opened_by_installer: bool,
     pub end_reason: Option<RunEndReason>,
+    /// Ends, hangs and captures of the game during the execution phase.
+    pub diagnostic: ProbeDiagnostic,
     pub finished_at: i64,
 }
 

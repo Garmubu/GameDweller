@@ -752,7 +752,13 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
 
 async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
     let messages = std::fs::read(plan.test_dir.join("sandboxie.log"))
-        .map(|bytes| boxfs::parse_log(&boxfs::decode_log(&bytes), &plan.box_name))
+        .map(|bytes| {
+            boxfs::parse_log(
+                &boxfs::decode_log(&bytes),
+                &plan.box_name,
+                gd_common::win::local_offset_ms(),
+            )
+        })
         .unwrap_or_default();
     let mapping = PathMapping {
         user_profile: std::env::var("USERPROFILE").ok(),
@@ -953,6 +959,7 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
             "path": install_error.and_then(|error| error.path.as_deref()),
             "detail": install_error.and_then(|error| error.detail.as_deref()),
             "runError": report.probe.as_ref().and_then(|probe| probe.run_error.as_deref()),
+            "synthesis": report.diagnostic.as_ref().map(|diagnostic| &diagnostic.synthesis),
         })),
     )
     .await;

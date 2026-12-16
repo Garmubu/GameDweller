@@ -1,0 +1,839 @@
+//! Section "Diagnostic" of an isolated test report: how the game ended (normally, crash,
+//! hang, no window, closed), a short timeline from its start, the summary of the
+//! captures of the hung or crashed program, the logs of the game, and a synthesis built
+//! by simple rules. It adds no detection: a crash or a hang only makes the test
+//! incomplete.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::boxfs::{self, BoxFile, PathMapping};
+use crate::dump::{self, CaptureContent, Category, Frame};
+use crate::logs::{self, LogExtract, LogSearch};
+use crate::model::{
+    DumpReason, GameEvent, HANG_CAPTURE_MS, MonitorEvent, MonitorOutput, ProbeResult, RunEndReason,
+};
+use crate::network::INTERNET_BLOCKED;
+use crate::registry::glob_match;
+
+/// A crash within this time after the start is a crash at startup.
+pub const STARTUP_MS: i64 = 10_000;
+/// A blocked network attempt this long before a problem may be linked to it.
+pub const NETWORK_WINDOW_MS: i64 = 10_000;
+/// Network events listed at most in the timeline.
+const MAX_NETWORK_EVENTS: usize = 20;
+/// Largest capture read.
+const MAX_CAPTURE_BYTES: u64 = 64 * 1024 * 1024;
+/// Captures of Windows Error Reporting read at most.
+const MAX_CRASH_CAPTURES: usize = 1;
+
+/// How the game ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    RanNormally,
+    Crashed,
+    Hung,
+    /// No program of the game showed a window.
+    NoWindow,
+    /// The game closed before the end without an error (by the user or by itself).
+    ClosedByUser,
+}
+
+/// Kind of an event of the timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventKind {
+    Exit,
+    HangStart,
+    HangEnd,
+    NoWindow,
+    NetworkBlocked,
+    /// Windows Error Reporting started in the box (a program crashed).
+    CrashReport,
+    Capture,
+}
+
+/// An event of the timeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticEvent {
+    /// Milliseconds since the start of the game.
+    pub at_ms: i64,
+    pub kind: EventKind,
+    /// File name of the program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// Exit code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<u32>,
+    /// Destination of a network attempt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// A summarized capture.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capture {
+    pub reason: DumpReason,
+    pub program: String,
+    pub at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<CaptureContent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Whether the network blocking may explain the problem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkLink {
+    /// No blocked attempt shortly before the problem.
+    None,
+    /// A blocked attempt shortly before, without sign of a network wait or error.
+    Coincidence,
+    /// A blocked attempt shortly before, and the capture or the log shows a network wait
+    /// or error.
+    Probable,
+}
+
+/// The call where the main thread was (`ws2_32!connect`, category `network`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadHint {
+    pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+}
+
+/// Elements of the synthesis sentence, translated by the interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Synthesis {
+    pub outcome: Outcome,
+    /// When the problem started, in milliseconds since the start of the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// Exit code or exception code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<u32>,
+    /// Crash within 10 seconds of the start.
+    pub startup: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadHint>,
+    pub network: NetworkLink,
+    /// Time between the blocked attempt and the problem.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network_gap_ms: Option<i64>,
+    /// Last line of the main log that mentions an error (or its last line).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log_line: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+}
+
+/// The section "Diagnostic".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnostic {
+    pub outcome: Outcome,
+    pub synthesis: Synthesis,
+    pub events: Vec<DiagnosticEvent>,
+    pub captures: Vec<Capture>,
+    pub logs: Vec<LogExtract>,
+}
+
+/// What the diagnostic is built from.
+pub struct DiagnosticInput<'a> {
+    pub probe: &'a ProbeResult,
+    pub monitor: Option<&'a MonitorOutput>,
+    pub messages: &'a [boxfs::LoggedMessage],
+    pub box_folder: &'a Path,
+    pub mapping: &'a PathMapping,
+    /// Files written in the box (captures of Windows Error Reporting).
+    pub files: &'a [BoxFile],
+    /// Game folder (real path).
+    pub game_folder: Option<&'a str>,
+    pub categories: &'a [Category],
+}
+
+/// Whether an exit code is an error (`NTSTATUS` error or exception: `0xC0000005`…).
+pub fn is_error_code(code: u32) -> bool {
+    code >= 0x8000_0000
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or(path).to_owned()
+}
+
+/// A hang with its duration (`None` while it lasts).
+struct Hang {
+    start: i64,
+    pid: u32,
+    program: String,
+    end: Option<i64>,
+}
+
+fn hangs(events: &[GameEvent]) -> Vec<Hang> {
+    let mut list: Vec<Hang> = Vec::new();
+    for event in events {
+        match event {
+            GameEvent::HangStart { time, pid, image } => list.push(Hang {
+                start: *time,
+                pid: *pid,
+                program: file_name(image),
+                end: None,
+            }),
+            GameEvent::HangEnd { time, pid } => {
+                if let Some(hang) = list
+                    .iter_mut()
+                    .rev()
+                    .find(|hang| hang.pid == *pid && hang.end.is_none())
+                {
+                    hang.end = Some(*time);
+                }
+            }
+            _ => {}
+        }
+    }
+    list
+}
+
+/// Times and destinations of the network attempts of the box (all of them are blocked).
+fn network_attempts(input: &DiagnosticInput) -> Vec<(i64, Option<String>)> {
+    let mut list: Vec<(i64, Option<String>)> = input
+        .messages
+        .iter()
+        .filter(|message| message.code == INTERNET_BLOCKED)
+        .filter_map(|message| Some((message.time?, None)))
+        .collect();
+    if let Some(monitor) = input.monitor {
+        for event in &monitor.events {
+            match event {
+                MonitorEvent::DnsQuery { time, name, .. } => list.push((*time, Some(name.clone()))),
+                MonitorEvent::NetworkConnect {
+                    time,
+                    address,
+                    port,
+                    ..
+                } => list.push((*time, Some(format!("{address}:{port}")))),
+                _ => {}
+            }
+        }
+    }
+    list.sort();
+    list
+}
+
+/// Start of Windows Error Reporting in the box.
+fn crash_reports(monitor: Option<&MonitorOutput>) -> Vec<i64> {
+    monitor
+        .map(|monitor| {
+            monitor
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    MonitorEvent::ProcessStart { time, image, .. }
+                        if file_name(image).eq_ignore_ascii_case("werfault.exe") =>
+                    {
+                        Some(*time)
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Readable file of a module path seen in the box: its copy in the box, else the real one.
+fn module_file(path: &str, box_folder: &Path, mapping: &PathMapping) -> Option<PathBuf> {
+    let in_box = boxfs::box_relative(path, mapping)
+        .map(|relative| {
+            relative
+                .split('\\')
+                .fold(box_folder.to_path_buf(), |p, part| p.join(part))
+        })
+        .filter(|candidate| candidate.is_file());
+    in_box.or_else(|| Some(PathBuf::from(path)).filter(|real| real.is_file()))
+}
+
+/// Reads and summarizes a capture file.
+fn read_capture(file: &Path, input: &DiagnosticInput) -> Result<CaptureContent, String> {
+    let size = std::fs::metadata(file)
+        .map_err(|error| error.to_string())?
+        .len();
+    if size > MAX_CAPTURE_BYTES {
+        return Err(format!("capture too large ({size} bytes)"));
+    }
+    let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+    let resolve = |path: &str| module_file(path, input.box_folder, input.mapping);
+    dump::summarize(&bytes, &resolve, input.categories)
+}
+
+/// The captures of the probe, then those of Windows Error Reporting.
+fn captures(input: &DiagnosticInput, start: i64) -> Vec<Capture> {
+    let mut list = Vec::new();
+    for dump in &input.probe.diagnostic.dumps {
+        let (content, error) = match &dump.error {
+            Some(error) => (None, Some(error.clone())),
+            None => {
+                let file = boxfs::box_relative(&dump.file, input.mapping).map(|relative| {
+                    relative
+                        .split('\\')
+                        .fold(input.box_folder.to_path_buf(), |path, part| path.join(part))
+                });
+                match file.map(|file| read_capture(&file, input)) {
+                    Some(Ok(content)) => (Some(content), None),
+                    Some(Err(error)) => (None, Some(error)),
+                    None => (None, Some("capture not found".to_owned())),
+                }
+            }
+        };
+        list.push(Capture {
+            reason: dump.reason,
+            program: file_name(&dump.image),
+            at_ms: dump.time - start,
+            content,
+            error,
+        });
+    }
+    let reports = input
+        .files
+        .iter()
+        .filter(|file| {
+            let lower = file.path.to_lowercase();
+            (lower.ends_with(".dmp") || lower.ends_with(".mdmp"))
+                && (lower.contains(r"\crashdumps\") || lower.contains(r"\wer\"))
+        })
+        .take(MAX_CRASH_CAPTURES);
+    for file in reports {
+        let (content, error) = match read_capture(&file.box_path, input) {
+            Ok(content) => (Some(content), None),
+            Err(error) => (None, Some(error)),
+        };
+        list.push(Capture {
+            reason: DumpReason::Crash,
+            program: file_name(&file.path),
+            at_ms: 0,
+            content,
+            error,
+        });
+    }
+    list
+}
+
+/// The meaningful call of the main thread of a capture: the first call of its category,
+/// else the first call; for a crash, where the exception happened.
+fn thread_hint(content: &CaptureContent, categories: &[Category]) -> Option<ThreadHint> {
+    if let Some(frame) = content.exception.as_ref().and_then(|e| e.frame.as_ref()) {
+        return Some(ThreadHint {
+            module: frame.module.clone(),
+            function: frame.function.clone(),
+            category: dump::classify(std::slice::from_ref(frame), categories),
+        });
+    }
+    let main = content.threads.iter().find(|thread| thread.main)?;
+    let category = main.category.clone();
+    let definition = categories
+        .iter()
+        .find(|definition| Some(&definition.id) == category.as_ref());
+    let matches = |frame: &Frame| {
+        definition.is_some_and(|definition| {
+            let stem = frame.module.to_lowercase();
+            let stem = stem
+                .rsplit_once('.')
+                .map_or(stem.as_str(), |(stem, _)| stem);
+            let key = match &frame.function {
+                Some(function) => format!("{stem}!{}", function.to_lowercase()),
+                None => stem.to_owned(),
+            };
+            definition
+                .modules
+                .iter()
+                .any(|pattern| glob_match(pattern, stem))
+                || definition
+                    .functions
+                    .iter()
+                    .any(|pattern| glob_match(pattern, &key))
+        })
+    };
+    let frame = main
+        .frames
+        .iter()
+        .find(|frame| matches(frame))
+        .or_else(|| main.frames.first())?;
+    Some(ThreadHint {
+        module: frame.module.clone(),
+        function: frame.function.clone(),
+        category,
+    })
+}
+
+/// Builds the diagnostic of a test whose game ran.
+pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
+    let probe = input.probe;
+    let start = probe.run_started_at?;
+    let end = probe.run_finished_at.unwrap_or(i64::MAX);
+    let game_events = &probe.diagnostic.events;
+    let reports = crash_reports(input.monitor);
+    let crash = game_events.iter().find_map(|event| match event {
+        GameEvent::Exit {
+            time, image, code, ..
+        } if is_error_code(*code) => Some((*time, file_name(image), Some(*code))),
+        _ => None,
+    });
+    let crash = crash.or_else(|| {
+        reports
+            .iter()
+            .find(|time| (start..=end).contains(*time))
+            .map(|time| (*time, String::new(), None))
+    });
+    let hang = hangs(game_events).into_iter().find(|hang| {
+        hang.end
+            .is_none_or(|finish| finish - hang.start >= HANG_CAPTURE_MS)
+    });
+    let no_window = !probe.diagnostic.window_seen
+        && game_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::NoWindow { .. }));
+    let closed = probe.end_reason == Some(RunEndReason::AllProcessesExited);
+    let outcome = if crash.is_some() {
+        Outcome::Crashed
+    } else if hang.is_some() {
+        Outcome::Hung
+    } else if no_window {
+        Outcome::NoWindow
+    } else if closed {
+        Outcome::ClosedByUser
+    } else {
+        Outcome::RanNormally
+    };
+
+    // Timeline.
+    let attempts = network_attempts(input);
+    let mut events: Vec<DiagnosticEvent> = game_events
+        .iter()
+        .map(|event| {
+            let (kind, program, code) = match event {
+                GameEvent::Exit { image, code, .. } => {
+                    (EventKind::Exit, Some(file_name(image)), Some(*code))
+                }
+                GameEvent::HangStart { image, .. } => {
+                    (EventKind::HangStart, Some(file_name(image)), None)
+                }
+                GameEvent::HangEnd { .. } => (EventKind::HangEnd, None, None),
+                GameEvent::NoWindow { image, .. } => {
+                    (EventKind::NoWindow, Some(file_name(image)), None)
+                }
+            };
+            DiagnosticEvent {
+                at_ms: event.time() - start,
+                kind,
+                program,
+                code,
+                target: None,
+            }
+        })
+        .collect();
+    events.extend(
+        attempts
+            .iter()
+            .filter(|(time, _)| (start..=end).contains(time))
+            .take(MAX_NETWORK_EVENTS)
+            .map(|(time, target)| DiagnosticEvent {
+                at_ms: time - start,
+                kind: EventKind::NetworkBlocked,
+                program: None,
+                code: None,
+                target: target.clone(),
+            }),
+    );
+    events.extend(
+        reports
+            .iter()
+            .filter(|time| (start..=end).contains(*time))
+            .map(|time| DiagnosticEvent {
+                at_ms: time - start,
+                kind: EventKind::CrashReport,
+                program: None,
+                code: None,
+                target: None,
+            }),
+    );
+    events.extend(probe.diagnostic.dumps.iter().map(|dump| DiagnosticEvent {
+        at_ms: dump.time - start,
+        kind: EventKind::Capture,
+        program: Some(file_name(&dump.image)),
+        code: None,
+        target: None,
+    }));
+    events.sort_by_key(|event| event.at_ms);
+
+    // Captures and logs only when something went wrong.
+    let troubled = outcome != Outcome::RanNormally;
+    let captures = if troubled {
+        captures(input, start)
+    } else {
+        Vec::new()
+    };
+    let engine = input.game_folder.and_then(|folder| {
+        let relative = boxfs::box_relative(folder, input.mapping)?;
+        let in_box = relative
+            .split('\\')
+            .fold(input.box_folder.to_path_buf(), |path, part| path.join(part));
+        gd_install::fsops::engine(&in_box).map(|engine| engine.as_str())
+    });
+    let logs = if troubled {
+        logs::collect(&LogSearch {
+            box_folder: input.box_folder,
+            mapping: input.mapping,
+            game_folder: input.game_folder,
+            engine,
+        })
+    } else {
+        Vec::new()
+    };
+
+    // Synthesis.
+    let (problem_at, program, code, hung_pid) = match (outcome, &crash, &hang) {
+        (Outcome::Crashed, Some((time, program, code)), _) => (
+            Some(*time),
+            Some(program.clone()).filter(|p| !p.is_empty()),
+            *code,
+            None,
+        ),
+        (Outcome::Hung, _, Some(hang)) => (
+            Some(hang.start),
+            Some(hang.program.clone()),
+            None,
+            Some(hang.pid),
+        ),
+        (Outcome::NoWindow, ..) => (
+            game_events.iter().find_map(|event| match event {
+                GameEvent::NoWindow { time, .. } => Some(*time),
+                _ => None,
+            }),
+            None,
+            None,
+            None,
+        ),
+        (Outcome::ClosedByUser, ..) => (
+            game_events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::Exit { time, .. } => Some(*time),
+                    _ => None,
+                })
+                .max(),
+            None,
+            game_events.iter().rev().find_map(|event| match event {
+                GameEvent::Exit { code, .. } => Some(*code),
+                _ => None,
+            }),
+            None,
+        ),
+        _ => (None, None, None, None),
+    };
+    // The capture of the problem: of the hung program, else a crash report.
+    let capture = captures
+        .iter()
+        .filter(|capture| capture.content.is_some())
+        .find(|capture| match (outcome, hung_pid) {
+            (Outcome::Hung, Some(_)) => {
+                matches!(capture.reason, DumpReason::Hung | DumpReason::End)
+                    && Some(&capture.program) == program.as_ref()
+            }
+            (Outcome::Crashed, _) => capture.reason == DumpReason::Crash,
+            _ => false,
+        })
+        .and_then(|capture| capture.content.as_ref());
+    let thread = capture.and_then(|content| thread_hint(content, input.categories));
+    let code = code.or_else(|| {
+        capture
+            .and_then(|content| content.exception.as_ref())
+            .map(|exception| exception.code)
+    });
+    let network_capture = capture.is_some_and(|content| {
+        content
+            .threads
+            .iter()
+            .any(|thread| thread.category.as_deref() == Some("network"))
+    });
+    let network_log = logs.iter().any(LogExtract::mentions_network);
+    let (network, network_gap_ms) = match problem_at {
+        Some(at) if matches!(outcome, Outcome::Crashed | Outcome::Hung) => {
+            match attempts
+                .iter()
+                .rev()
+                .find(|(time, _)| *time <= at && at - time <= NETWORK_WINDOW_MS)
+            {
+                Some((time, _)) if network_capture || network_log => {
+                    (NetworkLink::Probable, Some(at - time))
+                }
+                Some((time, _)) => (NetworkLink::Coincidence, Some(at - time)),
+                None => (NetworkLink::None, None),
+            }
+        }
+        _ => (NetworkLink::None, None),
+    };
+    let main_log = logs.iter().find(|log| log.main).or_else(|| logs.first());
+    let log_line = main_log.and_then(|log| {
+        log.important
+            .last()
+            .map(|line| line.text.clone())
+            .or_else(|| log.text.lines().last().map(str::to_owned))
+    });
+    let synthesis = Synthesis {
+        outcome,
+        at_ms: problem_at.map(|at| at - start),
+        program,
+        code,
+        startup: outcome == Outcome::Crashed
+            && problem_at.is_some_and(|at| at - start < STARTUP_MS),
+        thread,
+        network,
+        network_gap_ms,
+        log_line: log_line.filter(|_| troubled),
+        engine: engine.map(str::to_owned),
+    };
+    Some(Diagnostic {
+        outcome,
+        synthesis,
+        events,
+        captures,
+        logs,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::boxfs::LoggedMessage;
+    use crate::dump::{ThreadSummary, categories};
+    use crate::model::{ProbeDiagnostic, ProbeDump};
+
+    const START: i64 = 1_000_000;
+
+    fn probe(events: Vec<GameEvent>, window_seen: bool) -> ProbeResult {
+        ProbeResult {
+            run_started_at: Some(START),
+            run_finished_at: Some(START + 60_000),
+            end_reason: Some(RunEndReason::DurationElapsed),
+            diagnostic: ProbeDiagnostic {
+                events,
+                dumps: Vec::new(),
+                window_seen,
+            },
+            ..ProbeResult::default()
+        }
+    }
+
+    fn input<'a>(
+        probe: &'a ProbeResult,
+        messages: &'a [LoggedMessage],
+        folder: &'a Path,
+        mapping: &'a PathMapping,
+    ) -> DiagnosticInput<'a> {
+        DiagnosticInput {
+            probe,
+            monitor: None,
+            messages,
+            box_folder: folder,
+            mapping,
+            files: &[],
+            game_folder: None,
+            categories: categories(),
+        }
+    }
+
+    fn blocked(time: i64) -> LoggedMessage {
+        LoggedMessage {
+            code: INTERNET_BLOCKED,
+            text: "SBIE1307 … - Game.exe [GD_Test_1]".into(),
+            time: Some(time),
+        }
+    }
+
+    fn image() -> String {
+        r"D:\Jeux\Signalis\SIGNALIS.exe".into()
+    }
+
+    #[test]
+    fn a_game_that_runs_normally_has_no_problem() {
+        let probe = probe(Vec::new(), true);
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let diagnostic = build(&input(&probe, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::RanNormally);
+        assert!(diagnostic.logs.is_empty() && diagnostic.captures.is_empty());
+        assert_eq!(diagnostic.synthesis.network, NetworkLink::None);
+        // No diagnostic when the game did not run.
+        let not_run = ProbeResult::default();
+        assert!(build(&input(&not_run, &[], &folder, &mapping)).is_none());
+    }
+
+    #[test]
+    fn a_crash_at_startup_gives_its_code() {
+        let probe = probe(
+            vec![GameEvent::Exit {
+                time: START + 3_000,
+                pid: 4,
+                image: image(),
+                code: 0xC000_0135,
+            }],
+            false,
+        );
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let diagnostic = build(&input(&probe, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Crashed);
+        let synthesis = &diagnostic.synthesis;
+        assert_eq!(synthesis.at_ms, Some(3_000));
+        assert_eq!(synthesis.code, Some(0xC000_0135));
+        assert!(synthesis.startup);
+        assert_eq!(synthesis.program.as_deref(), Some("SIGNALIS.exe"));
+        assert_eq!(diagnostic.events[0].kind, EventKind::Exit);
+        assert_eq!(diagnostic.events[0].at_ms, 3_000);
+        assert!(!is_error_code(0) && !is_error_code(1) && is_error_code(0xE06D_7363));
+    }
+
+    #[test]
+    fn a_hang_after_a_blocked_attempt_is_a_coincidence_without_network_sign() {
+        let events = vec![GameEvent::HangStart {
+            time: START + 12_000,
+            pid: 4,
+            image: image(),
+        }];
+        let hung = probe(events, true);
+        let messages = [blocked(START + 10_000), blocked(START - 30_000)];
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let diagnostic = build(&input(&hung, &messages, &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Hung);
+        let synthesis = &diagnostic.synthesis;
+        assert_eq!(synthesis.at_ms, Some(12_000));
+        assert_eq!(synthesis.network, NetworkLink::Coincidence);
+        assert_eq!(synthesis.network_gap_ms, Some(2_000));
+        // The attempt before the start of the game is not in the timeline.
+        let kinds: Vec<EventKind> = diagnostic.events.iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, [EventKind::NetworkBlocked, EventKind::HangStart]);
+        // A short hang that ended is not a problem.
+        let short = probe(
+            vec![
+                GameEvent::HangStart {
+                    time: START + 1_000,
+                    pid: 4,
+                    image: image(),
+                },
+                GameEvent::HangEnd {
+                    time: START + 8_000,
+                    pid: 4,
+                },
+            ],
+            true,
+        );
+        let diagnostic = build(&input(&short, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::RanNormally);
+    }
+
+    #[test]
+    fn a_network_wait_in_the_capture_makes_the_blocking_the_probable_cause() {
+        let content = CaptureContent {
+            threads: vec![ThreadSummary {
+                id: 1,
+                main: true,
+                cpu_ms: 10,
+                frames: vec![
+                    Frame {
+                        module: "ntdll.dll".into(),
+                        function: Some("NtWaitForSingleObject".into()),
+                    },
+                    Frame {
+                        module: "WS2_32.dll".into(),
+                        function: Some("connect".into()),
+                    },
+                ],
+                category: Some("network".into()),
+            }],
+            exception: None,
+        };
+        let hint = thread_hint(&content, categories()).unwrap();
+        assert_eq!(hint.module, "WS2_32.dll");
+        assert_eq!(hint.function.as_deref(), Some("connect"));
+        assert_eq!(hint.category.as_deref(), Some("network"));
+
+        // The capture written by the probe is read from the box.
+        let root = std::env::temp_dir().join(format!("gd-diagnostic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("drive").join("C").join("gd-probe-1")).unwrap();
+        let mut hung = probe(
+            vec![GameEvent::HangStart {
+                time: START + 12_000,
+                pid: 4,
+                image: image(),
+            }],
+            true,
+        );
+        hung.diagnostic.dumps.push(ProbeDump {
+            time: START + 27_000,
+            pid: 4,
+            image: image(),
+            reason: DumpReason::Hung,
+            file: r"C:\gd-probe-1\captures\4-1.dmp".into(),
+            error: None,
+        });
+        let messages = [blocked(START + 10_000)];
+        let mapping = PathMapping::default();
+        let diagnostic = build(&input(&hung, &messages, &root, &mapping)).unwrap();
+        // The file is missing: the capture says so and the link stays a coincidence.
+        assert_eq!(diagnostic.captures.len(), 1);
+        assert!(diagnostic.captures[0].error.is_some());
+        assert_eq!(diagnostic.captures[0].at_ms, 27_000);
+        assert_eq!(diagnostic.synthesis.network, NetworkLink::Coincidence);
+        assert!(
+            diagnostic
+                .events
+                .iter()
+                .any(|e| e.kind == EventKind::Capture)
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn no_window_and_closed_games() {
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let probe_without_window = probe(
+            vec![GameEvent::NoWindow {
+                time: START + 20_000,
+                pid: 4,
+                image: image(),
+            }],
+            false,
+        );
+        let diagnostic = build(&input(&probe_without_window, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::NoWindow);
+        assert_eq!(diagnostic.synthesis.at_ms, Some(20_000));
+        let mut closed = probe(
+            vec![GameEvent::Exit {
+                time: START + 45_000,
+                pid: 4,
+                image: image(),
+                code: 0,
+            }],
+            true,
+        );
+        closed.end_reason = Some(RunEndReason::AllProcessesExited);
+        let diagnostic = build(&input(&closed, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::ClosedByUser);
+        assert_eq!(diagnostic.synthesis.code, Some(0));
+        assert_eq!(diagnostic.synthesis.at_ms, Some(45_000));
+        assert!(!diagnostic.synthesis.startup);
+    }
+}

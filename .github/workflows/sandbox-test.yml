@@ -3,6 +3,9 @@ name: Isolated test end to end
 # Runs the whole isolated test on a Windows runner: Sandboxie box, probe installing and
 # starting a harmless program imitating malware, elevated collector (ETW), analysis of
 # the box and rules. The verdict must be "malicious" with the expected detections.
+# Then fake games with a window check the diagnostic of the report: a game that freezes
+# (outcome "hung" with a summarised capture), one that crashes at startup, and one that
+# runs normally.
 
 on:
   workflow_dispatch:
@@ -63,3 +66,24 @@ jobs:
         run: |
           $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
           ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe
+
+      - name: Test a game that freezes
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario hung
+
+      - name: Test a game that crashes at startup
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario crash
+
+      - name: Test a game that runs normally
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal

@@ -1,12 +1,17 @@
 //! End-to-end check of the isolated test on a real Windows machine (run by the
 //! `sandbox-test` workflow on GitHub Actions, where the runner is an administrator).
 //!
-//! Usage: `e2e <sandboxie installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>`
-//! or `e2e … <quiet_game.exe> --baseline`.
+//! Usage: `e2e <sandboxie installer> <sandboxie.json> <gd-probe.exe> <fake_malware.exe>`,
+//! `e2e … <window_game.exe> --scenario hung|crash|normal` or
+//! `e2e … <quiet_game.exe> --baseline`.
 //!
 //! The fake program is "installed" by the probe in a box (a ready-to-play game that is
 //! copied), started for the execution phase, observed by the collector, then the box is
 //! analysed: the verdict must be "malicious" with the expected detections.
+//!
+//! With `--scenario`, a fake game with a window is tested instead and the diagnostic of the
+//! report is checked: a game that freezes (`hung`), one that crashes at startup (`crash`),
+//! or one that runs normally (`normal`).
 //!
 //! With `--baseline`, a program that only waits is tested instead and the registry changes
 //! of the box are listed: they are the background noise of every test, used to update
@@ -18,13 +23,148 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use gd_monitor::boxfs::{self, PathMapping};
+use gd_monitor::diagnostic::{NetworkLink, Outcome};
 use gd_monitor::model::{MonitorOutput, ProbeResult, now_ms};
-use gd_monitor::{AnalysisInput, Phases};
+use gd_monitor::report::IncompleteReason;
+use gd_monitor::{AnalysisInput, Phases, SandboxReport};
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
 use gd_sandbox::install::{self, InstallerPin};
 use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
 
 const BOX_NAME: &str = "GD_Test_901";
+
+/// What the tested program does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scenario {
+    Malware,
+    Hung,
+    Crash,
+    Normal,
+}
+
+impl Scenario {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "malware" => Some(Self::Malware),
+            "hung" => Some(Self::Hung),
+            "crash" => Some(Self::Crash),
+            "normal" => Some(Self::Normal),
+            _ => None,
+        }
+    }
+
+    /// Name of the program in the download: the window game behaves according to it.
+    fn program(self) -> &'static str {
+        match self {
+            Self::Malware => "FakeGame.exe",
+            Self::Hung => "HungGame.exe",
+            Self::Crash => "FaultyGame.exe",
+            Self::Normal => "NormalGame.exe",
+        }
+    }
+
+    /// Duration of the execution phase: long enough for the capture of a frozen window.
+    fn run_secs(self) -> u64 {
+        match self {
+            Self::Hung => 35,
+            _ => 20,
+        }
+    }
+}
+
+/// Checks the diagnostic of a fake game with a window.
+fn check_diagnostic(
+    scenario: Scenario,
+    report: &SandboxReport,
+    check: &mut dyn FnMut(&str, bool),
+    lines: &mut Vec<String>,
+) {
+    let Some(diagnostic) = &report.diagnostic else {
+        check("report has a diagnostic", false);
+        return;
+    };
+    println!("diagnostic: {diagnostic:#?}");
+    let synthesis = &diagnostic.synthesis;
+    match scenario {
+        Scenario::Hung => {
+            check("outcome is hung", diagnostic.outcome == Outcome::Hung);
+            check(
+                "capture summarised with the main thread",
+                diagnostic.captures.iter().any(|capture| {
+                    capture.content.as_ref().is_some_and(|content| {
+                        content
+                            .threads
+                            .iter()
+                            .any(|thread| thread.main && !thread.frames.is_empty())
+                    })
+                }),
+            );
+            check(
+                "log of the game found with its error line",
+                diagnostic.logs.iter().any(|log| {
+                    log.path.ends_with("HungGame.log")
+                        && log
+                            .important
+                            .iter()
+                            .any(|line| line.text.contains("socket"))
+                }),
+            );
+            check(
+                "verdict is incomplete (game hung)",
+                report.verdict.as_str() == "incomplete"
+                    && report.incomplete == Some(IncompleteReason::GameHung),
+            );
+            // Depends on when Sandboxie logs the blocked access: for information.
+            lines.push(format!(
+                "| link with the blocked Internet access (information) | {} |",
+                match synthesis.network {
+                    NetworkLink::Probable => "probable",
+                    NetworkLink::Coincidence => "coincidence",
+                    NetworkLink::None => "none",
+                }
+            ));
+            if let Some(thread) = &synthesis.thread {
+                lines.push(format!(
+                    "| main thread (information) | `{}{}` {} |",
+                    thread.module,
+                    thread
+                        .function
+                        .as_ref()
+                        .map(|function| format!("!{function}"))
+                        .unwrap_or_default(),
+                    thread.category.as_deref().unwrap_or("")
+                ));
+            }
+        }
+        Scenario::Crash => {
+            check("outcome is crashed", diagnostic.outcome == Outcome::Crashed);
+            check(
+                "exit code 0xC0000005 at startup",
+                synthesis.code == Some(0xC000_0005) && synthesis.startup,
+            );
+            check(
+                "verdict is incomplete (game crashed)",
+                report.verdict.as_str() == "incomplete"
+                    && report.incomplete == Some(IncompleteReason::GameCrashed),
+            );
+        }
+        Scenario::Normal => {
+            check(
+                "outcome is ran normally",
+                diagnostic.outcome == Outcome::RanNormally,
+            );
+            check(
+                "no capture and no log kept",
+                diagnostic.captures.is_empty() && diagnostic.logs.is_empty(),
+            );
+            check(
+                "verdict is nothing detected",
+                report.verdict.as_str() == "nothing_detected",
+            );
+        }
+        Scenario::Malware => {}
+    }
+}
 
 /// Lists the registry changes of a test of a program that does nothing.
 fn print_baseline(input: &AnalysisInput) -> Result<(), Box<dyn Error>> {
@@ -68,9 +208,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let baseline = args.iter().any(|arg| arg == "--baseline");
     args.retain(|arg| arg != "--baseline");
+    let mut scenario = Scenario::Malware;
+    if let Some(index) = args.iter().position(|arg| arg == "--scenario") {
+        let value = args.get(index + 1).cloned().unwrap_or_default();
+        scenario = Scenario::parse(&value).ok_or(format!("unknown scenario `{value}`"))?;
+        args.drain(index..(index + 2).min(args.len()));
+    }
     let [installer, pin, probe, fake] = args.as_slice() else {
         return Err(
-            "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <program.exe> [--baseline]"
+            "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <program.exe> \
+             [--baseline | --scenario hung|crash|normal]"
                 .into(),
         );
     };
@@ -83,7 +230,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let sandboxie = Sandboxie::new(&root);
     let probe = long_path(Path::new(probe));
 
-    let work = long_path(&std::env::temp_dir()).join("gd-e2e");
+    // Outside the user temporary folder, where a started program is suspicious.
+    let temp = std::env::var_os("RUNNER_TEMP").map_or_else(std::env::temp_dir, PathBuf::from);
+    let work = long_path(&temp).join("gd-e2e");
     let _ = std::fs::remove_dir_all(&work);
     let source = work.join("download").join("Fake Game");
     let boxes = work.join("boxes");
@@ -91,7 +240,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for dir in [&source, &boxes, &test_dir] {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::copy(fake, source.join("FakeGame.exe"))?;
+    std::fs::copy(fake, source.join(scenario.program()))?;
     std::fs::write(source.join("data.pak"), vec![7u8; 4096])?;
 
     let config = BoxConfig {
@@ -130,9 +279,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
 
     // Probe in the box.
+    let run_secs = scenario.run_secs();
     let mut phases = Phases {
         install_timeout_secs: 300,
-        run_secs: 20,
+        run_secs,
         idle_secs: 15,
         started_at: now_ms(),
         ..Phases::default()
@@ -154,7 +304,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "--install-timeout",
         "300",
         "--run-secs",
-        "20",
+        &run_secs.to_string(),
     ]
     .iter()
     .map(|value| (*value).to_owned())
@@ -228,7 +378,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let messages = std::fs::read(&log_path)
-        .map(|bytes| boxfs::parse_log(&boxfs::decode_log(&bytes), BOX_NAME))
+        .map(|bytes| {
+            boxfs::parse_log(
+                &boxfs::decode_log(&bytes),
+                BOX_NAME,
+                gd_common::win::local_offset_ms(),
+            )
+        })
         .unwrap_or_default();
     let mut registry = Err(String::new());
     for _ in 0..10 {
@@ -282,7 +438,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let _ = std::fs::remove_dir_all(&work);
 
     let mut lines = vec![
-        "## Isolated test end to end".to_owned(),
+        format!("## Isolated test end to end ({scenario:?})"),
         String::new(),
         format!("Verdict: `{}`", report.verdict.as_str()),
         String::new(),
@@ -293,13 +449,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     let installed = probe_result
         .as_ref()
         .is_some_and(|result| result.install.is_some() && result.run_started_at.is_some());
+    let mut results = Vec::new();
     let mut check = |name: &str, ok: bool| {
         if !ok {
             failures += 1;
         }
-        lines.push(format!("| {name} | {} |", if ok { "PASS" } else { "FAIL" }));
+        results.push(format!("| {name} | {} |", if ok { "PASS" } else { "FAIL" }));
     };
     check("probe installed and started the game", installed);
+    if scenario != Scenario::Malware {
+        let mut information = Vec::new();
+        check_diagnostic(scenario, &report, &mut check, &mut information);
+        lines.append(&mut results);
+        lines.append(&mut information);
+        return finish(&lines, failures);
+    }
     check(
         "verdict is malicious",
         report.verdict.as_str() == "malicious",
@@ -317,6 +481,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "collector recorded events",
         report.collected && report.process_count > 0,
     );
+    lines.append(&mut results);
     // Reported for information: the DNS lookup of the game may be refused before the DNS
     // client logs it, and Sandboxie names the blocked program once.
     for rule in ["game_network", "network_indicator"] {
@@ -326,8 +491,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         ));
     }
     println!("network: {:?}", report.network);
+    finish(&lines, failures)
+}
+
+/// Writes the summary of the checks and fails when one of them failed.
+fn finish(lines: &[String], failures: usize) -> Result<(), Box<dyn Error>> {
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
-        std::fs::write(summary, lines.join("\n") + "\n")?;
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(summary)?;
+        file.write_all((lines.join("\n") + "\n\n").as_bytes())?;
     }
     println!("{}", lines.join("\n"));
     if failures > 0 {
