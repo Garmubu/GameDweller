@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-16
+
 ### Added
 
 - "Diagnostic" section in the isolated test report when the game crashes, freezes, shows
@@ -326,7 +328,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Garmubu/GameDweller/compare/v0.2.0...v0.2.2
