@@ -10,7 +10,7 @@ const t = (key: string, params?: Record<string, string | number>) =>
 const tOr = (key: string, fallback: string) => (key.startsWith('test.diagnostic.categories.') ? key.split('.').pop()! : fallback);
 
 function synthesis(fields: Partial<DiagnosticSynthesis>): DiagnosticSynthesis {
-  return { outcome: 'hung', startup: false, network: 'none', ...fields };
+  return { outcome: 'hung', startup: false, stoppedAfter: false, network: 'none', ...fields };
 }
 
 describe('diagnostic formats', () => {
@@ -78,6 +78,42 @@ describe('synthesisSentence', () => {
     expect(sentence).toContain('crashedAtStartup {"at":"0:03","code":"test.diagnostic.codeWithMeaning');
     expect(sentence).toContain('logLineEngine {"engine":"Unity","line":"Failed to load mono"}');
     expect(sentence).not.toContain('noCause');
+  });
+
+  it('describes a stall at startup in a sandbox restriction, with the refused service', () => {
+    const sentence = synthesisSentence(
+      synthesis({
+        outcome: 'stalled',
+        atMs: 2_000,
+        durationMs: 33_000,
+        startup: true,
+        stoppedAfter: true,
+        thread: { module: 'RPCRT4.dll', function: 'RpcBindingFromStringBindingW', category: 'sandbox_ipc' },
+        service: { id: 'bthserv', name: 'ncalrpc:' },
+      }),
+      t,
+      tOr,
+    );
+    expect(sentence).toBe(
+      [
+        'test.diagnostic.sentence.stalledAtStartup {"duration":33,"at":"0:02","until":"0:35"}',
+        'test.diagnostic.sentence.stoppedAfterStall',
+        'test.diagnostic.sentence.threadWaitsCategory {"where":"RPCRT4.dll!RpcBindingFromStringBindingW","category":"sandbox_ipc"}',
+        'test.diagnostic.sentence.service {"service":"bthserv","name":"ncalrpc:"}',
+        'test.diagnostic.sentence.notSuspicious',
+      ].join(' '),
+    );
+    const withoutService = synthesisSentence(
+      synthesis({ outcome: 'stalled', atMs: 40_000, durationMs: 20_000, thread: { module: 'combase.dll', category: 'sandbox_ipc' } }),
+      t,
+      tOr,
+    );
+    expect(withoutService).toContain('sentence.stalled {"duration":20,"at":"0:40","until":"1:00"}');
+    expect(withoutService).toContain('sentence.resumedAfterStall');
+    expect(withoutService).toContain('test.diagnostic.causes.sandbox_ipc');
+    const refused = synthesisSentence(synthesis({ atMs: 9_000, service: { name: '\\RPC Control\\Xyz' } }), t, tOr);
+    expect(refused).toContain('serviceRefused');
+    expect(refused).not.toContain('noCause');
   });
 
   it('says when no cause was found', () => {

@@ -13,6 +13,7 @@ pub mod network;
 pub mod registry;
 pub mod report;
 pub mod rules;
+pub mod sandbox_trace;
 
 pub use model::{MonitorOutput, ProbeResult};
 pub use report::{AnalysisInput, Phases, SandboxReport, analyze};

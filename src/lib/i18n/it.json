@@ -856,7 +856,8 @@
         "audio": "audio",
         "input": "controller",
         "files": "file",
-        "wait": "attesa di un altro thread"
+        "wait": "attesa di un altro thread",
+        "sandbox_ipc": "chiamata a un servizio di Windows, intercettata da Sandboxie"
       },
       "causes": {
         "graphics": "Causa probabile: l'inizializzazione grafica nella sandbox.",
@@ -864,7 +865,8 @@
         "audio": "Causa probabile: l'inizializzazione dell'audio nella sandbox.",
         "input": "Causa probabile: il rilevamento dei controller nella sandbox.",
         "files": "Causa probabile: la lettura o la creazione di un file.",
-        "wait": "Il thread principale attende un altro thread: la causa è indiretta."
+        "wait": "Il thread principale attende un altro thread: la causa è indiretta.",
+        "sandbox_ipc": "Il gioco attende la risposta di un servizio di Windows il cui accesso è limitato dalla sandbox. Non si tratta di un comportamento sospetto, ma di un limite di compatibilità del test."
       },
       "sentence": {
         "crashed": "Il gioco si è fermato a {at} con l'errore {code}.",
@@ -883,7 +885,14 @@
         "networkCause": "Il blocco di Internet è la causa probabile.",
         "logLine": "Ultima riga importante del log: «{line}»",
         "logLineEngine": "Ultima riga importante del log di {engine}: «{line}»",
-        "noCause": "Nessuna causa trovata. Vedi i log qui sotto."
+        "noCause": "Nessuna causa trovata. Vedi i log qui sotto.",
+        "stalled": "Blocco temporaneo di {duration} s (da {at} a {until}).",
+        "stalledAtStartup": "Blocco temporaneo di {duration} s all'avvio (da {at} a {until}).",
+        "stoppedAfterStall": "Il gioco si è fermato alla ripresa, prima di poter essere osservato.",
+        "resumedAfterStall": "In seguito il gioco ha funzionato normalmente.",
+        "service": "Il gioco attende un servizio di Windows ({service}, {name}) il cui accesso è chiuso nella sandbox.",
+        "serviceRefused": "Subito prima, la sandbox ha negato l'accesso a {name}.",
+        "notSuspicious": "Non si tratta di un comportamento sospetto, ma di un limite di compatibilità del test."
       },
       "events": {
         "exit": "{program} è terminato (codice {code})",
@@ -894,6 +903,18 @@
         "networkTarget": "tentativo di accesso a Internet bloccato: {target}",
         "crash_report": "segnalazione errori di Windows (WerFault)",
         "capture": "cattura di {program}"
+      },
+      "services": {
+        "bthserv": "Bluetooth",
+        "audiosrv": "audio",
+        "fontcache": "cache dei caratteri",
+        "qwave": "qualità di rete qWave",
+        "nsi": "stato della rete",
+        "netprofm": "profili di rete",
+        "winhttpautoproxysvc": "rilevamento del proxy",
+        "spooler": "stampa",
+        "scardsvr": "smart card",
+        "ssdpsrv": "rilevamento UPnP"
       }
     }
   },

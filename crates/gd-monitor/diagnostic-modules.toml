@@ -1,11 +1,30 @@
 # Categories of the modules found in the call stacks of a game that crashed or stopped
-# responding during an isolated test (section "Diagnostic" of the report).
+# responding during an isolated test (section "Diagnostic" of the report), and the
+# Windows services named when Sandboxie refused an access just before.
 #
 # `modules`: file names without extension, lower case, `*` as wildcard.
 # `functions`: `module!function` of an exported function, lower case, `*` as wildcard.
-# A thread takes the category of its first call (from the top of the stack) found in a
-# module list, else of a function list. A `fallback` category is used only when nothing
-# else is found and one of the first two calls matches it.
+# A `sequence` category matches when its module lists are found in this order among the
+# first `within` significant calls; it is tried before the others. Otherwise a thread
+# takes the category of its first call (from the top of the stack) found in a module
+# list, else of a function list. A `fallback` category is used only when nothing else is
+# found and one of the first two calls matches it.
+
+# Calls that only wait or enter the kernel. Skipped at the top of a stack: the synthesis
+# names the first significant call after them (the full stack stays in the report).
+[generic]
+modules = ["win32u"]
+functions = [
+    "ntdll!zw*", "ntdll!nt*", "kernelbase!waitfor*", "kernel32!waitfor*",
+    "kernelbase!sleepex", "kernelbase!sleep", "kernel32!sleep*",
+]
+
+# SbieDll.dll (the Sandboxie layer of every boxed program) under an RPC or COM call: the
+# game waits for a Windows service whose access the sandbox restricts.
+[[category]]
+id = "sandbox_ipc"
+sequence = [["sbiedll"], ["rpcrt4", "combase", "ole32"]]
+within = 6
 
 [[category]]
 id = "network"
@@ -46,3 +65,53 @@ functions = [
     "ntdll!ntremovei*", "kernelbase!waitfor*", "kernelbase!sleep*", "kernel32!sleep*",
     "kernelbase!getqueuedcompletionstatus*",
 ]
+
+# Windows services named in the synthesis when Sandboxie refused an access, or traced an
+# RPC binding it did not redirect, shortly before a freeze. `callers`: modules that make
+# the RPC binding (from the `RpcPortBinding` lines of Sandboxie's Templates.ini);
+# `names`: object names, lower case, `*` as wildcard.
+[[service]]
+id = "bthserv"
+callers = ["bluetoothapis", "bthprops"]
+names = ["*bthserv*", "*bluetooth*"]
+
+[[service]]
+id = "audiosrv"
+callers = ["audioses", "mmdevapi"]
+names = ["*\\rpc control\\audio*"]
+
+[[service]]
+id = "fontcache"
+callers = ["dwrite"]
+names = ["*fontcache*"]
+
+[[service]]
+id = "qwave"
+callers = ["qwave"]
+names = ["*qwave*"]
+
+[[service]]
+id = "nsi"
+callers = ["winnsi"]
+names = ["*\\rpc control\\nsi*"]
+
+[[service]]
+id = "netprofm"
+callers = ["nlansp_c"]
+
+[[service]]
+id = "winhttpautoproxysvc"
+callers = ["winhttp"]
+
+[[service]]
+id = "spooler"
+callers = ["winspool"]
+names = ["*\\rpc control\\spoolss*"]
+
+[[service]]
+id = "scardsvr"
+callers = ["winscard"]
+
+[[service]]
+id = "ssdpsrv"
+callers = ["ssdpapi"]

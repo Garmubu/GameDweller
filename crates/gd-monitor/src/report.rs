@@ -426,14 +426,20 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
             mapping: &input.mapping,
             files: &files,
             game_folder: input.game_folders.first().map(String::as_str),
-            categories: dump::categories(),
+            data: dump::data(),
         })
     });
-    // A crash or a hang: the game could not be observed normally (no detection added).
+    // A crash, a hang, or a stall the game did not survive for 30 seconds: the game could
+    // not be observed normally (no detection added). A stall followed by a normal
+    // execution stays in the diagnostic, for information.
     let incomplete = incomplete_reason(&input.phases, input.probe.as_ref()).or_else(|| {
-        match diagnostic.as_ref().map(|diagnostic| diagnostic.outcome) {
-            Some(Outcome::Crashed) => Some(IncompleteReason::GameCrashed),
-            Some(Outcome::Hung) => Some(IncompleteReason::GameHung),
+        let diagnostic = diagnostic.as_ref()?;
+        match diagnostic.outcome {
+            Outcome::Crashed => Some(IncompleteReason::GameCrashed),
+            Outcome::Hung => Some(IncompleteReason::GameHung),
+            Outcome::Stalled if diagnostic.synthesis.stopped_after => {
+                Some(IncompleteReason::GameHung)
+            }
             _ => None,
         }
     });
@@ -697,6 +703,25 @@ mod tests {
         let report = analyze(&input, &embedded_rules().unwrap());
         assert_eq!(report.incomplete, Some(IncompleteReason::GameHung));
         assert_eq!(report.verdict, Verdict::Incomplete);
+
+        // A stall of 30 seconds followed by a minute of normal execution: observed.
+        if let Some(probe) = input.probe.as_mut() {
+            probe.run_finished_at = Some(start + 95_000);
+            probe.diagnostic.events.push(GameEvent::HangEnd {
+                time: start + 32_000,
+                pid: 9,
+            });
+        }
+        let report = analyze(&input, &embedded_rules().unwrap());
+        assert_eq!(report.incomplete, None);
+        assert_ne!(report.verdict, Verdict::Incomplete);
+        assert_eq!(
+            report
+                .diagnostic
+                .as_ref()
+                .map(|diagnostic| diagnostic.outcome),
+            Some(Outcome::Stalled)
+        );
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

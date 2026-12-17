@@ -4,8 +4,9 @@ name: Isolated test end to end
 # starting a harmless program imitating malware, elevated collector (ETW), analysis of
 # the box and rules. The verdict must be "malicious" with the expected detections.
 # Then fake games with a window check the diagnostic of the report: a game that freezes
-# (outcome "hung" with a summarised capture), one that crashes at startup, and one that
-# runs normally.
+# (outcome "hung" with a summarised capture), one that crashes at startup, one that runs
+# normally, and one that queries the Bluetooth service at startup like a Unity game, with
+# the box of GameDweller and without its template OpenBluetooth.
 
 on:
   workflow_dispatch:
@@ -87,3 +88,31 @@ jobs:
         run: |
           $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
           ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal
+
+      - name: Start the Bluetooth service of the runner
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $service = Get-Service bthserv -ErrorAction SilentlyContinue
+          if ($service) {
+            Set-Service bthserv -StartupType Manual -ErrorAction SilentlyContinue
+            Start-Service bthserv -ErrorAction SilentlyContinue
+            Get-Service bthserv | Format-List Name, Status, StartType
+          } else {
+            Write-Output 'No Bluetooth service on this runner'
+          }
+
+      - name: Test a game that queries the Bluetooth service
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth
+
+      - name: Test the Bluetooth query without the template OpenBluetooth
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
+          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth-closed

@@ -11,7 +11,9 @@
 //!
 //! With `--scenario`, a fake game with a window is tested instead and the diagnostic of the
 //! report is checked: a game that freezes (`hung`), one that crashes at startup (`crash`),
-//! or one that runs normally (`normal`).
+//! one that runs normally (`normal`), or one that queries the Bluetooth service of Windows
+//! at startup like a Unity game, with the box as created by GameDweller (`bluetooth`) or
+//! without its template `OpenBluetooth` (`bluetooth-closed`).
 //!
 //! With `--baseline`, a program that only waits is tested instead and the registry changes
 //! of the box are listed: they are the background noise of every test, used to update
@@ -24,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use gd_monitor::boxfs::{self, PathMapping};
 use gd_monitor::diagnostic::{NetworkLink, Outcome};
-use gd_monitor::model::{MonitorOutput, ProbeResult, now_ms};
+use gd_monitor::model::{MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
 use gd_monitor::report::IncompleteReason;
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
@@ -40,6 +42,18 @@ enum Scenario {
     Hung,
     Crash,
     Normal,
+    Bluetooth,
+    BluetoothClosed,
+}
+
+/// A Bluetooth query that took this long froze the game.
+const BLUETOOTH_WAIT_MS: u64 = 10_000;
+
+/// What the end-to-end run saw besides the report.
+struct Facts<'a> {
+    /// Duration of the Bluetooth query, from the log of the game.
+    bluetooth_ms: Option<u64>,
+    traces: &'a [SandboxTrace],
 }
 
 impl Scenario {
@@ -49,6 +63,8 @@ impl Scenario {
             "hung" => Some(Self::Hung),
             "crash" => Some(Self::Crash),
             "normal" => Some(Self::Normal),
+            "bluetooth" => Some(Self::Bluetooth),
+            "bluetooth-closed" => Some(Self::BluetoothClosed),
             _ => None,
         }
     }
@@ -60,6 +76,7 @@ impl Scenario {
             Self::Hung => "HungGame.exe",
             Self::Crash => "FaultyGame.exe",
             Self::Normal => "NormalGame.exe",
+            Self::Bluetooth | Self::BluetoothClosed => "BluetoothGame.exe",
         }
     }
 
@@ -67,6 +84,7 @@ impl Scenario {
     fn run_secs(self) -> u64 {
         match self {
             Self::Hung => 35,
+            Self::Bluetooth | Self::BluetoothClosed => 45,
             _ => 20,
         }
     }
@@ -76,6 +94,7 @@ impl Scenario {
 fn check_diagnostic(
     scenario: Scenario,
     report: &SandboxReport,
+    facts: &Facts,
     check: &mut dyn FnMut(&str, bool),
     lines: &mut Vec<String>,
 ) {
@@ -162,8 +181,106 @@ fn check_diagnostic(
                 report.verdict.as_str() == "nothing_detected",
             );
         }
+        Scenario::Bluetooth | Scenario::BluetoothClosed => {
+            let from_bluetooth = |trace: &&SandboxTrace| {
+                trace.kind == TraceKind::Rpc
+                    && trace
+                        .caller
+                        .as_deref()
+                        .is_some_and(|caller| caller.eq_ignore_ascii_case("BluetoothApis.dll"))
+            };
+            check(
+                "RPC binding of the game read from the Sandboxie monitor",
+                facts.traces.iter().any(|trace| {
+                    trace.kind == TraceKind::Rpc
+                        && trace
+                            .caller
+                            .as_deref()
+                            .is_some_and(|caller| caller.eq_ignore_ascii_case("BluetoothGame.exe"))
+                }),
+            );
+            // The template opens the service only when Sandboxie can resolve its port, which
+            // needs the Bluetooth service of the machine.
+            let opened = facts
+                .traces
+                .iter()
+                .filter(from_bluetooth)
+                .any(|trace| trace.opened);
+            // No log: the query never returned before the end of the test.
+            let waited = facts.bluetooth_ms.is_none_or(|ms| ms >= BLUETOOTH_WAIT_MS);
+            lines.push(format!(
+                "| Bluetooth query (information) | {} |",
+                facts
+                    .bluetooth_ms
+                    .map_or("no answer before the end".to_owned(), |ms| format!(
+                        "{ms} ms"
+                    ))
+            ));
+            lines.push(format!(
+                "| port of the Bluetooth service opened by the template (information) | {opened} |"
+            ));
+            if scenario == Scenario::Bluetooth && opened {
+                check(
+                    "Bluetooth query answered within 10 s (template OpenBluetooth)",
+                    !waited,
+                );
+                check(
+                    "outcome is ran normally",
+                    diagnostic.outcome == Outcome::RanNormally,
+                );
+            } else if waited {
+                check(
+                    "outcome is a hang or a stall",
+                    matches!(diagnostic.outcome, Outcome::Hung | Outcome::Stalled),
+                );
+                check(
+                    "main thread waits in a restriction of the sandbox (sandbox_ipc)",
+                    synthesis
+                        .thread
+                        .as_ref()
+                        .is_some_and(|thread| thread.category.as_deref() == Some("sandbox_ipc")),
+                );
+                check(
+                    "Bluetooth service named",
+                    synthesis
+                        .service
+                        .as_ref()
+                        .is_some_and(|service| service.id.as_deref() == Some("bthserv")),
+                );
+            } else {
+                lines.push(
+                    "| wait for the Bluetooth service (information) | not reproduced on this runner |"
+                        .to_owned(),
+                );
+            }
+        }
         Scenario::Malware => {}
     }
+}
+
+/// Duration of the Bluetooth query written by the game in its log, found in the box.
+fn bluetooth_ms(box_folder: &Path) -> Option<u64> {
+    fn find(folder: &Path, depth: usize) -> Option<PathBuf> {
+        for entry in std::fs::read_dir(folder).ok()?.flatten() {
+            let path = entry.path();
+            if path
+                .file_name()
+                .is_some_and(|name| name == "BluetoothGame.log")
+            {
+                return Some(path);
+            }
+            if depth > 0
+                && path.is_dir()
+                && let Some(found) = find(&path, depth - 1)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let text = std::fs::read_to_string(find(box_folder, 12)?).ok()?;
+    let rest = text.split("took ").nth(1)?;
+    rest.split(' ').next()?.parse().ok()
 }
 
 /// Lists the registry changes of a test of a program that does nothing.
@@ -249,6 +366,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         block_internet: true,
     };
     sandboxie.create_box(BOX_NAME, &config)?;
+    if scenario == Scenario::BluetoothClosed {
+        // The box as before version 0.2.6: the Bluetooth service stays closed.
+        Command::new(sandboxie.root().join("SbieIni.exe"))
+            .args(["delete", BOX_NAME, "Template", "OpenBluetooth"])
+            .status()?;
+        println!(
+            "templates of the box: {:?}",
+            sandboxie.query(BOX_NAME, "Template")?
+        );
+    }
     let box_folder = long_path(&boxes).join(BOX_NAME);
 
     // Collector (the runner already has administrator rights).
@@ -421,6 +548,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         return print_baseline(&input);
     }
     let report = gd_monitor::analyze(&input, &gd_monitor::embedded_rules()?);
+    let bluetooth = bluetooth_ms(&box_folder);
+    let traces = input
+        .monitor
+        .as_ref()
+        .map(|output| output.traces.clone())
+        .unwrap_or_default();
+    println!("Sandboxie traces of the box: {traces:#?}");
     let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
     println!("verdict: {:?}", report.verdict);
     println!("detections: {rules:?}");
@@ -459,7 +593,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     check("probe installed and started the game", installed);
     if scenario != Scenario::Malware {
         let mut information = Vec::new();
-        check_diagnostic(scenario, &report, &mut check, &mut information);
+        let facts = Facts {
+            bluetooth_ms: bluetooth,
+            traces: &traces,
+        };
+        check_diagnostic(scenario, &report, &facts, &mut check, &mut information);
         lines.append(&mut results);
         lines.append(&mut information);
         return finish(&lines, failures);

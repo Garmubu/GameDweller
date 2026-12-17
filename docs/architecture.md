@@ -134,14 +134,16 @@ are rebased on the new folder (the files are not moved) and the folder is read a
 1. a disposable box `GD_Test_<report id>` is configured with `SbieIni.exe`
    (see [sandboxie.md](sandboxie.md));
 2. `gd-probe monitor` is started with the UAC prompt: it opens the ETW sessions, lists
-   the box processes through `SbieDll.dll`, samples their resources and asks the
-   Sandboxie service to log its messages to the test folder;
+   the box processes through `SbieDll.dll`, samples their resources, reads the accesses
+   refused by Sandboxie from its resource access monitor, and asks the Sandboxie service
+   to log its messages to the test folder;
 3. `gd-probe install` is started in the box with `Start.exe`: it runs the real
    installation (`gd-install`), writes its result inside the box, then runs the main
    executable for the execution phase. After a setup program, the probe waits up to
    10 seconds: when a program of the game folder is already running (started by the
    installer), it is observed instead of being started a second time;
-4. the execution phase ends after its planned duration, or earlier when the application
+4. the execution phase ends after its planned duration (extended by a freeze at startup,
+   2 minutes at most), or earlier when the application
    writes a `finish` file next to the probe result (seen in the box as
    `C:\gd-probe-<id>\finish`), holding the reason: `all_processes_exited` when no
    program other than the probe and the Sandboxie helpers has run in the box for

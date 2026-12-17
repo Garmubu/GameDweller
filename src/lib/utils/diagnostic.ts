@@ -19,7 +19,7 @@ const KNOWN_CODES = new Set([
 ]);
 
 /** Categories of module that point to a probable cause (`test.diagnostic.causes.<id>`). */
-const CAUSES = new Set(['graphics', 'platform', 'audio', 'input', 'files', 'wait']);
+const CAUSES = new Set(['graphics', 'platform', 'audio', 'input', 'files', 'wait', 'sandbox_ipc']);
 
 /** `0:12`, `1:05`: time since the start of the game. */
 export function formatClock(ms: number): string {
@@ -62,6 +62,16 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
     case 'hung':
       parts.push(t('test.diagnostic.sentence.hung', { at }));
       break;
+    case 'stalled': {
+      const values = {
+        duration: Math.round((synthesis.durationMs ?? 0) / 1000),
+        at,
+        until: formatClock((synthesis.atMs ?? 0) + (synthesis.durationMs ?? 0)),
+      };
+      parts.push(t(`test.diagnostic.sentence.${synthesis.startup ? 'stalledAtStartup' : 'stalled'}`, values));
+      parts.push(t(`test.diagnostic.sentence.${synthesis.stoppedAfter ? 'stoppedAfterStall' : 'resumedAfterStall'}`));
+      break;
+    }
     case 'no_window':
       parts.push(t('test.diagnostic.sentence.noWindow', { at }));
       break;
@@ -90,8 +100,21 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
         : t(`test.diagnostic.sentence.${key}`, { where }),
     );
   }
+  const service = synthesis.service;
+  if (service) {
+    parts.push(
+      service.id
+        ? t('test.diagnostic.sentence.service', {
+            service: tOr(`test.diagnostic.services.${service.id}`, service.id),
+            name: service.name,
+          })
+        : t('test.diagnostic.sentence.serviceRefused', { name: service.name }),
+    );
+  }
   if (synthesis.network === 'probable') {
     parts.push(t('test.diagnostic.sentence.networkCause'));
+  } else if (service && thread?.category === 'sandbox_ipc') {
+    parts.push(t('test.diagnostic.sentence.notSuspicious'));
   } else if (thread?.category && CAUSES.has(thread.category)) {
     parts.push(t(`test.diagnostic.causes.${thread.category}`));
   }
@@ -103,7 +126,11 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
     );
   }
   const explained =
-    synthesis.code !== undefined || thread !== undefined || synthesis.network !== 'none' || !!synthesis.logLine;
+    synthesis.code !== undefined ||
+    thread !== undefined ||
+    service !== undefined ||
+    synthesis.network !== 'none' ||
+    !!synthesis.logLine;
   if (!explained && synthesis.outcome !== 'closed_by_user') {
     parts.push(t('test.diagnostic.sentence.noCause'));
   }

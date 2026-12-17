@@ -65,6 +65,35 @@ pub struct ResourceSample {
     pub has_window: bool,
 }
 
+/// Kind of resource of a Sandboxie trace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TraceKind {
+    /// IPC object (ALPC port of a service, event, section…).
+    Ipc,
+    Pipe,
+    /// RPC binding made by a program (`RpcBindingFromStringBindingW`).
+    Rpc,
+}
+
+/// A refused access to an IPC object, or an RPC binding, traced by Sandboxie for a
+/// program of the box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxTrace {
+    pub time: i64,
+    pub pid: u32,
+    pub kind: TraceKind,
+    /// Object name (`\RPC Control\…`) or string binding (`ncalrpc:[…]`).
+    pub name: String,
+    /// Module that made the RPC binding (`BluetoothApis.dll`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    /// Sandboxie redirected the RPC binding to an opened port (`RpcPortBinding`).
+    #[serde(default)]
+    pub opened: bool,
+}
+
 /// Everything collected by the elevated monitor during a test.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -85,6 +114,8 @@ pub struct MonitorOutput {
     pub processors: u32,
     /// Events ignored because the limits were reached.
     pub dropped: u64,
+    /// Accesses refused by Sandboxie and RPC bindings of the box programs.
+    pub traces: Vec<SandboxTrace>,
 }
 
 /// Error reported by the probe.
@@ -202,6 +233,11 @@ impl GameEvent {
 
 /// A window that does not respond this long is captured, and makes the game "hung".
 pub const HANG_CAPTURE_MS: i64 = 15_000;
+/// A crash or a freeze within this time after the start of the game happens at startup.
+pub const STARTUP_MS: i64 = 10_000;
+/// The execution phase is extended by a freeze that started at startup, up to this long,
+/// so that the game is really observed for the planned duration.
+pub const MAX_STARTUP_EXTENSION_MS: i64 = 120_000;
 
 /// Why the probe took a capture (minidump) of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

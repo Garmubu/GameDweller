@@ -6,7 +6,11 @@
 //!   window stops responding;
 //! - `FaultyGame.exe` shows a window, then ends after 2 seconds with the code `0xC0000005`
 //!   (invalid memory access). Its name does not hold `crash`, which marks crash reporters
-//!   that are never the game.
+//!   that are never the game;
+//! - `BluetoothGame.exe` shows a window, makes a local RPC binding (traced by Sandboxie),
+//!   registers with the Bluetooth service of Windows like a Unity game at startup without
+//!   processing its messages meanwhile, writes how long it took in its log, then processes
+//!   its messages for 60 seconds.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -82,16 +86,63 @@ mod window {
     }
 }
 
-/// Writes the log of the frozen game, as a game engine would.
+/// Writes the log of the game, as a game engine would (`%LOCALAPPDATA%\<name>\<name>.log`).
 #[cfg(windows)]
-fn write_log(lines: &[&str]) {
+fn write_log(name: &str, lines: &[&str]) {
     let Some(folder) = std::env::var_os("LOCALAPPDATA") else {
         return;
     };
-    let folder = std::path::Path::new(&folder).join("HungGame");
+    let folder = std::path::Path::new(&folder).join(name);
     if std::fs::create_dir_all(&folder).is_ok() {
-        let _ = std::fs::write(folder.join("HungGame.log"), lines.join("\r\n"));
+        let _ = std::fs::write(folder.join(format!("{name}.log")), lines.join("\r\n"));
     }
+}
+
+/// Local RPC binding made by the game itself (traced by Sandboxie with `IpcTrace`).
+#[cfg(windows)]
+fn rpc_bind() -> bool {
+    use windows::Win32::System::Rpc::{RpcBindingFree, RpcBindingFromStringBindingW};
+    use windows::core::HSTRING;
+
+    let text = HSTRING::from("ncalrpc:[GameDwellerE2E]");
+    let mut binding: *mut core::ffi::c_void = std::ptr::null_mut();
+    // SAFETY: valid string binding and output pointer; the binding is freed below.
+    let status = unsafe { RpcBindingFromStringBindingW(&text, &raw mut binding) };
+    if status.0 != 0 {
+        return false;
+    }
+    // SAFETY: the binding was created above.
+    let _ = unsafe { RpcBindingFree(&raw mut binding) };
+    true
+}
+
+/// Registers for Bluetooth authentication requests: an RPC call to the Bluetooth service
+/// of Windows (`bthserv`), made by `BluetoothApis.dll`. Returns the error code.
+#[cfg(windows)]
+fn bluetooth_query() -> u32 {
+    use windows::Win32::Devices::Bluetooth::{
+        BLUETOOTH_AUTHENTICATION_CALLBACK_PARAMS, BluetoothRegisterForAuthenticationEx,
+        BluetoothUnregisterAuthentication,
+    };
+    use windows::core::BOOL;
+
+    unsafe extern "system" fn ignore(
+        _parameter: *const core::ffi::c_void,
+        _request: *const BLUETOOTH_AUTHENTICATION_CALLBACK_PARAMS,
+    ) -> BOOL {
+        BOOL(0)
+    }
+
+    let mut registration = 0isize;
+    // SAFETY: valid output pointer and callback; the registration is released below.
+    let status = unsafe {
+        BluetoothRegisterForAuthenticationEx(None, &raw mut registration, Some(ignore), None)
+    };
+    if status == 0 {
+        // SAFETY: the registration was created above.
+        let _ = unsafe { BluetoothUnregisterAuthentication(registration) };
+    }
+    status
 }
 
 #[cfg(windows)]
@@ -117,16 +168,33 @@ fn main() {
                 Ok(_) => "no error".to_owned(),
                 Err(error) => error.to_string(),
             };
-            write_log(&[
-                "Starting HungGame",
-                "Connecting to the update server 192.0.2.1:443",
-                &format!("Error: socket connect failed: {failure}"),
-                "Waiting for the server",
-            ]);
+            write_log(
+                "HungGame",
+                &[
+                    "Starting HungGame",
+                    "Connecting to the update server 192.0.2.1:443",
+                    &format!("Error: socket connect failed: {failure}"),
+                    "Waiting for the server",
+                ],
+            );
             // The main thread no longer processes its messages: the window freezes.
             std::thread::sleep(Duration::from_secs(300));
         }
         "faultygame" => std::process::exit(0xC000_0005_u32 as i32),
+        "bluetoothgame" => {
+            let bound = rpc_bind();
+            let started = std::time::Instant::now();
+            let status = bluetooth_query();
+            let elapsed = started.elapsed().as_millis();
+            write_log(
+                "BluetoothGame",
+                &[
+                    &format!("RPC binding made: {bound}"),
+                    &format!("Bluetooth query took {elapsed} ms (status {status})"),
+                ],
+            );
+            window::pump(Duration::from_secs(60));
+        }
         _ => window::pump(Duration::from_secs(60)),
     }
 }

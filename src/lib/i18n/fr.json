@@ -856,7 +856,8 @@
         "audio": "son",
         "input": "manettes",
         "files": "fichiers",
-        "wait": "attente d'un autre fil"
+        "wait": "attente d'un autre fil",
+        "sandbox_ipc": "appel à un service Windows, intercepté par Sandboxie"
       },
       "causes": {
         "graphics": "Cause probable : l'initialisation graphique dans le bac à sable.",
@@ -864,7 +865,8 @@
         "audio": "Cause probable : l'initialisation du son dans le bac à sable.",
         "input": "Cause probable : la détection des manettes dans le bac à sable.",
         "files": "Cause probable : la lecture ou la création d'un fichier.",
-        "wait": "Le fil principal attend un autre fil : la cause est indirecte."
+        "wait": "Le fil principal attend un autre fil : la cause est indirecte.",
+        "sandbox_ipc": "Le jeu attend la réponse d'un service Windows dont l'accès est restreint par le bac à sable. Il ne s'agit pas d'un comportement suspect, mais d'une limite de compatibilité du test."
       },
       "sentence": {
         "crashed": "Le jeu s'est arrêté à {at} avec l'erreur {code}.",
@@ -883,7 +885,14 @@
         "networkCause": "Le blocage d'Internet est la cause probable.",
         "logLine": "Dernière ligne importante du journal : « {line} »",
         "logLineEngine": "Dernière ligne importante du journal {engine} : « {line} »",
-        "noCause": "Aucune cause trouvée. Voir les journaux ci-dessous."
+        "noCause": "Aucune cause trouvée. Voir les journaux ci-dessous.",
+        "stalled": "Blocage temporaire de {duration} s (de {at} à {until}).",
+        "stalledAtStartup": "Blocage temporaire de {duration} s au démarrage (de {at} à {until}).",
+        "stoppedAfterStall": "Le jeu s'est arrêté à la reprise, avant d'avoir pu être observé.",
+        "resumedAfterStall": "Le jeu a ensuite fonctionné normalement.",
+        "service": "Le jeu attend un service de Windows ({service}, {name}) dont l'accès est fermé dans le bac à sable.",
+        "serviceRefused": "Juste avant, le bac à sable a refusé l'accès à {name}.",
+        "notSuspicious": "Il ne s'agit pas d'un comportement suspect, mais d'une limite de compatibilité du test."
       },
       "events": {
         "exit": "{program} s'est terminé (code {code})",
@@ -894,6 +903,18 @@
         "networkTarget": "tentative d'accès à Internet bloquée : {target}",
         "crash_report": "rapport d'erreur de Windows (WerFault)",
         "capture": "capture de {program}"
+      },
+      "services": {
+        "bthserv": "Bluetooth",
+        "audiosrv": "audio",
+        "fontcache": "cache des polices",
+        "qwave": "qualité réseau qWave",
+        "nsi": "état du réseau",
+        "netprofm": "profils réseau",
+        "winhttpautoproxysvc": "détection du proxy",
+        "spooler": "impression",
+        "scardsvr": "cartes à puce",
+        "ssdpsrv": "découverte UPnP"
       }
     }
   },
