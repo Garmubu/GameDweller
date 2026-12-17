@@ -22,6 +22,9 @@ pub const OBSERVED_AFTER_STALL_MS: i64 = 30_000;
 /// A refusal of the sandbox this long before a freeze may be linked to it: 5 seconds
 /// before the program stopped answering, which Windows notices 5 seconds later.
 pub const TRACE_LINK_MS: i64 = 10_000;
+/// The entries of the Sandboxie monitor are dated when the collector reads them, and the
+/// freeze may be noticed first: a refusal dated this long after it is still linked.
+pub const TRACE_LATE_MS: i64 = 2_000;
 /// A blocked network attempt this long before a problem may be linked to it.
 pub const NETWORK_WINDOW_MS: i64 = 10_000;
 /// Network events listed at most in the timeline.
@@ -404,7 +407,7 @@ fn service_hint(
     let recent: Vec<&SandboxTrace> = traces
         .iter()
         .filter(|trace| pid.is_none_or(|pid| trace.pid == pid))
-        .filter(|trace| trace.time <= at && at - trace.time <= TRACE_LINK_MS)
+        .filter(|trace| trace.time - at <= TRACE_LATE_MS && at - trace.time <= TRACE_LINK_MS)
         .filter(|trace| !trace.opened)
         .collect();
     let service_of = |trace: &SandboxTrace| {
@@ -973,6 +976,15 @@ mod tests {
         let service = service_hint(&traces, Some(4), at, data()).unwrap();
         assert_eq!(service.id.as_deref(), Some("bthserv"));
         assert_eq!(service.name, "ncalrpc:");
+        // Read by the collector just after the freeze was noticed: still linked.
+        let late = [trace(
+            at + 100,
+            TraceKind::Rpc,
+            "ncalrpc:",
+            Some("BluetoothApis.dll"),
+        )];
+        assert!(service_hint(&late, Some(4), at, data()).is_some());
+        assert!(service_hint(&late, Some(4), at - 3_000, data()).is_none());
         // Another process, or too long before: nothing.
         assert!(service_hint(&traces, Some(5), at, data()).is_none());
         assert!(service_hint(&traces, Some(4), START + 30_000, data()).is_none());

@@ -143,7 +143,8 @@ normally.
   (`IpcTrace=D`: refused IPC objects and RPC bindings). A refusal, or an RPC binding that
   Sandboxie did not redirect to an opened port, by the frozen program less than
   10 seconds before Windows noticed the freeze (5 seconds before the program stopped
-  answering) names the service, from the module that made the binding or the object name
+  answering), or up to 2 seconds after (the entries are dated when the collector reads
+  them), names the service, from the module that made the binding or the object name
   (table `[[service]]` of the data file: Bluetooth, audio, font cache, qWave, network
   status, network profiles, proxy detection, printing, smart cards, UPnP discovery).
 - **Temporary stall**: a window that stops responding for 15 seconds or more, then

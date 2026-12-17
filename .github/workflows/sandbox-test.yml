@@ -89,6 +89,20 @@ jobs:
           $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
           ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal
 
+      - name: Start the Bluetooth service of the runner
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $service = Get-Service bthserv -ErrorAction SilentlyContinue
+          if ($service) {
+            Set-Service bthserv -StartupType Manual -ErrorAction SilentlyContinue
+            Start-Service bthserv -ErrorAction SilentlyContinue
+            Get-Service bthserv | Format-List Name, Status, StartType
+          } else {
+            Write-Output 'No Bluetooth service on this runner'
+          }
+
       - name: Test a game that queries the Bluetooth service
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh

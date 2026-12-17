@@ -181,7 +181,14 @@ fn check_diagnostic(
                 report.verdict.as_str() == "nothing_detected",
             );
         }
-        Scenario::Bluetooth => {
+        Scenario::Bluetooth | Scenario::BluetoothClosed => {
+            let from_bluetooth = |trace: &&SandboxTrace| {
+                trace.kind == TraceKind::Rpc
+                    && trace
+                        .caller
+                        .as_deref()
+                        .is_some_and(|caller| caller.eq_ignore_ascii_case("BluetoothApis.dll"))
+            };
             check(
                 "RPC binding of the game read from the Sandboxie monitor",
                 facts.traces.iter().any(|trace| {
@@ -192,43 +199,40 @@ fn check_diagnostic(
                             .is_some_and(|caller| caller.eq_ignore_ascii_case("BluetoothGame.exe"))
                 }),
             );
-            check(
-                "Bluetooth query answered within 10 s (template OpenBluetooth)",
-                facts.bluetooth_ms.is_some_and(|ms| ms < BLUETOOTH_WAIT_MS),
-            );
-            check(
-                "outcome is ran normally",
-                diagnostic.outcome == Outcome::RanNormally,
-            );
+            // The template opens the service only when Sandboxie can resolve its port, which
+            // needs the Bluetooth service of the machine.
+            let opened = facts
+                .traces
+                .iter()
+                .filter(from_bluetooth)
+                .any(|trace| trace.opened);
+            // No log: the query never returned before the end of the test.
+            let waited = facts.bluetooth_ms.is_none_or(|ms| ms >= BLUETOOTH_WAIT_MS);
             lines.push(format!(
-                "| Bluetooth query (information) | {} ms |",
+                "| Bluetooth query (information) | {} |",
                 facts
                     .bluetooth_ms
-                    .map_or("?".to_owned(), |ms| ms.to_string())
+                    .map_or("no answer before the end".to_owned(), |ms| format!(
+                        "{ms} ms"
+                    ))
             ));
             lines.push(format!(
-                "| RPC bindings of BluetoothApis.dll (information) | {:?} |",
-                facts
-                    .traces
-                    .iter()
-                    .filter(|trace| trace
-                        .caller
-                        .as_deref()
-                        .is_some_and(|caller| { caller.eq_ignore_ascii_case("BluetoothApis.dll") }))
-                    .map(|trace| format!("{} opened={}", trace.name, trace.opened))
-                    .collect::<Vec<_>>()
+                "| port of the Bluetooth service opened by the template (information) | {opened} |"
             ));
-        }
-        Scenario::BluetoothClosed => {
-            let waited = facts.bluetooth_ms.is_some_and(|ms| ms >= BLUETOOTH_WAIT_MS);
-            lines.push(format!(
-                "| Bluetooth query without the template (information) | {} ms |",
-                facts
-                    .bluetooth_ms
-                    .map_or("?".to_owned(), |ms| ms.to_string())
-            ));
-            if waited {
-                check("outcome is a stall", diagnostic.outcome == Outcome::Stalled);
+            if scenario == Scenario::Bluetooth && opened {
+                check(
+                    "Bluetooth query answered within 10 s (template OpenBluetooth)",
+                    !waited,
+                );
+                check(
+                    "outcome is ran normally",
+                    diagnostic.outcome == Outcome::RanNormally,
+                );
+            } else if waited {
+                check(
+                    "outcome is a hang or a stall",
+                    matches!(diagnostic.outcome, Outcome::Hung | Outcome::Stalled),
+                );
                 check(
                     "main thread waits in a restriction of the sandbox (sandbox_ipc)",
                     synthesis
@@ -245,7 +249,7 @@ fn check_diagnostic(
                 );
             } else {
                 lines.push(
-                    "| wait without the template (information) | not reproduced on this runner |"
+                    "| wait for the Bluetooth service (information) | not reproduced on this runner |"
                         .to_owned(),
                 );
             }
