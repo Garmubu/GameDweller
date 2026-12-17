@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-17
+
 ### Added
 
 - Isolated test: when a frozen game waited for a Windows service refused by the sandbox,
@@ -349,7 +351,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/Garmubu/GameDweller/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Garmubu/GameDweller/compare/v0.2.2...v0.2.3
