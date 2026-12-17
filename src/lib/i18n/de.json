@@ -856,7 +856,8 @@
         "audio": "Ton",
         "input": "Controller",
         "files": "Dateien",
-        "wait": "Warten auf einen anderen Thread"
+        "wait": "Warten auf einen anderen Thread",
+        "sandbox_ipc": "Aufruf eines Windows-Dienstes, von Sandboxie abgefangen"
       },
       "causes": {
         "graphics": "Wahrscheinliche Ursache: die Grafikinitialisierung in der Sandbox.",
@@ -864,7 +865,8 @@
         "audio": "Wahrscheinliche Ursache: die Toninitialisierung in der Sandbox.",
         "input": "Wahrscheinliche Ursache: die Controller-Erkennung in der Sandbox.",
         "files": "Wahrscheinliche Ursache: das Lesen oder Anlegen einer Datei.",
-        "wait": "Der Hauptthread wartet auf einen anderen Thread: Die Ursache ist indirekt."
+        "wait": "Der Hauptthread wartet auf einen anderen Thread: Die Ursache ist indirekt.",
+        "sandbox_ipc": "Das Spiel wartet auf die Antwort eines Windows-Dienstes, dessen Zugriff die Sandbox einschränkt. Es handelt sich nicht um ein verdächtiges Verhalten, sondern um eine Kompatibilitätsgrenze des Tests."
       },
       "sentence": {
         "crashed": "Das Spiel wurde bei {at} mit dem Fehler {code} beendet.",
@@ -883,7 +885,14 @@
         "networkCause": "Die Sperre des Internetzugangs ist die wahrscheinliche Ursache.",
         "logLine": "Letzte wichtige Zeile des Protokolls: „{line}“",
         "logLineEngine": "Letzte wichtige Zeile des {engine}-Protokolls: „{line}“",
-        "noCause": "Keine Ursache gefunden. Siehe die Protokolle unten."
+        "noCause": "Keine Ursache gefunden. Siehe die Protokolle unten.",
+        "stalled": "Vorübergehendes Hängen von {duration} s (von {at} bis {until}).",
+        "stalledAtStartup": "Vorübergehendes Hängen von {duration} s beim Start (von {at} bis {until}).",
+        "stoppedAfterStall": "Das Spiel wurde beim Fortsetzen beendet, bevor es beobachtet werden konnte.",
+        "resumedAfterStall": "Danach lief das Spiel normal.",
+        "service": "Das Spiel wartet auf einen Windows-Dienst ({service}, {name}), dessen Zugriff in der Sandbox gesperrt ist.",
+        "serviceRefused": "Unmittelbar davor hat die Sandbox den Zugriff auf {name} verweigert.",
+        "notSuspicious": "Es handelt sich nicht um ein verdächtiges Verhalten, sondern um eine Kompatibilitätsgrenze des Tests."
       },
       "events": {
         "exit": "{program} wurde beendet (Code {code})",
@@ -894,6 +903,18 @@
         "networkTarget": "Internetzugriff blockiert: {target}",
         "crash_report": "Windows-Fehlerbericht (WerFault)",
         "capture": "Erfassung von {program}"
+      },
+      "services": {
+        "bthserv": "Bluetooth",
+        "audiosrv": "Audio",
+        "fontcache": "Schriftartcache",
+        "qwave": "qWave-Netzwerkqualität",
+        "nsi": "Netzwerkstatus",
+        "netprofm": "Netzwerkprofile",
+        "winhttpautoproxysvc": "Proxyerkennung",
+        "spooler": "Drucken",
+        "scardsvr": "Smartcards",
+        "ssdpsrv": "UPnP-Erkennung"
       }
     }
   },

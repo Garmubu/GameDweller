@@ -1,10 +1,12 @@
 //! Collection of the behaviour of the box processes during a test: ETW (process starts
-//! with their command line, DNS queries, accesses to processes outside of the box) and
-//! periodic samples of processor and memory usage. Runs elevated, outside of the box.
+//! with their command line, DNS queries, accesses to processes outside of the box),
+//! periodic samples of processor and memory usage, and the accesses refused by Sandboxie
+//! (resource access monitor). Runs elevated, outside of the box.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{MonitorEvent, MonitorOutput, ResourceSample};
+use crate::model::{MonitorEvent, MonitorOutput, ResourceSample, SandboxTrace};
+use crate::sandbox_trace::MAX_TRACES;
 
 /// Most events kept.
 pub const MAX_EVENTS: usize = 100_000;
@@ -54,10 +56,21 @@ pub struct Collected {
     pub samples: Vec<ResourceSample>,
     /// Processes known to be in the box (listed by Sandboxie or children of them).
     pub known: HashSet<u32>,
+    /// Refused accesses and RPC bindings read from the Sandboxie monitor (every program
+    /// of the session; those of the box are kept at the end).
+    pub traces: Vec<SandboxTrace>,
     pub dropped: u64,
 }
 
 impl Collected {
+    pub fn push_trace(&mut self, trace: SandboxTrace) {
+        if self.traces.len() < MAX_TRACES {
+            self.traces.push(trace);
+        } else {
+            self.dropped += 1;
+        }
+    }
+
     pub fn push_event(&mut self, event: MonitorEvent) {
         if self.events.len() < MAX_EVENTS {
             self.events.push(event);
@@ -93,6 +106,11 @@ impl Collected {
             | MonitorEvent::NetworkConnect { time, .. }
             | MonitorEvent::ProcessAccess { time, .. } => *time,
         });
+        let traces = self
+            .traces
+            .into_iter()
+            .filter(|trace| members.contains(&trace.pid))
+            .collect();
         let mut box_pids: Vec<u32> = members.into_iter().collect();
         box_pids.sort_unstable();
         MonitorOutput {
@@ -106,6 +124,7 @@ impl Collected {
                 .map(|count| u32::try_from(count.get()).unwrap_or(1))
                 .unwrap_or(1),
             dropped: self.dropped,
+            traces,
             ..MonitorOutput::default()
         }
     }
@@ -124,7 +143,7 @@ mod imp {
     use ferrisetw::trace::{KernelTrace, UserTrace};
     use gd_common::sync::lock;
     use gd_common::win::process_image;
-    use gd_sandbox::api::SbieApi;
+    use gd_sandbox::api::{MonitorRead, SbieApi};
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::{
@@ -142,6 +161,11 @@ mod imp {
     const INJECTION_RIGHTS: u32 = 0x0002 | 0x0008 | 0x0020;
     /// Interval between two resource samples.
     const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
+    /// Interval between two readings of the Sandboxie monitor (its entries are dated when
+    /// read).
+    const MONITOR_INTERVAL: Duration = Duration::from_millis(100);
+    /// Monitor entries read at most in one go.
+    const MONITOR_BATCH: usize = 1_000;
 
     struct Process(HANDLE);
 
@@ -362,11 +386,33 @@ mod imp {
             &self.errors
         }
 
-        /// Records the box processes listed by Sandboxie and samples their resource
-        /// usage, until `should_stop` returns `true` or `max` elapses.
+        /// Takes the pending entries of the Sandboxie monitor.
+        fn read_monitor(&self, api: &SbieApi) {
+            let time = now_ms();
+            let mut traces = Vec::new();
+            for _ in 0..MONITOR_BATCH {
+                match api.next_monitor_entry() {
+                    MonitorRead::Entry(entry) => {
+                        traces.extend(crate::sandbox_trace::trace(&entry, time))
+                    }
+                    MonitorRead::Skipped => {}
+                    MonitorRead::Empty => break,
+                }
+            }
+            let mut state = lock(&self.state);
+            for trace in traces {
+                state.push_trace(trace);
+            }
+        }
+
+        /// Records the box processes listed by Sandboxie, samples their resource usage
+        /// and reads the Sandboxie monitor, until `should_stop` returns `true` or `max`
+        /// elapses.
         pub fn watch(&self, api: Option<&SbieApi>, should_stop: &dyn Fn() -> bool, max: Duration) {
             let started = std::time::Instant::now();
             let mut images: HashMap<u32, String> = HashMap::new();
+            // The monitor of the session is left running if another program reads it.
+            let monitor = api.and_then(|api| api.start_monitor().map(|running| (api, running)));
             while !should_stop() && started.elapsed() < max {
                 let listed = api
                     .map(|api| api.box_processes(&self.box_name))
@@ -402,7 +448,19 @@ mod imp {
                         }
                     }
                 }
-                std::thread::sleep(SAMPLE_INTERVAL);
+                let sampled = std::time::Instant::now();
+                while sampled.elapsed() < SAMPLE_INTERVAL && !should_stop() {
+                    if let Some((api, _)) = monitor {
+                        self.read_monitor(api);
+                    }
+                    std::thread::sleep(MONITOR_INTERVAL);
+                }
+            }
+            if let Some((api, already_running)) = monitor {
+                self.read_monitor(api);
+                if !already_running {
+                    api.stop_monitor();
+                }
             }
         }
 
@@ -494,9 +552,21 @@ mod tests {
             pid: 300,
             name: "y.example".into(),
         });
+        for pid in [200, 300] {
+            collected.push_trace(SandboxTrace {
+                time: 6,
+                pid,
+                kind: crate::model::TraceKind::Ipc,
+                name: r"\RPC Control\bthserv".into(),
+                caller: None,
+                opened: false,
+            });
+        }
         let output = collected.into_output("GD_Test_1", 0, 10);
         assert_eq!(output.box_pids, vec![100, 200]);
         assert_eq!(output.events.len(), 3);
+        assert_eq!(output.traces.len(), 1);
+        assert_eq!(output.traces[0].pid, 200);
         assert!(output.processors >= 1);
     }
 }

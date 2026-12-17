@@ -32,6 +32,9 @@ pub const TESTS_CHANGED: &str = "tests-changed";
 
 /// Margin added to the planned duration of the probe.
 const PROBE_MARGIN: Duration = Duration::from_secs(180);
+/// Longest extension of the execution phase by a freeze at startup.
+const STARTUP_EXTENSION: Duration =
+    Duration::from_millis(gd_monitor::model::MAX_STARTUP_EXTENSION_MS as u64);
 
 /// Time without any program of the game in the box after which the execution phase ends.
 const GAME_EXIT_GRACE: Duration = Duration::from_secs(5);
@@ -525,7 +528,11 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
 
     // The elevated collector.
     set_phase(app, report_id, TestPhase::Elevation, None);
-    let total = plan.install_timeout + plan.run_secs + plan.idle_secs + PROBE_MARGIN.as_secs();
+    let total = plan.install_timeout
+        + plan.run_secs
+        + STARTUP_EXTENSION.as_secs()
+        + plan.idle_secs
+        + PROBE_MARGIN.as_secs();
     let output_path = plan.test_dir.join("monitor.json");
     let ready_path = plan.test_dir.join("ready.json");
     let stop_path = plan.test_dir.join("stop");
@@ -590,6 +597,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         Ok(mut child) => {
             let deadline = Instant::now()
                 + Duration::from_secs(plan.install_timeout + plan.run_secs)
+                + STARTUP_EXTENSION
                 + PROBE_MARGIN;
             let finish_signal = plan.result_on_host.with_file_name(FINISH_FILE);
             let mut running_phase = false;

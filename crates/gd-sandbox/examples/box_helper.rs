@@ -2,7 +2,8 @@
 //! each command performs one action and exits with 0 on success, 1 on failure.
 //!
 //! Commands: `write-file <path>`, `read-file <path>`, `write-registry <subkey>`
-//! (under HKLM), `connect <host:port>`, `sleep <seconds>`.
+//! (under HKLM), `connect <host:port>`, `sleep <seconds>`, `rpc-bind <endpoint>` (local
+//! RPC binding, traced by Sandboxie with `IpcTrace`).
 
 #![windows_subsystem = "windows"]
 
@@ -23,8 +24,31 @@ fn run(command: &str, argument: &str) -> bool {
             true
         }
         "write-registry" => write_registry(argument),
+        "rpc-bind" => rpc_bind(argument),
         _ => false,
     }
+}
+
+#[cfg(windows)]
+fn rpc_bind(endpoint: &str) -> bool {
+    use windows::Win32::System::Rpc::{RpcBindingFree, RpcBindingFromStringBindingW};
+    use windows::core::HSTRING;
+
+    let binding_text = HSTRING::from(format!("ncalrpc:[{endpoint}]"));
+    let mut binding: *mut core::ffi::c_void = std::ptr::null_mut();
+    // SAFETY: valid string binding and output pointer; the binding is freed below.
+    let status = unsafe { RpcBindingFromStringBindingW(&binding_text, &raw mut binding) };
+    if status.0 != 0 {
+        return false;
+    }
+    // SAFETY: the binding was created above.
+    let _ = unsafe { RpcBindingFree(&raw mut binding) };
+    true
+}
+
+#[cfg(not(windows))]
+fn rpc_bind(_endpoint: &str) -> bool {
+    false
 }
 
 #[cfg(windows)]

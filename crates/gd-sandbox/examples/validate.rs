@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use gd_sandbox::api::SbieApi;
+use gd_sandbox::api::{MonitorRead, SbieApi, monitor};
 use gd_sandbox::control::TERMINATED_AT_START;
 use gd_sandbox::install::{self, InstallerPin};
 use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
@@ -207,6 +207,30 @@ fn main() -> Result<(), Box<dyn Error>> {
         "Box created with SbieIni.exe",
         true,
         BOX_NAME,
+    );
+
+    // Templates written in the box: they must exist in the Templates.ini of this version
+    // (a missing template is silently ignored by Sandboxie).
+    let templates_ini = std::fs::read(root.join("Templates.ini"))
+        .map(|bytes| decode_log(&bytes))
+        .unwrap_or_default();
+    let written = sandboxie.query(BOX_NAME, "Template").unwrap_or_default();
+    let missing: Vec<&str> = gd_sandbox::config::TEMPLATES
+        .iter()
+        .copied()
+        .filter(|name| {
+            !templates_ini.contains(&format!("[Template_{name}]"))
+                || !written.lines().any(|line| line.trim() == *name)
+        })
+        .collect();
+    report.check(
+        Level::Required,
+        "Templates of the box exist in Templates.ini and are written",
+        missing.is_empty(),
+        format!(
+            "written {:?}, missing {missing:?}",
+            written.lines().collect::<Vec<_>>()
+        ),
     );
 
     // Diagnostics: exit code propagation and window options.
@@ -431,6 +455,47 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "Sandboxie messages about the box",
                 !box_messages.is_empty(),
                 format!("{} messages, {box_messages:?}", messages.len()),
+            );
+
+            // Resource access monitor: RPC bindings traced with `IpcTrace`, read by the
+            // collector to name the service a frozen game waits for.
+            let already_running = api.start_monitor();
+            let bound = run_boxed(&sandboxie, &helper, &["rpc-bind", "GameDwellerValidation"])?;
+            let mut traced = Vec::new();
+            let mut entries = 0;
+            for _ in 0..20 {
+                loop {
+                    match api.next_monitor_entry() {
+                        MonitorRead::Entry(entry) => {
+                            entries += 1;
+                            if entry.kind & monitor::TYPE_MASK == monitor::RPC
+                                && entry
+                                    .parts
+                                    .iter()
+                                    .any(|part| part.contains("GameDwellerValidation"))
+                            {
+                                traced.push(entry.parts.join(" | "));
+                            }
+                        }
+                        MonitorRead::Skipped => entries += 1,
+                        MonitorRead::Empty => break,
+                    }
+                }
+                if !traced.is_empty() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if already_running == Some(false) {
+                api.stop_monitor();
+            }
+            report.check(
+                Level::Info,
+                "Sandboxie monitor traces the RPC bindings of the box (IpcTrace)",
+                already_running.is_some() && !traced.is_empty(),
+                format!(
+                    "monitor {already_running:?}, helper exit {bound}, {entries} entries, {traced:?}"
+                ),
             );
         }
         Err(error) => report.check(

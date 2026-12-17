@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use gd_monitor::model::{DumpReason, GameEvent, ProbeDiagnostic, ProbeDump, RunEndReason, now_ms};
+use gd_monitor::model::{
+    DumpReason, GameEvent, MAX_STARTUP_EXTENSION_MS, ProbeDiagnostic, ProbeDump, RunEndReason,
+    STARTUP_MS, now_ms,
+};
 
 /// Windows says a window is hung after 5 seconds without processing messages.
 pub const HUNG_DELAY_MS: i64 = 5_000;
@@ -214,6 +217,7 @@ pub fn run_phase(
     save: &mut dyn FnMut(&ProbeDiagnostic),
 ) -> (RunEndReason, ProbeDiagnostic) {
     let started = Instant::now();
+    let run_start = now_ms();
     let mut watcher = Watcher::default();
     let mut programs = os::Programs::new(game_folder, launched);
     let reason = loop {
@@ -225,7 +229,9 @@ pub fn run_phase(
         if let Some(reason) = super::finish_reason(finish) {
             break reason;
         }
-        if started.elapsed() >= duration {
+        let extension = startup_extension_ms(&watcher.diagnostic.events, run_start, now_ms());
+        let extension = Duration::from_millis(u64::try_from(extension).unwrap_or(0));
+        if started.elapsed() >= duration + extension {
             break RunEndReason::DurationElapsed;
         }
         std::thread::sleep(INTERVAL);
@@ -233,6 +239,30 @@ pub fn run_phase(
     let requests = watcher.finish();
     capture(&mut watcher, &requests, captures);
     (reason, watcher.diagnostic)
+}
+
+/// Time added to the execution phase by a freeze that started at startup: the timed
+/// execution starts when the game responds again, at most 2 minutes later.
+pub fn startup_extension_ms(events: &[GameEvent], run_start: i64, now: i64) -> i64 {
+    let Some((start, pid)) = events.iter().find_map(|event| match event {
+        GameEvent::HangStart { time, pid, .. } => Some((*time, *pid)),
+        _ => None,
+    }) else {
+        return 0;
+    };
+    if start - run_start > STARTUP_MS {
+        return 0;
+    }
+    let end = events
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::HangEnd { time, pid: ended } if *ended == pid && *time >= start => {
+                Some(*time)
+            }
+            _ => None,
+        })
+        .unwrap_or(now);
+    (end - run_start).clamp(0, MAX_STARTUP_EXTENSION_MS)
 }
 
 /// Folder of the captures, next to the probe result.
@@ -409,6 +439,30 @@ mod tests {
             window,
             hung,
         }
+    }
+
+    #[test]
+    fn a_freeze_at_startup_extends_the_execution() {
+        let hang = |time: i64| GameEvent::HangStart {
+            time,
+            pid: 4,
+            image: "Game.exe".into(),
+        };
+        let end = |time: i64| GameEvent::HangEnd { time, pid: 4 };
+        assert_eq!(startup_extension_ms(&[], 1_000, 50_000), 0);
+        // Frozen from 0:02 to 0:35: the timed execution starts at 0:35.
+        assert_eq!(
+            startup_extension_ms(&[hang(3_000), end(36_000)], 1_000, 90_000),
+            35_000
+        );
+        // Still frozen: the extension grows, up to 2 minutes.
+        assert_eq!(startup_extension_ms(&[hang(3_000)], 1_000, 21_000), 20_000);
+        assert_eq!(
+            startup_extension_ms(&[hang(3_000)], 1_000, 500_000),
+            120_000
+        );
+        // A freeze after the startup does not extend the execution.
+        assert_eq!(startup_extension_ms(&[hang(40_000)], 1_000, 90_000), 0);
     }
 
     #[test]

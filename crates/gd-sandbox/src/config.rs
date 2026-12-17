@@ -8,6 +8,20 @@ pub const BOX_PREFIX: &str = "GD_Test_";
 /// Longest box name accepted by Sandboxie.
 const MAX_BOX_NAME: usize = 32;
 
+/// Templates of `Templates.ini` written in every test box. `ConfigLevel=10` keeps
+/// Sandboxie from adding its default templates without our knowledge, so the ones that
+/// help games are listed here (see the table in `docs/security-rules.md`).
+pub const TEMPLATES: [&str; 2] = [
+    // Lets programs query the Bluetooth service of Windows (`bthserv`), with a short
+    // timeout. Without it, Unity games wait about 30 seconds at startup for an answer
+    // that never comes (Sandboxie-Plus 0.6.5; the setting `OpenBluetooth=y` of that
+    // version was replaced by this template in 0.7.3).
+    "OpenBluetooth",
+    // Access to the network quality driver (qWave) used by some games; it cannot send
+    // anything while the network devices are closed.
+    "qWave",
+];
+
 /// Name of the box of a test (`GD_Test_42`).
 pub fn box_name(test_id: i64) -> String {
     format!("{BOX_PREFIX}{test_id}")
@@ -82,7 +96,11 @@ impl BoxConfig {
             setting("NeverDelete", "n"),
             setting("NotifyInternetAccessDenied", "y"),
             setting("NotifyStartRunAccessDenied", "y"),
+            // Trace the denied accesses to IPC objects and the RPC bindings, read by the
+            // collector to name the Windows service a frozen game waits for.
+            setting("IpcTrace", "D"),
         ];
+        settings.extend(TEMPLATES.iter().map(|name| setting("Template", *name)));
         if self.block_internet {
             // Sandboxie Classic: deny access to the network devices.
             settings.push(setting("ClosedFilePath", "InternetAccessDevices"));
@@ -140,6 +158,9 @@ mod tests {
         assert_eq!(get("ClosedFilePath"), vec!["InternetAccessDevices"]);
         assert_eq!(get("AllowNetworkAccess"), vec!["n"]);
         assert_eq!(get("ReadFilePath"), vec![r"D:\Downloads\Game-GROUP"]);
+        assert_eq!(get("ConfigLevel"), vec!["10"]);
+        assert_eq!(get("Template"), vec!["OpenBluetooth", "qWave"]);
+        assert_eq!(get("IpcTrace"), vec!["D"]);
 
         let open = BoxConfig {
             block_internet: false,

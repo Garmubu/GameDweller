@@ -878,7 +878,7 @@ export type IncompleteReason =
   | 'game_hung';
 
 /** How the game ended during an isolated test. */
-export type DiagnosticOutcome = 'ran_normally' | 'crashed' | 'hung' | 'no_window' | 'closed_by_user';
+export type DiagnosticOutcome = 'ran_normally' | 'crashed' | 'hung' | 'stalled' | 'no_window' | 'closed_by_user';
 
 export interface DiagnosticEvent {
   /** Milliseconds since the start of the game. */
@@ -930,8 +930,14 @@ export interface DiagnosticSynthesis {
   atMs?: number;
   program?: string;
   code?: number;
-  /** Crash within 10 seconds of the start. */
+  /** Crash, or start of a stall, within 10 seconds of the start. */
   startup: boolean;
+  /** Duration of a temporary stall. */
+  durationMs?: number;
+  /** The game stopped during the stall or less than 30 seconds after it. */
+  stoppedAfter: boolean;
+  /** Windows service refused by the sandbox just before the freeze. */
+  service?: { id?: string; name: string };
   thread?: { module: string; function?: string; category?: string };
   network: 'none' | 'coincidence' | 'probable';
   networkGapMs?: number;

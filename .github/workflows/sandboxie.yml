@@ -2,6 +2,7 @@ name: Sandboxie validation
 
 # Installs the pinned Sandboxie Classic release on a Windows runner and checks the box
 # settings used by GameDweller (redirection, Internet blocking, read-only download,
+# templates, IPC trace read through the resource access monitor,
 # simulated administrator rights, process listing, removal). See docs/sandboxie.md.
 
 on:

@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::registry::glob_match;
 
-/// The embedded module categories.
-pub const CATEGORIES_TOML: &str = include_str!("../diagnostic-modules.toml");
+/// The embedded module categories and services.
+pub const DIAGNOSTIC_TOML: &str = include_str!("../diagnostic-modules.toml");
 
 /// Calls kept for a thread.
 pub const MAX_FRAMES: usize = 8;
@@ -92,6 +92,31 @@ pub struct CaptureContent {
     pub exception: Option<ExceptionSummary>,
 }
 
+/// Module and function patterns (`ws2_32`, `kernelbase!waitfor*`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Calls {
+    #[serde(default)]
+    pub modules: Vec<String>,
+    #[serde(default)]
+    pub functions: Vec<String>,
+}
+
+impl Calls {
+    /// Whether a call matches one of the patterns.
+    pub fn matches(&self, frame: &Frame) -> bool {
+        let stem = module_stem(&frame.module);
+        let key = frame.key();
+        self.modules
+            .iter()
+            .any(|pattern| glob_match(pattern, &stem))
+            || self
+                .functions
+                .iter()
+                .any(|pattern| glob_match(pattern, &key))
+    }
+}
+
 /// A category of modules or functions.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,24 +129,117 @@ pub struct Category {
     /// Used only when nothing else is found.
     #[serde(default)]
     pub fallback: bool,
+    /// Module lists found in this order among the first `within` significant calls.
+    #[serde(default)]
+    pub sequence: Vec<Vec<String>>,
+    #[serde(default)]
+    pub within: Option<usize>,
 }
 
-#[derive(Debug, Deserialize)]
-struct CategoryFile {
-    category: Vec<Category>,
+impl Category {
+    fn module_matches(&self, frame: &Frame) -> bool {
+        let stem = module_stem(&frame.module);
+        self.modules
+            .iter()
+            .any(|pattern| glob_match(pattern, &stem))
+    }
+
+    fn function_matches(&self, frame: &Frame) -> bool {
+        let key = frame.key();
+        self.functions
+            .iter()
+            .any(|pattern| glob_match(pattern, &key))
+    }
+
+    /// Whether a call belongs to the category (for a sequence, to its last module list).
+    pub fn matches(&self, frame: &Frame) -> bool {
+        match self.sequence.last() {
+            Some(last) => {
+                let stem = module_stem(&frame.module);
+                last.iter().any(|pattern| glob_match(pattern, &stem))
+            }
+            None => self.module_matches(frame) || self.function_matches(frame),
+        }
+    }
+
+    /// Positions of the calls of a sequence category, when the sequence is found.
+    pub fn sequence_positions(&self, significant: &[Frame]) -> Option<Vec<usize>> {
+        if self.sequence.is_empty() {
+            return None;
+        }
+        let window = &significant[..self.within.unwrap_or(MAX_FRAMES).min(significant.len())];
+        let mut positions = Vec::new();
+        let mut next = 0;
+        for modules in &self.sequence {
+            let found = window.iter().enumerate().skip(next).find(|(_, frame)| {
+                let stem = module_stem(&frame.module);
+                modules.iter().any(|pattern| glob_match(pattern, &stem))
+            })?;
+            positions.push(found.0);
+            next = found.0 + 1;
+        }
+        Some(positions)
+    }
 }
 
-/// Parses a category list.
-pub fn parse_categories(text: &str) -> Result<Vec<Category>, String> {
-    toml::from_str::<CategoryFile>(text)
-        .map(|file| file.category)
-        .map_err(|error| error.to_string())
+/// A Windows service, recognised by the module that binds to it or by an object name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Service {
+    pub id: String,
+    #[serde(default)]
+    pub callers: Vec<String>,
+    #[serde(default)]
+    pub names: Vec<String>,
 }
 
-/// The embedded category list (empty if it cannot be read, which a test prevents).
-pub fn categories() -> &'static [Category] {
-    static LIST: OnceLock<Vec<Category>> = OnceLock::new();
-    LIST.get_or_init(|| parse_categories(CATEGORIES_TOML).unwrap_or_default())
+impl Service {
+    /// Whether an RPC caller module or an object name belongs to the service.
+    pub fn matches(&self, caller: Option<&str>, name: &str) -> bool {
+        caller.is_some_and(|caller| {
+            let stem = module_stem(caller);
+            self.callers
+                .iter()
+                .any(|pattern| glob_match(pattern, &stem))
+        }) || self.names.iter().any(|pattern| glob_match(pattern, name))
+    }
+}
+
+/// Content of `diagnostic-modules.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiagnosticData {
+    /// Calls that only wait or enter the kernel.
+    #[serde(default)]
+    pub generic: Calls,
+    pub category: Vec<Category>,
+    #[serde(default)]
+    pub service: Vec<Service>,
+}
+
+impl DiagnosticData {
+    /// The calls of a thread after the generic ones at the top of its stack.
+    pub fn significant<'a>(&self, frames: &'a [Frame]) -> &'a [Frame] {
+        let skipped = frames
+            .iter()
+            .take_while(|frame| self.generic.matches(frame))
+            .count();
+        &frames[skipped..]
+    }
+
+    pub fn category(&self, id: &str) -> Option<&Category> {
+        self.category.iter().find(|category| category.id == id)
+    }
+}
+
+pub fn parse_data(text: &str) -> Result<DiagnosticData, String> {
+    toml::from_str::<DiagnosticData>(text).map_err(|error| error.to_string())
+}
+
+/// The embedded data (empty if it cannot be read, which a test prevents).
+pub fn data() -> &'static DiagnosticData {
+    static DATA: OnceLock<DiagnosticData> = OnceLock::new();
+    DATA.get_or_init(|| parse_data(DIAGNOSTIC_TOML).unwrap_or_default())
 }
 
 /// File name of a module path without its extension, lower case.
@@ -138,46 +256,38 @@ fn module_stem(name: &str) -> String {
 }
 
 /// Category of the calls of a thread.
-pub fn classify(frames: &[Frame], categories: &[Category]) -> Option<String> {
-    let keys: Vec<(String, String)> = frames
+pub fn classify(frames: &[Frame], data: &DiagnosticData) -> Option<String> {
+    let significant = data.significant(frames);
+    if let Some(category) = data
+        .category
         .iter()
-        .map(|frame| (module_stem(&frame.module), frame.key()))
-        .collect();
-    let main = || categories.iter().filter(|category| !category.fallback);
-    for (stem, _) in &keys {
-        if let Some(category) = main().find(|category| {
-            category
-                .modules
-                .iter()
-                .any(|pattern| glob_match(pattern, stem))
-        }) {
+        .find(|category| category.sequence_positions(significant).is_some())
+    {
+        return Some(category.id.clone());
+    }
+    let main = || {
+        data.category
+            .iter()
+            .filter(|category| !category.fallback && category.sequence.is_empty())
+    };
+    for frame in frames {
+        if let Some(category) = main().find(|category| category.module_matches(frame)) {
             return Some(category.id.clone());
         }
     }
-    for (_, key) in &keys {
-        if let Some(category) = main().find(|category| {
-            category
-                .functions
-                .iter()
-                .any(|pattern| glob_match(pattern, key))
-        }) {
+    for frame in frames {
+        if let Some(category) = main().find(|category| category.function_matches(frame)) {
             return Some(category.id.clone());
         }
     }
-    categories
+    data.category
         .iter()
         .filter(|category| category.fallback)
         .find(|category| {
-            keys.iter().take(2).any(|(stem, key)| {
-                category
-                    .functions
-                    .iter()
-                    .any(|pattern| glob_match(pattern, key))
-                    || category
-                        .modules
-                        .iter()
-                        .any(|pattern| glob_match(pattern, stem))
-            })
+            frames
+                .iter()
+                .take(2)
+                .any(|frame| category.function_matches(frame) || category.module_matches(frame))
         })
         .map(|category| category.id.clone())
 }
@@ -339,7 +449,7 @@ fn frames(modules: &mut Modules, ip: u64, sp: u64, stack: Option<&UnifiedMemory>
 pub fn summarize(
     bytes: &[u8],
     resolve: &dyn Fn(&str) -> Option<PathBuf>,
-    categories: &[Category],
+    data: &DiagnosticData,
 ) -> Result<CaptureContent, String> {
     let dump = Minidump::read(bytes).map_err(|error| error.to_string())?;
     let system = dump
@@ -407,7 +517,7 @@ pub fn summarize(
             id,
             main: index == main,
             cpu_ms: times(id).map_or(0, |(_, cpu)| cpu),
-            category: classify(&frames, categories),
+            category: classify(&frames, data),
             frames,
         });
     }
@@ -434,7 +544,7 @@ pub fn summarize(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use minidump_synth::{
         DumpString, Memory, Module as SynthModule, SynthMinidump, SystemInfo, Thread, amd64_context,
     };
@@ -489,24 +599,81 @@ mod tests {
         dump.finish().unwrap()
     }
 
+    fn frame(module: &str, function: Option<&str>) -> Frame {
+        Frame {
+            module: module.to_owned(),
+            function: function.map(str::to_owned),
+        }
+    }
+
+    /// Main thread of Signalis, frozen at startup in a sandbox without `OpenBluetooth`.
+    pub(crate) fn signalis_frames() -> Vec<Frame> {
+        vec![
+            frame("ntdll.dll", Some("ZwDeviceIoControlFile")),
+            frame("SbieDll.dll", None),
+            frame("RPCRT4.dll", None),
+            frame("RPCRT4.dll", Some("RpcBindingFromStringBindingW")),
+            frame("RPCRT4.dll", Some("I_RpcNegotiateTransferSyntax")),
+            frame("RPCRT4.dll", Some("NDRSContextUnmarshall2")),
+            frame("BluetoothApis.dll", None),
+            frame("UnityPlayer.dll", None),
+        ]
+    }
+
     #[test]
-    fn the_embedded_categories_are_valid() {
-        let list = categories();
-        assert!(list.len() >= 7);
+    fn the_embedded_data_is_valid() {
+        let data = data();
+        assert!(data.category.len() >= 8);
         assert!(
-            list.iter()
+            data.category
+                .iter()
                 .any(|category| category.id == "wait" && category.fallback)
         );
-        assert!(parse_categories("[[category]]\nid = 'x'\nunknown = 1").is_err());
+        assert!(data.category("sandbox_ipc").is_some());
+        assert!(data.service.iter().any(|service| service.id == "bthserv"));
+        assert!(!data.generic.functions.is_empty());
+        assert!(parse_data("[[category]]\nid = 'x'\nunknown = 1").is_err());
+        let bluetooth = data
+            .service
+            .iter()
+            .find(|service| service.id == "bthserv")
+            .unwrap();
+        assert!(bluetooth.matches(Some("BluetoothApis.dll"), "ncalrpc:"));
+        assert!(bluetooth.matches(None, r"\rpc control\bthserv"));
+        assert!(!bluetooth.matches(Some("Game.exe"), "ncalrpc:"));
+        let audio = data
+            .service
+            .iter()
+            .find(|service| service.id == "audiosrv")
+            .unwrap();
+        assert!(audio.matches(None, r"\rpc control\audioclientrpc"));
+    }
+
+    #[test]
+    fn a_sandbox_layer_under_an_rpc_call_is_a_sandbox_restriction() {
+        let data = data();
+        let frames = signalis_frames();
+        let significant = data.significant(&frames);
+        assert_eq!(significant[0].module, "SbieDll.dll");
+        assert_eq!(classify(&frames, data).as_deref(), Some("sandbox_ipc"));
+        let sequence = data.category("sandbox_ipc").unwrap();
+        assert_eq!(sequence.sequence_positions(significant), Some(vec![0, 1]));
+        // Too deep in the stack: not a restriction of the sandbox.
+        let deep: Vec<Frame> = std::iter::repeat_n(frame("Game.exe", None), 6)
+            .chain([frame("SbieDll.dll", None), frame("combase.dll", None)])
+            .collect();
+        assert_ne!(classify(&deep, data).as_deref(), Some("sandbox_ipc"));
+        // SbieDll alone (a hooked file call) is not either.
+        let file = [
+            frame("ntdll.dll", Some("NtReadFile")),
+            frame("SbieDll.dll", None),
+        ];
+        assert_eq!(classify(&file, data).as_deref(), Some("files"));
     }
 
     #[test]
     fn threads_are_classified_by_their_first_calls() {
-        let list = categories();
-        let frame = |module: &str, function: Option<&str>| Frame {
-            module: module.to_owned(),
-            function: function.map(str::to_owned),
-        };
+        let list = data();
         let network = [
             frame("ntdll.dll", Some("NtWaitForSingleObject")),
             frame("KERNELBASE.dll", Some("WaitForSingleObjectEx")),
@@ -536,7 +703,7 @@ mod tests {
     #[test]
     fn a_capture_gives_the_modules_of_the_first_calls() {
         let bytes = capture();
-        let content = summarize(&bytes, &|_| None, categories()).unwrap();
+        let content = summarize(&bytes, &|_| None, data()).unwrap();
         assert_eq!(content.threads.len(), 2);
         let main = &content.threads[0];
         assert!(main.main);
@@ -549,7 +716,7 @@ mod tests {
         assert_eq!(content.threads[1].frames.len(), 1);
         assert_eq!(content.threads[1].category, None);
         assert!(content.exception.is_none());
-        assert!(summarize(b"not a capture", &|_| None, categories()).is_err());
+        assert!(summarize(b"not a capture", &|_| None, data()).is_err());
     }
 
     #[test]

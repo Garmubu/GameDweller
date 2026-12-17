@@ -1,24 +1,27 @@
 //! Section "Diagnostic" of an isolated test report: how the game ended (normally, crash,
-//! hang, no window, closed), a short timeline from its start, the summary of the
-//! captures of the hung or crashed program, the logs of the game, and a synthesis built
-//! by simple rules. It adds no detection: a crash or a hang only makes the test
-//! incomplete.
+//! hang, temporary stall, no window, closed), a short timeline from its start, the summary
+//! of the captures of the hung or crashed program, the service refused by the sandbox just
+//! before a freeze, the logs of the game, and a synthesis built by simple rules. It adds
+//! no detection: a crash or a hang only makes the test incomplete.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::boxfs::{self, BoxFile, PathMapping};
-use crate::dump::{self, CaptureContent, Category, Frame};
+use crate::dump::{self, CaptureContent, DiagnosticData, Frame};
 use crate::logs::{self, LogExtract, LogSearch};
 use crate::model::{
     DumpReason, GameEvent, HANG_CAPTURE_MS, MonitorEvent, MonitorOutput, ProbeResult, RunEndReason,
+    STARTUP_MS, SandboxTrace, TraceKind,
 };
 use crate::network::INTERNET_BLOCKED;
-use crate::registry::glob_match;
 
-/// A crash within this time after the start is a crash at startup.
-pub const STARTUP_MS: i64 = 10_000;
+/// After a temporary stall, the game must run this long for the test to be complete.
+pub const OBSERVED_AFTER_STALL_MS: i64 = 30_000;
+/// A refusal of the sandbox this long before a freeze may be linked to it: 5 seconds
+/// before the program stopped answering, which Windows notices 5 seconds later.
+pub const TRACE_LINK_MS: i64 = 10_000;
 /// A blocked network attempt this long before a problem may be linked to it.
 pub const NETWORK_WINDOW_MS: i64 = 10_000;
 /// Network events listed at most in the timeline.
@@ -34,7 +37,10 @@ const MAX_CRASH_CAPTURES: usize = 1;
 pub enum Outcome {
     RanNormally,
     Crashed,
+    /// A window stopped responding until the end of the execution.
     Hung,
+    /// A window stopped responding for a while, then responded again.
+    Stalled,
     /// No program of the game showed a window.
     NoWindow,
     /// The game closed before the end without an error (by the user or by itself).
@@ -110,6 +116,17 @@ pub struct ThreadHint {
     pub category: Option<String>,
 }
 
+/// The Windows service a frozen program waited for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceHint {
+    /// Service of `diagnostic-modules.toml` (`bthserv`), when recognised.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Refused object (`\\RPC Control\\…`) or RPC binding.
+    pub name: String,
+}
+
 /// Elements of the synthesis sentence, translated by the interface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,8 +140,16 @@ pub struct Synthesis {
     /// Exit code or exception code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<u32>,
-    /// Crash within 10 seconds of the start.
+    /// Crash, or start of a stall, within 10 seconds of the start.
     pub startup: bool,
+    /// Duration of a temporary stall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    /// The game stopped during a stall, or less than 30 seconds after it: it could not be
+    /// observed.
+    pub stopped_after: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service: Option<ServiceHint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<ThreadHint>,
     pub network: NetworkLink,
@@ -160,7 +185,7 @@ pub struct DiagnosticInput<'a> {
     pub files: &'a [BoxFile],
     /// Game folder (real path).
     pub game_folder: Option<&'a str>,
-    pub categories: &'a [Category],
+    pub data: &'a DiagnosticData,
 }
 
 /// Whether an exit code is an error (`NTSTATUS` error or exception: `0xC0000005`…).
@@ -273,7 +298,7 @@ fn read_capture(file: &Path, input: &DiagnosticInput) -> Result<CaptureContent, 
     }
     let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
     let resolve = |path: &str| module_file(path, input.box_folder, input.mapping);
-    dump::summarize(&bytes, &resolve, input.categories)
+    dump::summarize(&bytes, &resolve, input.data)
 }
 
 /// The captures of the probe, then those of Windows Error Reporting.
@@ -328,50 +353,81 @@ fn captures(input: &DiagnosticInput, start: i64) -> Vec<Capture> {
     list
 }
 
-/// The meaningful call of the main thread of a capture: the first call of its category,
-/// else the first call; for a crash, where the exception happened.
-fn thread_hint(content: &CaptureContent, categories: &[Category]) -> Option<ThreadHint> {
+/// The meaningful call of the main thread of a capture, for a crash where the exception
+/// happened. The waits and system calls at the top of the stack are skipped: the hint is
+/// the first call of the category of the thread among the others (for a restriction of
+/// the sandbox, the first named RPC or COM call after the Sandboxie layer), else the first
+/// of them.
+fn thread_hint(content: &CaptureContent, data: &DiagnosticData) -> Option<ThreadHint> {
     if let Some(frame) = content.exception.as_ref().and_then(|e| e.frame.as_ref()) {
         return Some(ThreadHint {
             module: frame.module.clone(),
             function: frame.function.clone(),
-            category: dump::classify(std::slice::from_ref(frame), categories),
+            category: dump::classify(std::slice::from_ref(frame), data),
         });
     }
     let main = content.threads.iter().find(|thread| thread.main)?;
     let category = main.category.clone();
-    let definition = categories
+    let definition = category.as_deref().and_then(|id| data.category(id));
+    let significant = data.significant(&main.frames);
+    let candidates =
+        match definition.and_then(|definition| definition.sequence_positions(significant)) {
+            // After the previous module of the sequence (the Sandboxie layer).
+            Some(positions) if positions.len() > 1 => {
+                &significant[positions[positions.len() - 2] + 1..]
+            }
+            _ => significant,
+        };
+    let matching = |frame: &&Frame| definition.is_some_and(|definition| definition.matches(frame));
+    let frame = candidates
         .iter()
-        .find(|definition| Some(&definition.id) == category.as_ref());
-    let matches = |frame: &Frame| {
-        definition.is_some_and(|definition| {
-            let stem = frame.module.to_lowercase();
-            let stem = stem
-                .rsplit_once('.')
-                .map_or(stem.as_str(), |(stem, _)| stem);
-            let key = match &frame.function {
-                Some(function) => format!("{stem}!{}", function.to_lowercase()),
-                None => stem.to_owned(),
-            };
-            definition
-                .modules
-                .iter()
-                .any(|pattern| glob_match(pattern, stem))
-                || definition
-                    .functions
-                    .iter()
-                    .any(|pattern| glob_match(pattern, &key))
-        })
-    };
-    let frame = main
-        .frames
-        .iter()
-        .find(|frame| matches(frame))
+        .filter(matching)
+        .find(|frame| frame.function.is_some())
+        .or_else(|| candidates.iter().find(matching))
+        .or_else(|| significant.first())
         .or_else(|| main.frames.first())?;
     Some(ThreadHint {
         module: frame.module.clone(),
         function: frame.function.clone(),
         category,
+    })
+}
+
+/// The Windows service a frozen program waited for: an access Sandboxie refused to it, or
+/// an RPC binding it did not redirect to an opened port, shortly before the freeze.
+fn service_hint(
+    traces: &[SandboxTrace],
+    pid: Option<u32>,
+    at: i64,
+    data: &DiagnosticData,
+) -> Option<ServiceHint> {
+    let recent: Vec<&SandboxTrace> = traces
+        .iter()
+        .filter(|trace| pid.is_none_or(|pid| trace.pid == pid))
+        .filter(|trace| trace.time <= at && at - trace.time <= TRACE_LINK_MS)
+        .filter(|trace| !trace.opened)
+        .collect();
+    let service_of = |trace: &SandboxTrace| {
+        let name = trace.name.to_lowercase();
+        data.service
+            .iter()
+            .find(|service| service.matches(trace.caller.as_deref(), &name))
+            .map(|service| service.id.clone())
+    };
+    let known = recent
+        .iter()
+        .rev()
+        .find_map(|trace| service_of(trace).map(|id| (trace, Some(id))));
+    let (trace, id) = known.or_else(|| {
+        recent
+            .iter()
+            .rev()
+            .find(|trace| trace.kind != TraceKind::Rpc)
+            .map(|trace| (trace, None))
+    })?;
+    Some(ServiceHint {
+        id,
+        name: trace.name.clone(),
     })
 }
 
@@ -398,6 +454,24 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         hang.end
             .is_none_or(|finish| finish - hang.start >= HANG_CAPTURE_MS)
     });
+    // After a stall: whether the frozen program stopped before 30 seconds of execution.
+    let stopped_after = hang
+        .as_ref()
+        .and_then(|hang| hang.end.map(|finish| (hang, finish)))
+        .is_some_and(|(hang, finish)| {
+            let stop = game_events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::Exit { time, pid, .. }
+                        if *pid == hang.pid && *time >= hang.start =>
+                    {
+                        Some(*time)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(end);
+            stop - finish < OBSERVED_AFTER_STALL_MS
+        });
     let no_window = !probe.diagnostic.window_seen
         && game_events
             .iter()
@@ -405,8 +479,12 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     let closed = probe.end_reason == Some(RunEndReason::AllProcessesExited);
     let outcome = if crash.is_some() {
         Outcome::Crashed
-    } else if hang.is_some() {
-        Outcome::Hung
+    } else if let Some(hang) = &hang {
+        if hang.end.is_some() {
+            Outcome::Stalled
+        } else {
+            Outcome::Hung
+        }
     } else if no_window {
         Outcome::NoWindow
     } else if closed {
@@ -508,7 +586,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
             *code,
             None,
         ),
-        (Outcome::Hung, _, Some(hang)) => (
+        (Outcome::Hung | Outcome::Stalled, _, Some(hang)) => (
             Some(hang.start),
             Some(hang.program.clone()),
             None,
@@ -545,7 +623,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         .iter()
         .filter(|capture| capture.content.is_some())
         .find(|capture| match (outcome, hung_pid) {
-            (Outcome::Hung, Some(_)) => {
+            (Outcome::Hung | Outcome::Stalled, Some(_)) => {
                 matches!(capture.reason, DumpReason::Hung | DumpReason::End)
                     && Some(&capture.program) == program.as_ref()
             }
@@ -553,7 +631,13 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
             _ => false,
         })
         .and_then(|capture| capture.content.as_ref());
-    let thread = capture.and_then(|content| thread_hint(content, input.categories));
+    let thread = capture.and_then(|content| thread_hint(content, input.data));
+    let service = match (outcome, problem_at) {
+        (Outcome::Hung | Outcome::Stalled, Some(at)) => input
+            .monitor
+            .and_then(|monitor| service_hint(&monitor.traces, hung_pid, at, input.data)),
+        _ => None,
+    };
     let code = code.or_else(|| {
         capture
             .and_then(|content| content.exception.as_ref())
@@ -567,7 +651,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     });
     let network_log = logs.iter().any(LogExtract::mentions_network);
     let (network, network_gap_ms) = match problem_at {
-        Some(at) if matches!(outcome, Outcome::Crashed | Outcome::Hung) => {
+        Some(at) if matches!(outcome, Outcome::Crashed | Outcome::Hung | Outcome::Stalled) => {
             match attempts
                 .iter()
                 .rev()
@@ -594,8 +678,14 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         at_ms: problem_at.map(|at| at - start),
         program,
         code,
-        startup: outcome == Outcome::Crashed
+        startup: matches!(outcome, Outcome::Crashed | Outcome::Hung | Outcome::Stalled)
             && problem_at.is_some_and(|at| at - start < STARTUP_MS),
+        duration_ms: hang
+            .as_ref()
+            .filter(|_| outcome == Outcome::Stalled)
+            .and_then(|hang| hang.end.map(|finish| finish - hang.start)),
+        stopped_after: outcome == Outcome::Stalled && stopped_after,
+        service,
         thread,
         network,
         network_gap_ms,
@@ -615,7 +705,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
 mod tests {
     use super::*;
     use crate::boxfs::LoggedMessage;
-    use crate::dump::{ThreadSummary, categories};
+    use crate::dump::{ThreadSummary, data};
     use crate::model::{ProbeDiagnostic, ProbeDump};
 
     const START: i64 = 1_000_000;
@@ -648,7 +738,7 @@ mod tests {
             mapping,
             files: &[],
             game_folder: None,
-            categories: categories(),
+            data: data(),
         }
     }
 
@@ -763,7 +853,7 @@ mod tests {
             }],
             exception: None,
         };
-        let hint = thread_hint(&content, categories()).unwrap();
+        let hint = thread_hint(&content, data()).unwrap();
         assert_eq!(hint.module, "WS2_32.dll");
         assert_eq!(hint.function.as_deref(), Some("connect"));
         assert_eq!(hint.category.as_deref(), Some("network"));
@@ -835,5 +925,125 @@ mod tests {
         assert_eq!(diagnostic.synthesis.code, Some(0));
         assert_eq!(diagnostic.synthesis.at_ms, Some(45_000));
         assert!(!diagnostic.synthesis.startup);
+    }
+
+    fn trace(time: i64, kind: TraceKind, name: &str, caller: Option<&str>) -> SandboxTrace {
+        SandboxTrace {
+            time,
+            pid: 4,
+            kind,
+            name: name.into(),
+            caller: caller.map(str::to_owned),
+            opened: false,
+        }
+    }
+
+    #[test]
+    fn a_wait_in_the_sandbox_layer_names_the_rpc_call_and_the_service() {
+        let frames = crate::dump::tests::signalis_frames();
+        let content = CaptureContent {
+            threads: vec![ThreadSummary {
+                id: 1,
+                main: true,
+                cpu_ms: 3,
+                category: dump::classify(&frames, data()),
+                frames,
+            }],
+            exception: None,
+        };
+        let hint = thread_hint(&content, data()).unwrap();
+        assert_eq!(hint.module, "RPCRT4.dll");
+        assert_eq!(
+            hint.function.as_deref(),
+            Some("RpcBindingFromStringBindingW")
+        );
+        assert_eq!(hint.category.as_deref(), Some("sandbox_ipc"));
+
+        let at = START + 7_000;
+        let traces = [
+            trace(START - 60_000, TraceKind::Ipc, r"\RPC Control\old", None),
+            trace(
+                START + 1_000,
+                TraceKind::Rpc,
+                "ncalrpc:",
+                Some("BluetoothApis.dll"),
+            ),
+            trace(START + 2_000, TraceKind::Rpc, "ncalrpc:", Some("Game.exe")),
+        ];
+        let service = service_hint(&traces, Some(4), at, data()).unwrap();
+        assert_eq!(service.id.as_deref(), Some("bthserv"));
+        assert_eq!(service.name, "ncalrpc:");
+        // Another process, or too long before: nothing.
+        assert!(service_hint(&traces, Some(5), at, data()).is_none());
+        assert!(service_hint(&traces, Some(4), START + 30_000, data()).is_none());
+        // A binding redirected by Sandboxie to an opened port was not refused.
+        let mut opened = traces[1].clone();
+        opened.opened = true;
+        assert!(service_hint(&[opened], Some(4), at, data()).is_none());
+        // A refused object of an unknown service is still named.
+        let unknown = [trace(
+            START + 1_000,
+            TraceKind::Ipc,
+            r"\RPC Control\Xyz",
+            None,
+        )];
+        let service = service_hint(&unknown, Some(4), at, data()).unwrap();
+        assert_eq!(service.id, None);
+        assert_eq!(service.name, r"\RPC Control\Xyz");
+    }
+
+    #[test]
+    fn a_temporary_stall_is_told_apart_from_a_hang() {
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        // Signalis: frozen from 0:02 to 0:35, then closed at once.
+        let mut closed = probe(
+            vec![
+                GameEvent::HangStart {
+                    time: START + 2_000,
+                    pid: 4,
+                    image: image(),
+                },
+                GameEvent::HangEnd {
+                    time: START + 35_000,
+                    pid: 4,
+                },
+                GameEvent::Exit {
+                    time: START + 35_000,
+                    pid: 4,
+                    image: image(),
+                    code: 0,
+                },
+            ],
+            true,
+        );
+        closed.end_reason = Some(RunEndReason::AllProcessesExited);
+        let diagnostic = build(&input(&closed, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Stalled);
+        let synthesis = &diagnostic.synthesis;
+        assert_eq!(synthesis.duration_ms, Some(33_000));
+        assert!(synthesis.startup && synthesis.stopped_after);
+        assert_eq!(synthesis.at_ms, Some(2_000));
+
+        // Frozen 30 seconds, then 60 seconds of normal execution.
+        let mut resumed = probe(
+            vec![
+                GameEvent::HangStart {
+                    time: START + 5_000,
+                    pid: 4,
+                    image: image(),
+                },
+                GameEvent::HangEnd {
+                    time: START + 35_000,
+                    pid: 4,
+                },
+            ],
+            true,
+        );
+        resumed.run_finished_at = Some(START + 95_000);
+        let diagnostic = build(&input(&resumed, &[], &folder, &mapping)).unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Stalled);
+        assert!(!diagnostic.synthesis.stopped_after);
+        assert_eq!(diagnostic.synthesis.duration_ms, Some(30_000));
     }
 }

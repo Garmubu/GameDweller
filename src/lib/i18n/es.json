@@ -856,7 +856,8 @@
         "audio": "sonido",
         "input": "mandos",
         "files": "archivos",
-        "wait": "espera de otro hilo"
+        "wait": "espera de otro hilo",
+        "sandbox_ipc": "llamada a un servicio de Windows, interceptada por Sandboxie"
       },
       "causes": {
         "graphics": "Causa probable: la inicialización gráfica en el entorno aislado.",
@@ -864,7 +865,8 @@
         "audio": "Causa probable: la inicialización del sonido en el entorno aislado.",
         "input": "Causa probable: la detección de mandos en el entorno aislado.",
         "files": "Causa probable: la lectura o creación de un archivo.",
-        "wait": "El hilo principal espera a otro hilo: la causa es indirecta."
+        "wait": "El hilo principal espera a otro hilo: la causa es indirecta.",
+        "sandbox_ipc": "El juego espera la respuesta de un servicio de Windows cuyo acceso está restringido por el entorno aislado. No se trata de un comportamiento sospechoso, sino de un límite de compatibilidad de la prueba."
       },
       "sentence": {
         "crashed": "El juego se detuvo en {at} con el error {code}.",
@@ -883,7 +885,14 @@
         "networkCause": "El bloqueo de Internet es la causa probable.",
         "logLine": "Última línea importante del registro: «{line}»",
         "logLineEngine": "Última línea importante del registro de {engine}: «{line}»",
-        "noCause": "No se encontró ninguna causa. Consulta los registros a continuación."
+        "noCause": "No se encontró ninguna causa. Consulta los registros a continuación.",
+        "stalled": "Bloqueo temporal de {duration} s (de {at} a {until}).",
+        "stalledAtStartup": "Bloqueo temporal de {duration} s al iniciar (de {at} a {until}).",
+        "stoppedAfterStall": "El juego se detuvo al reanudarse, antes de que pudiera observarse.",
+        "resumedAfterStall": "Después, el juego funcionó con normalidad.",
+        "service": "El juego espera un servicio de Windows ({service}, {name}) cuyo acceso está cerrado en el entorno aislado.",
+        "serviceRefused": "Justo antes, el entorno aislado denegó el acceso a {name}.",
+        "notSuspicious": "No se trata de un comportamiento sospechoso, sino de un límite de compatibilidad de la prueba."
       },
       "events": {
         "exit": "{program} terminó (código {code})",
@@ -894,6 +903,18 @@
         "networkTarget": "intento de acceso a Internet bloqueado: {target}",
         "crash_report": "informe de errores de Windows (WerFault)",
         "capture": "captura de {program}"
+      },
+      "services": {
+        "bthserv": "Bluetooth",
+        "audiosrv": "audio",
+        "fontcache": "caché de fuentes",
+        "qwave": "calidad de red qWave",
+        "nsi": "estado de la red",
+        "netprofm": "perfiles de red",
+        "winhttpautoproxysvc": "detección del proxy",
+        "spooler": "impresión",
+        "scardsvr": "tarjetas inteligentes",
+        "ssdpsrv": "detección UPnP"
       }
     }
   },

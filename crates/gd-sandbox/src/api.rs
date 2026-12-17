@@ -1,5 +1,5 @@
 //! Access to the Sandboxie driver through `SbieDll.dll` (loaded from the Sandboxie
-//! folder): processes of a box and Sandboxie messages.
+//! folder): processes of a box, Sandboxie messages and the resource access monitor.
 //!
 //! Only used by the elevated collector of the probe, never by the application itself.
 
@@ -17,14 +17,50 @@ pub struct SbieMessage {
     pub text: String,
 }
 
-/// Splits the parameter strings of a message buffer (NUL separated).
-pub fn message_text(buffer: &[u16]) -> String {
+/// Kinds and flags of the entries of the resource access monitor (`api_flags.h`).
+pub mod monitor {
+    pub const TYPE_MASK: u32 = 0x0000_00FF;
+    pub const PIPE: u32 = 0x0000_0002;
+    pub const IPC: u32 = 0x0000_0003;
+    pub const RPC: u32 = 0x0000_0010;
+    /// Access to a closed resource.
+    pub const DENY: u32 = 0x0002_0000;
+    /// Entry of a trace setting (`IpcTrace`…).
+    pub const TRACE: u32 = 0x4000_0000;
+}
+
+/// An entry of the resource access monitor of Sandboxie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorEntry {
+    /// Kind and flags (see [`monitor`]).
+    pub kind: u32,
+    pub pid: u32,
+    /// Strings of the entry (object name, access, object type, or a trace message).
+    pub parts: Vec<String>,
+}
+
+/// Result of reading the resource access monitor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonitorRead {
+    Entry(MonitorEntry),
+    /// An entry too long for the buffer, dropped by the driver.
+    Skipped,
+    /// No entry left, or the monitor is not running.
+    Empty,
+}
+
+/// Strings of a NUL-separated buffer, empty ones excepted.
+pub fn split_strings(buffer: &[u16]) -> Vec<String> {
     buffer
         .split(|c| *c == 0)
         .filter(|part| !part.is_empty())
         .map(String::from_utf16_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
+}
+
+/// Splits the parameter strings of a message buffer (NUL separated).
+pub fn message_text(buffer: &[u16]) -> String {
+    split_strings(buffer).join(" ")
 }
 
 #[cfg(windows)]
@@ -45,6 +81,8 @@ mod imp {
     type EnumProcessFn = unsafe extern "system" fn(*const u16, u8, u32, *mut u32, *mut u32) -> i32;
     type GetMessageFn =
         unsafe extern "system" fn(*mut u32, u32, *mut u32, *mut u32, *mut u16, u32) -> u32;
+    type MonitorControlFn = unsafe extern "system" fn(*mut u32, *mut u32) -> i32;
+    type MonitorGetExFn = unsafe extern "system" fn(*mut u32, *mut u32, *mut u32, *mut u16) -> i32;
 
     /// Maximum number of processes returned for a box.
     const MAX_PROCESSES: usize = 512;
@@ -52,6 +90,10 @@ mod imp {
     const BOX_NAME_LENGTH: usize = 34;
     /// `STATUS_SUCCESS`.
     const SUCCESS: u32 = 0;
+    /// `STATUS_BUFFER_TOO_SMALL`: the entry was longer than the buffer, and dropped.
+    const BUFFER_TOO_SMALL: u32 = 0xC000_0023;
+    /// Characters of the buffer of `SbieApi_MonitorGetEx` (`WCHAR [256]`).
+    const MONITOR_TEXT_LENGTH: usize = 256;
 
     /// Functions of `SbieDll.dll`.
     pub struct SbieApi {
@@ -60,6 +102,8 @@ mod imp {
         query_process: QueryProcessFn,
         enum_process: EnumProcessFn,
         get_message: Option<GetMessageFn>,
+        monitor_control: Option<MonitorControlFn>,
+        monitor_get: Option<MonitorGetExFn>,
     }
 
     fn function(
@@ -91,6 +135,8 @@ mod imp {
             let enum_process = function(module, b"SbieApi_EnumProcessEx\0")
                 .ok_or_else(|| missing("SbieApi_EnumProcessEx"))?;
             let get_message = function(module, b"SbieApi_GetMessage\0");
+            let monitor_control = function(module, b"SbieApi_MonitorControl\0");
+            let monitor_get = function(module, b"SbieApi_MonitorGetEx\0");
             // SAFETY: the exported functions have the signatures declared in
             // Sandboxie's `sbieapi.h`.
             unsafe {
@@ -110,6 +156,18 @@ mod imp {
                     >(enum_process),
                     get_message: get_message.map(|function| {
                         std::mem::transmute::<unsafe extern "system" fn() -> isize, GetMessageFn>(
+                            function,
+                        )
+                    }),
+                    monitor_control:
+                        monitor_control.map(|function| {
+                            std::mem::transmute::<
+                                unsafe extern "system" fn() -> isize,
+                                MonitorControlFn,
+                            >(function)
+                        }),
+                    monitor_get: monitor_get.map(|function| {
+                        std::mem::transmute::<unsafe extern "system" fn() -> isize, MonitorGetExFn>(
                             function,
                         )
                     }),
@@ -206,6 +264,55 @@ mod imp {
                 text: message_text(&buffer),
             })
         }
+
+        /// Starts the resource access monitor of the session. Returns whether it was
+        /// already running (another monitor reads it), or `None` when it cannot start.
+        pub fn start_monitor(&self) -> Option<bool> {
+            let control = self.monitor_control?;
+            let mut enable = 1u32;
+            let mut previous = 0u32;
+            // SAFETY: both pointers reference valid `ULONG` values.
+            let status = unsafe { control(&raw mut enable, &raw mut previous) };
+            (status == 0).then_some(previous != 0)
+        }
+
+        /// Stops the resource access monitor of the session.
+        pub fn stop_monitor(&self) {
+            if let Some(control) = self.monitor_control {
+                let mut disable = 0u32;
+                // SAFETY: `disable` is a valid `ULONG`; the previous state is not read.
+                let _ = unsafe { control(&raw mut disable, std::ptr::null_mut()) };
+            }
+        }
+
+        /// Takes the next entry of the resource access monitor.
+        pub fn next_monitor_entry(&self) -> MonitorRead {
+            let Some(get) = self.monitor_get else {
+                return MonitorRead::Empty;
+            };
+            let mut kind = 0u32;
+            let mut pid = 0u32;
+            let mut tid = 0u32;
+            let mut buffer = [0u16; MONITOR_TEXT_LENGTH + 1];
+            // SAFETY: the buffer holds the 256 characters written by the API, plus one.
+            let status = unsafe {
+                get(
+                    &raw mut kind,
+                    &raw mut pid,
+                    &raw mut tid,
+                    buffer.as_mut_ptr(),
+                )
+            } as u32;
+            match status {
+                SUCCESS if kind != 0 => MonitorRead::Entry(MonitorEntry {
+                    kind,
+                    pid,
+                    parts: split_strings(&buffer),
+                }),
+                BUFFER_TOO_SMALL => MonitorRead::Skipped,
+                _ => MonitorRead::Empty,
+            }
+        }
     }
 
     impl Drop for SbieApi {
@@ -242,6 +349,16 @@ mod imp {
         pub fn next_message(&self, _cursor: &mut u32) -> Option<SbieMessage> {
             None
         }
+
+        pub fn start_monitor(&self) -> Option<bool> {
+            None
+        }
+
+        pub fn stop_monitor(&self) {}
+
+        pub fn next_monitor_entry(&self) -> MonitorRead {
+            MonitorRead::Empty
+        }
     }
 }
 
@@ -255,5 +372,12 @@ mod tests {
     fn message_parameters() {
         let buffer: Vec<u16> = "powershell.exe\0GD_Test_3\0\0\0".encode_utf16().collect();
         assert_eq!(message_text(&buffer), "powershell.exe GD_Test_3");
+        let entry: Vec<u16> = "\\RPC Control\\bthserv\0(ID) 00000001\0ALPC Port\0"
+            .encode_utf16()
+            .collect();
+        assert_eq!(
+            split_strings(&entry),
+            [r"\RPC Control\bthserv", "(ID) 00000001", "ALPC Port"]
+        );
     }
 }

@@ -131,6 +131,48 @@ normally.
   blocked attempt came less than 10 seconds before the crash or the freeze **and** the
   capture or the log shows a network wait or error. A coincidence in time alone is
   reported as such, without a confirmed link.
+- **First significant call**: the waits and system calls at the top of a stack
+  (`ntdll!Nt*`, `ntdll!Zw*`, `win32u`, `WaitFor*`, `Sleep*`, listed in the data file) are
+  skipped in the synthesis, which names the first call after them; the full stack stays in
+  the report.
+- **Restriction of the sandbox** (`sandbox_ipc`): `SbieDll.dll` followed by `rpcrt4`,
+  `combase` or `ole32` among the first 6 significant calls means that the game waits for a
+  Windows service whose access the sandbox restricts. It is not a suspicious behaviour but
+  a compatibility limit of the test, and this category comes before the others.
+- **Refused service**: the collector reads the resource access monitor of Sandboxie
+  (`IpcTrace=D`: refused IPC objects and RPC bindings). A refusal, or an RPC binding that
+  Sandboxie did not redirect to an opened port, by the frozen program less than
+  10 seconds before Windows noticed the freeze (5 seconds before the program stopped
+  answering) names the service, from the module that made the binding or the object name
+  (table `[[service]]` of the data file: Bluetooth, audio, font cache, qWave, network
+  status, network profiles, proxy detection, printing, smart cards, UPnP discovery).
+- **Temporary stall**: a window that stops responding for 15 seconds or more, then
+  responds again, is a stall (`stalled`), not a hang (`hung`, until the end). A stall
+  followed by at least 30 seconds of execution does not make the test incomplete: it stays
+  in the diagnostic for information. If the game stops during the stall or less than
+  30 seconds after it, the test is incomplete. A freeze that starts within 10 seconds of
+  the start of the game extends the execution phase until the game responds again, by
+  2 minutes at most, so that the game is observed for the planned duration.
+
+### Templates of the test box
+
+The boxes are created with `ConfigLevel=10`, so that Sandboxie adds none of its default
+templates without our knowledge. The templates that Sandboxie-Plus 1.19.1 (Classic
+5.74.1) adds to a new box were reviewed; those kept are written explicitly
+(`Template=…`, list `TEMPLATES` of `crates/gd-sandbox/src/config.rs`). Criterion: better
+compatibility for games without weakening the isolation of files, registry, network or
+processes.
+
+| Template | Decision | Reason |
+|---|---|---|
+| `OpenBluetooth` | kept | Lets programs query the Bluetooth service of Windows (`bthserv`) through an RPC binding with a short timeout (`RpcPortBinding=BluetoothApis.dll,…,TimeOut=y`). Unity games enumerate the Bluetooth devices at startup and otherwise wait about 30 seconds for an answer that never comes. Files, registry and network stay isolated and Internet stays blocked. Sandboxie only adds this template to boxes without `DropAdminRights`: it is opened here on purpose, the programs of the box keep the rights of a standard user towards the service. The setting `OpenBluetooth=y` of Sandboxie-Plus 0.6.5 was replaced by this template in 0.7.3. |
+| `qWave` | kept | Opens the device of the network quality driver (`\Device\QWAVEdrv`), used by some games for voice or online play. Nothing can be sent while the network devices are closed. |
+| `SkipHook` | left out | Skips hooks of Sandboxie for a few named programs (two games, media players); those programs could then list the windows and processes outside of the box, which weakens the process isolation. |
+| `FileCopy` | left out | Only changes how existing files of the machine are copied into the box (thumbnail caches, Firefox, media files left read-only); a tested game writes its own files in the box. No gain. |
+| `BlockPorts` | left out | Blocks a few network ports; redundant with the blocking of all Internet accesses. |
+| `LingerPrograms` | left out | Stops listed programs (`RunDll32.exe`, `DllHost.exe`…) when the game ends: a program left running would be hidden from the observation at rest, and `RunDll32.exe` is a common way to keep malicious code running. |
+| `AutoRecoverIgnore` | left out | Concerns the recovery of files, disabled in a test box that is deleted. |
+| `OpenSmartCard` | left out | Added by Sandboxie Classic to boxes without `DropAdminRights`; games do not use smart cards. |
 
 
 ### Windows Defender

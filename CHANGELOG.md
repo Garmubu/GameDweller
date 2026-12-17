@@ -7,6 +7,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Isolated test: when a frozen game waited for a Windows service refused by the sandbox,
+  the diagnostic names the service (Bluetooth, audio, printing…), read from the resource
+  access monitor of Sandboxie. A freeze followed by a normal execution is reported as a
+  temporary stall ("Temporary freeze of 33 s at startup"); it no longer makes the test
+  incomplete when the game then runs for at least 30 seconds.
+
+### Changed
+
+- Test boxes open the Bluetooth service of Windows (template `OpenBluetooth`) and the
+  network quality driver (template `qWave`): Unity games no longer freeze for about
+  30 seconds at startup in the isolated test. The other default templates of
+  Sandboxie-Plus were reviewed and left out (see `docs/security-rules.md`).
+- A freeze at startup extends the execution phase until the game responds again, by
+  2 minutes at most, so that the game is observed for the planned duration.
+- The diagnostic names the first significant call of a frozen thread instead of the
+  system call at the top of its stack, and recognises the waits caused by a restriction of
+  the sandbox ("call to a Windows service, intercepted by Sandboxie"), which are not a
+  suspicious behaviour.
+
 ## [0.2.5] - 2026-12-16
 
 ### Added

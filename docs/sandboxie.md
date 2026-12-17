@@ -48,6 +48,8 @@ startup.
 | `ReadFilePath` | download folder | The download can be read but not modified. |
 | `AutoRecover`, `AutoDelete`, `NeverDelete` | `n` | No recovery prompts; GameDweller deletes the box itself. |
 | `NotifyInternetAccessDenied`, `NotifyStartRunAccessDenied` | `y` | Blocked actions produce Sandboxie messages (`SBIE1307`, `SBIE1308`), collected for the report. |
+| `IpcTrace` | `D` | Refused accesses to IPC objects and the RPC bindings of the programs go to the resource access monitor, read by the collector to name the Windows service a frozen game waits for. |
+| `Template` | `OpenBluetooth`, `qWave` | Templates of `Templates.ini` that help games, chosen in [security-rules.md](security-rules.md#templates-of-the-test-box). |
 
 Programs are started with `Start.exe /box:GD_Test_<id> /silent [/wait] [/hide_window]`.
 
@@ -56,7 +58,12 @@ The elevated collector of the probe lists the processes of the box through `Sbie
 itself never loads this DLL. Sandboxie messages are only handed to the session leader
 (Sandboxie Control or SandMan) by `SbieApi_GetMessage`, so the collector asks the service
 to write them to a file for the duration of the test (`LogFile` value of the `SbieSvc`
-service key, restored afterwards), and keeps the lines of the test box.
+service key, restored afterwards), and keeps the lines of the test box. It also starts the
+resource access monitor of the session (`SbieApi_MonitorControl`, left running if another
+program such as SandMan already reads it) and reads it every 100 ms
+(`SbieApi_MonitorGetEx`): only the refused IPC and pipe accesses and the RPC bindings of
+the box programs are kept, 2,000 at most. The monitor gives one reader the entries: while
+the Trace Log of SandMan is open, both share them.
 
 ## Validation
 
@@ -64,6 +71,7 @@ The [`sandboxie` workflow](../.github/workflows/sandboxie.yml) installs the pinn
 on a Windows runner and runs [`crates/gd-sandbox/examples/validate.rs`](../crates/gd-sandbox/examples/validate.rs),
 which creates a box with the configuration above and checks:
 
+- the templates written in the box exist in the `Templates.ini` of the installed version;
 - writes to `C:\Windows` land in the box (`drive\C\…`) and not on the machine;
 - `HKLM` writes succeed thanks to the simulated rights and land in the box hive
   (`RegHive`);

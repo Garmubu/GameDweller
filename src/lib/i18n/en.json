@@ -856,7 +856,8 @@
         "audio": "sound",
         "input": "controllers",
         "files": "files",
-        "wait": "waiting for another thread"
+        "wait": "waiting for another thread",
+        "sandbox_ipc": "call to a Windows service, intercepted by Sandboxie"
       },
       "causes": {
         "graphics": "Probable cause: the graphics initialization in the sandbox.",
@@ -864,7 +865,8 @@
         "audio": "Probable cause: the sound initialization in the sandbox.",
         "input": "Probable cause: the controller detection in the sandbox.",
         "files": "Probable cause: reading or creating a file.",
-        "wait": "The main thread waits for another thread: the cause is indirect."
+        "wait": "The main thread waits for another thread: the cause is indirect.",
+        "sandbox_ipc": "The game waits for the answer of a Windows service whose access the sandbox restricts. This is not a suspicious behaviour but a compatibility limit of the test."
       },
       "sentence": {
         "crashed": "The game stopped at {at} with error {code}.",
@@ -883,7 +885,14 @@
         "networkCause": "The Internet blocking is the probable cause.",
         "logLine": "Last important line of the log: “{line}”",
         "logLineEngine": "Last important line of the {engine} log: “{line}”",
-        "noCause": "No cause found. See the logs below."
+        "noCause": "No cause found. See the logs below.",
+        "stalled": "Temporary freeze of {duration} s (from {at} to {until}).",
+        "stalledAtStartup": "Temporary freeze of {duration} s at startup (from {at} to {until}).",
+        "stoppedAfterStall": "The game stopped when it resumed, before it could be observed.",
+        "resumedAfterStall": "The game then ran normally.",
+        "service": "The game waits for a Windows service ({service}, {name}) whose access is closed in the sandbox.",
+        "serviceRefused": "Just before, the sandbox refused access to {name}.",
+        "notSuspicious": "This is not a suspicious behaviour but a compatibility limit of the test."
       },
       "events": {
         "exit": "{program} ended (code {code})",
@@ -894,6 +903,18 @@
         "networkTarget": "Internet access attempt blocked: {target}",
         "crash_report": "Windows error report (WerFault)",
         "capture": "capture of {program}"
+      },
+      "services": {
+        "bthserv": "Bluetooth",
+        "audiosrv": "audio",
+        "fontcache": "font cache",
+        "qwave": "qWave network quality",
+        "nsi": "network status",
+        "netprofm": "network profiles",
+        "winhttpautoproxysvc": "proxy detection",
+        "spooler": "printing",
+        "scardsvr": "smart cards",
+        "ssdpsrv": "UPnP discovery"
       }
     }
   },
