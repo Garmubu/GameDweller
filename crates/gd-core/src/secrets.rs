@@ -103,7 +103,8 @@ pub mod names {
         format!("indexer.{indexer_id}.setting.{field}")
     }
 
-    /// Entry holding the credentials of a download client.
+    /// Entry holding the credentials of a download client (for the integrated client, those
+    /// of its proxy).
     pub fn download_client_credentials(client_id: i64) -> String {
         format!("download_client.{client_id}.credentials")
     }

@@ -13,7 +13,7 @@ and a SvelteKit single-page interface.
 │ src-tauri  — commands, application state, background workers, events  │
 └──┬──────────┬───────────┬──────────┬───────────┬──────────┬────────────┘
    │          │           │          │           │          │
- gd-core  gd-metadata gd-indexers gd-clients gd-security gd-install ...
+ gd-core  gd-metadata gd-indexers gd-clients gd-torrent gd-security gd-install ...
    │
  SQLite (sqlx, migrations/)      Windows Credential Manager (keyring)
 ```
@@ -27,6 +27,7 @@ and a SvelteKit single-page interface.
 | `gd-metadata` | Steam Store and IGDB clients, metadata cache, client-side rate limiting |
 | `gd-indexers` | Definition catalog (Prowlarr Indexers server, cache, custom definitions), Cardigann engine, Torznab client, parallel search with indexer pauses, release name analysis, relevance score |
 | `gd-clients` | Torrent client trait and the connectors of qBittorrent (Web API v2, 4 and 5), Transmission (RPC), Deluge (web JSON-RPC) and µTorrent (Web UI API) |
+| `gd-torrent` | The integrated client, on `librqbit`: storage that never writes the files left out, Windows-safe names, download queue, sharing limits, implementation of the client trait |
 | `gd-security` | Pre-download checks (release metadata and file list), post-download static analysis |
 | `gd-sandbox` | Sandboxie Classic detection, installation and box management (`Start.exe`, `SbieIni.exe`) |
 | `gd-monitor` | ETW collection, analysis of the box (files and registry hive), rule engine, test report |
@@ -203,6 +204,15 @@ space freed. When something cannot be deleted, the game stays in the library wit
 left (`games.removal`, "Removal incomplete") and the removal can be tried again; the memory
 of protected releases is kept.
 
+**Integrated client.** `gd-torrent` runs one `librqbit` session, started when the client is
+chosen or still has torrents, and closed when GameDweller exits or before an update. The
+library knows nothing of the queue: the table `builtin_torrents` holds it, and `Builtin::tick`,
+called every second, makes the session follow it (one download at a time, the finished ones
+shared until the ratio or the time chosen). The session keeps no list of torrents from one start
+to the next, only the pieces already checked, which are trusted when the size and date of the
+files have not changed. Pieces are shared by several files: the bytes of a file left out that
+arrive with a neighbour go to `<infohash>.parts` in the application data, never to the file.
+
 ## Data locations
 
 | Data | Location |
@@ -210,6 +220,7 @@ of protected releases is kept.
 | Database | `%APPDATA%\io.github.garmubu.gamedweller\gamedweller.db` |
 | Logs (daily rotation, 14 files) | `%LOCALAPPDATA%\io.github.garmubu.gamedweller\logs\` |
 | Secrets | Windows Credential Manager, service `GameDweller` |
+| Integrated client (`.torrent` files, checked pieces, `.parts`, DHT nodes) | `%APPDATA%\io.github.garmubu.gamedweller\bittorrent\` |
 | Sandbox boxes (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\sandbox\` |
 | Test working files (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\tests\<report id>\` |
 | Games | Library folder chosen in Settings (default `%USERPROFILE%\Games\GameDweller`) |

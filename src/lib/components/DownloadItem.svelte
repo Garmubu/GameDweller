@@ -2,9 +2,10 @@
   import type { Snippet } from 'svelte';
 
   import { resolve } from '$app/paths';
-  import type { Download, DownloadState } from '$lib/api';
+  import type { BuiltinTorrent, Download, DownloadState } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
-  import { formatBytes, formatDuration, formatSpeed } from '$lib/utils/format';
+  import { builtinShown } from '$lib/utils/downloads';
+  import { formatBytes, formatDateTime, formatDuration, formatSpeed } from '$lib/utils/format';
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
@@ -16,14 +17,19 @@
     /** Show the game cover and title (Downloads tab). */
     showGame?: boolean;
     actions?: Snippet;
+    /** Its torrent in the integrated client, when it has one. */
+    torrent?: BuiltinTorrent;
   }
 
-  let { download, showGame = true, actions }: Props = $props();
+  let { download, showGame = true, actions, torrent }: Props = $props();
 
   let expanded = $state(false);
+  let detailed = $state(false);
 
-  const barColors: Partial<Record<DownloadState, string>> = {
+  const barColors: Partial<Record<DownloadState | 'waiting' | 'seeding', string>> = {
     completed: 'bg-success',
+    seeding: 'bg-success',
+    waiting: 'bg-subtle',
     error: 'bg-danger',
     blocked: 'bg-danger',
     missing: 'bg-danger',
@@ -31,7 +37,10 @@
     stalled: 'bg-warning',
   };
 
-  const percent = $derived(Math.round(download.progress * 1000) / 10);
+  const shown = $derived(builtinShown(download, torrent));
+  const percent = $derived(Math.round(shown.progress * 1000) / 10);
+  const failed = $derived(['error', 'blocked', 'missing'].includes(shown.state));
+  const done = $derived(shown.state === 'completed' || shown.state === 'seeding');
   const hasFindings = $derived(download.fileFindings.length > 0);
 </script>
 
@@ -60,14 +69,15 @@
           <span
             class={[
               'rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase',
-              download.state === 'completed'
+              done
                 ? 'bg-success/15 text-success'
-                : ['error', 'blocked', 'missing'].includes(download.state)
+                : failed
                   ? 'bg-danger/15 text-danger'
                   : 'bg-accent/15 text-accent-strong',
             ]}
           >
-            {t(`downloadState.${download.state}`)}
+            {t(`downloadState.${shown.state}`)}{#if torrent?.rank && shown.state === 'waiting'}
+              &nbsp;· {t('downloads.rank', { rank: torrent.rank })}{/if}
           </span>
           {@render actions?.()}
         </div>
@@ -75,20 +85,38 @@
 
       <div class="mt-3 h-2 overflow-hidden rounded-full bg-elevated">
         <div
-          class={['h-full rounded-full transition-[width] duration-500', barColors[download.state] ?? 'bg-accent']}
+          class={['h-full rounded-full transition-[width] duration-500', barColors[shown.state] ?? 'bg-accent']}
           style:width="{percent}%"
         ></div>
       </div>
       <div class="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted tabular-nums">
         <span>{percent} %</span>
-        <span>{formatBytes(download.totalSize, getLocale())}</span>
-        {#if download.state === 'downloading'}
+        {#if torrent && !done}
+          <span>{formatBytes(torrent.done, getLocale())} / {formatBytes(torrent.size, getLocale())}</span>
+        {:else}
+          <span>{formatBytes(torrent?.size ?? download.totalSize, getLocale())}</span>
+        {/if}
+        {#if shown.state === 'downloading'}
           <span class="inline-flex items-center gap-1"
-            ><Icon name="downloads" size={12} />{formatSpeed(download.downloadSpeed, getLocale())}</span
+            ><Icon name="downloads" size={12} />{formatSpeed(
+              torrent?.downloadSpeed ?? download.downloadSpeed,
+              getLocale(),
+            )}</span
           >
           <span class="inline-flex items-center gap-1"
-            ><Icon name="clock" size={12} />{formatDuration(download.etaSeconds)}</span
+            ><Icon name="clock" size={12} />{formatDuration(torrent ? torrent.etaSeconds : download.etaSeconds)}</span
           >
+        {/if}
+        {#if torrent}
+          <span>{t('downloads.sentAmount', { size: formatBytes(torrent.uploaded, getLocale()) })}</span>
+          {#if shown.state === 'seeding'}
+            <span>↑ {formatSpeed(torrent.uploadSpeed, getLocale())}</span>
+          {/if}
+          <span>{t('downloads.ratio', { ratio: torrent.ratio.toLocaleString(getLocale(), { maximumFractionDigits: 2 }) })}</span>
+          <span>{t('downloads.peers', { connected: torrent.peersConnected, known: torrent.peersKnown })}</span>
+          <button class="hover:underline" type="button" onclick={() => (detailed = !detailed)}>
+            {t('downloads.details')}
+          </button>
         {/if}
         {#if hasFindings}
           <button class="inline-flex items-center gap-1 text-warning hover:underline" onclick={() => (expanded = !expanded)}>
@@ -97,8 +125,26 @@
           </button>
         {/if}
       </div>
-      {#if download.error}
-        <p class="mt-2 text-sm text-danger">{download.error}</p>
+      {#if download.error || torrent?.error}
+        <p class="mt-2 text-sm text-danger">{download.error ?? torrent?.error}</p>
+      {/if}
+      {#if detailed && torrent}
+        <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+          <dt class="text-subtle">{t('downloads.added')}</dt>
+          <dd>{formatDateTime(torrent.addedAt, getLocale())}</dd>
+          {#if torrent.finishedAt}
+            <dt class="text-subtle">{t('downloads.completedAt')}</dt>
+            <dd>{formatDateTime(torrent.finishedAt, getLocale())}</dd>
+          {/if}
+          <dt class="text-subtle">{t('downloads.folder')}</dt>
+          <dd class="font-mono break-all">{torrent.folder}</dd>
+          {#if download.indexer}
+            <dt class="text-subtle">{t('downloads.indexer')}</dt>
+            <dd>{download.indexer}</dd>
+          {/if}
+          <dt class="text-subtle">{t('downloads.tracker')}</dt>
+          <dd>{torrent.private ? t('downloads.private') : t('downloads.public')}</dd>
+        </dl>
       {/if}
       {#if expanded && hasFindings}
         <div class="mt-3">

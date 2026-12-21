@@ -1,5 +1,6 @@
 //! Torrent client connectors behind a common trait: qBittorrent, Transmission, Deluge and
 //! µTorrent (the four clients of cinearr, themselves ports of Radarr's download clients).
+//! The fifth client, integrated to GameDweller, implements the same trait in `gd-torrent`.
 
 pub mod deluge;
 pub mod error;
@@ -33,14 +34,18 @@ pub enum ClientKind {
     Deluge,
     #[serde(rename = "utorrent")]
     UTorrent,
+    /// The integrated client, in beta.
+    #[serde(rename = "builtin")]
+    Builtin,
 }
 
 impl ClientKind {
-    pub const ALL: [ClientKind; 4] = [
+    pub const ALL: [ClientKind; 5] = [
         ClientKind::QBittorrent,
         ClientKind::Transmission,
         ClientKind::Deluge,
         ClientKind::UTorrent,
+        ClientKind::Builtin,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -49,6 +54,7 @@ impl ClientKind {
             ClientKind::Transmission => "transmission",
             ClientKind::Deluge => "deluge",
             ClientKind::UTorrent => "utorrent",
+            ClientKind::Builtin => "builtin",
         }
     }
 
@@ -90,6 +96,15 @@ impl ClientKind {
                 username: UsernameMode::Required,
                 save_path: false,
                 stops_after_metadata: false,
+            },
+            // No address and no account: its settings are its own.
+            ClientKind::Builtin => ClientDescription {
+                kind: self,
+                name: "Intégré",
+                default_url: "",
+                username: UsernameMode::None,
+                save_path: true,
+                stops_after_metadata: true,
             },
         }
     }
@@ -156,6 +171,11 @@ pub fn connect(config: ClientConfig) -> ClientResult<Arc<dyn TorrentClient>> {
         ClientKind::Transmission => Arc::new(Transmission::new(config)?),
         ClientKind::Deluge => Arc::new(Deluge::new(config)?),
         ClientKind::UTorrent => Arc::new(UTorrent::new(config)?),
+        ClientKind::Builtin => {
+            return Err(ClientError::Invalid(
+                "the integrated client is built by the application".into(),
+            ));
+        }
     };
     Ok(client)
 }
@@ -315,7 +335,7 @@ mod tests {
         }
         assert_eq!(ClientKind::parse("rtorrent"), None);
         let list = clients();
-        assert_eq!(list.len(), 4);
+        assert_eq!(list.len(), 5);
         assert_eq!(list[0].default_url, "http://127.0.0.1:8080");
         assert_eq!(list[1].default_url, "http://127.0.0.1:9091");
         assert_eq!(list[2].default_url, "http://127.0.0.1:8112");
@@ -326,7 +346,10 @@ mod tests {
 
     #[test]
     fn every_client_can_be_built() {
-        for kind in ClientKind::ALL {
+        for kind in ClientKind::ALL
+            .into_iter()
+            .filter(|kind| *kind != ClientKind::Builtin)
+        {
             let client = connect(ClientConfig {
                 kind,
                 url: "http://127.0.0.1:1".into(),

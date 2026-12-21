@@ -100,6 +100,22 @@ jobs:
           Stop-Process -Id $process.Id
           Write-Host 'GameDweller started, created its database and kept running.'
 
+          # Second start with the integrated torrent client chosen.
+          Wait-Process -Id $process.Id -ErrorAction SilentlyContinue
+          $folder = Join-Path $env:RUNNER_TEMP 'downloads'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          $code = "import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute('INSERT INTO download_clients (kind, url, save_path, enabled, created_at, updated_at) VALUES (?, ?, ?, 1, 1, 1)', ('builtin', '', sys.argv[2])); db.commit()"
+          python -c $code $database $folder
+          if ($LASTEXITCODE -ne 0) { throw 'The integrated client could not be chosen' }
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 30
+          if ($process.HasExited) { throw "GameDweller exited with the integrated client (code $($process.ExitCode))" }
+          $log = Get-ChildItem $logs -File | ForEach-Object { Get-Content $_.FullName }
+          $log | Set-Content smoke/app.log
+          Stop-Process -Id $process.Id
+          if (-not ($log | Select-String 'integrated client started')) { throw 'The integrated client did not start' }
+          Write-Host 'The integrated client started in the installed application.'
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

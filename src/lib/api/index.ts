@@ -7,7 +7,10 @@ import type {
   CatalogForm,
   ClientDescription,
   ClientForm,
+  BuiltinAction,
+  BuiltinTorrent,
   ClientInfo,
+  ClientKind,
   ClientSettings,
   DefinitionInfo,
   DefinitionListing,
@@ -126,7 +129,8 @@ export const searchApi = {
 
 export const clientApi = {
   kinds: () => call<ClientDescription[]>('client_kinds'),
-  get: () => call<ClientSettings>('client_get'),
+  /** Saved settings of a kind of client, or of the chosen one. */
+  get: (kind: ClientKind | null = null) => call<ClientSettings>('client_get', { kind }),
   test: (form: ClientForm) => call<ClientInfo>('client_test', { form }),
   save: (form: ClientForm) => call<ClientSettings>('client_save', { form }),
 };
@@ -140,6 +144,13 @@ export const downloadsApi = {
   /** Checks the password of a protected download; returns the report of the extracted files. */
   unlock: (id: number, password: string) => call<number>('downloads_unlock', { id, password }),
   passwordNote: (id: number) => call<string | null>('downloads_password_note', { id }),
+  /** The torrents of the integrated client. */
+  builtin: () => call<BuiltinTorrent[]>('builtin_torrents'),
+  builtinAction: (infoHash: string, action: BuiltinAction) =>
+    call<void>('builtin_action', { infoHash, action }),
+  deleteSharedFiles: (id: number) => call<void>('download_delete_shared_files', { id }),
+  /** Closes the integrated client before an update. */
+  builtinShutdown: () => call<void>('builtin_shutdown'),
 };
 
 export const securityApi = {

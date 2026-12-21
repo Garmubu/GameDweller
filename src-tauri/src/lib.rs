@@ -122,6 +122,10 @@ pub fn run() {
             commands::downloads::downloads_password_note,
             commands::downloads::downloads_for_game,
             commands::downloads::download_remove,
+            commands::downloads::download_delete_shared_files,
+            commands::downloads::builtin_torrents,
+            commands::downloads::builtin_action,
+            commands::downloads::builtin_shutdown,
             commands::security::analysis_static_run,
             commands::security::security_reports_for_game,
             commands::security::security_report_get,
@@ -146,8 +150,18 @@ pub fn run() {
             commands::testing::tests_status,
         ]);
 
-    if let Err(error) = builder.run(tauri::generate_context!()) {
-        eprintln!("GameDweller could not start: {error}");
-        std::process::exit(1);
+    match builder.build(tauri::generate_context!()) {
+        Ok(app) => app.run(|app, event| {
+            // The integrated client keeps where its downloads are before the end.
+            if matches!(event, tauri::RunEvent::Exit)
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                tauri::async_runtime::block_on(state.clients.stop_builtin());
+            }
+        }),
+        Err(error) => {
+            eprintln!("GameDweller could not start: {error}");
+            std::process::exit(1);
+        }
     }
 }

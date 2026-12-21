@@ -18,6 +18,7 @@ gd-metadata = { path = "crates/gd-metadata" }
 gd-indexers = { path = "crates/gd-indexers" }
 gd-clients = { path = "crates/gd-clients" }
 gd-security = { path = "crates/gd-security" }
+gd-torrent = { path = "crates/gd-torrent" }
 gd-sandbox = { path = "crates/gd-sandbox" }
 gd-monitor = { path = "crates/gd-monitor" }
 gd-install = { path = "crates/gd-install" }

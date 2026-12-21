@@ -45,6 +45,14 @@ pub enum ClientError {
     /// The Deluge web interface is not connected to any daemon.
     #[error("the Deluge web interface is not connected to any daemon")]
     NoDaemon,
+
+    /// The integrated client failed, with its own code.
+    #[error("{message}")]
+    Builtin {
+        code: &'static str,
+        message: String,
+        detail: Option<String>,
+    },
 }
 
 impl ClientError {
@@ -63,6 +71,7 @@ impl ClientError {
             ClientError::TooOld(_) => "client.too_old",
             ClientError::Whitelist => "client.whitelist",
             ClientError::NoDaemon => "client.no_daemon",
+            ClientError::Builtin { code, .. } => code,
         }
     }
 
@@ -77,6 +86,7 @@ impl ClientError {
             | ClientError::Rpc(text)
             | ClientError::TooOld(text) => Some(text.clone()),
             ClientError::Status(status) => Some(status.to_string()),
+            ClientError::Builtin { detail, .. } => detail.clone(),
             _ => None,
         }
     }

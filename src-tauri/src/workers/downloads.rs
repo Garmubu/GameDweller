@@ -1,5 +1,6 @@
 //! Follows the downloads in the torrent client.
 
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use gd_clients::TransferState;
@@ -57,16 +58,43 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
     if active.is_empty() {
         return Ok(0);
     }
-    let (_, client) = state.torrent_client().await?;
-    let hashes: Vec<String> = active
-        .iter()
-        .filter_map(|download| download.client_hash.clone())
-        .collect();
-    let statuses = client.statuses(&hashes).await?;
+    // Each download is followed in the client it was given to.
+    let mut groups: BTreeMap<Option<i64>, Vec<&Download>> = BTreeMap::new();
+    for download in &active {
+        groups.entry(download.client_id).or_default().push(download);
+    }
+    let mut statuses = Vec::new();
+    let mut reached = HashSet::new();
+    let mut failure = None;
+    for (client_id, group) in &groups {
+        let hashes: Vec<String> = group
+            .iter()
+            .filter_map(|download| download.client_hash.clone())
+            .collect();
+        let answer = match state.client_of(group[0]).await {
+            Ok((_, client)) => client.statuses(&hashes).await.map_err(Into::into),
+            Err(error) => Err(error),
+        };
+        match answer {
+            Ok(found) => {
+                statuses.extend(found);
+                reached.insert(*client_id);
+            }
+            Err(error) => failure = Some(error),
+        }
+    }
+    if reached.is_empty()
+        && let Some(error) = failure
+    {
+        return Err(error);
+    }
     let mappings = state.settings.read().await.path_mappings.clone();
     let now = now_ms();
 
     for download in &active {
+        if !reached.contains(&download.client_id) {
+            continue;
+        }
         // The preparation task owns downloads until their transfer is started.
         if matches!(download.state.as_str(), state::PREPARING | state::METADATA) {
             continue;

@@ -85,6 +85,7 @@ mod tests {
             names,
             vec![
                 "activity",
+                "builtin_torrents",
                 "download_clients",
                 "downloads",
                 "games",
@@ -315,5 +316,54 @@ mod tests {
         let release = crate::releases::get(&db, 1).await.unwrap();
         assert_eq!(release.protection.as_deref(), Some("probable"));
         assert_eq!(crate::releases::get(&db, 2).await.unwrap().protection, None);
+    }
+
+    #[tokio::test]
+    async fn upgrade_from_version_0_2_6_keeps_the_client_and_the_downloads() {
+        let db = database_at_version(8).await;
+        for statement in [
+            "INSERT INTO games (id, title, slug, status, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'downloading', 0, 0)",
+            "INSERT INTO releases (id, game_id, guid, title, created_at) \
+             VALUES (1, 1, 'g1', 'Hades-GRP', 0)",
+            "INSERT INTO download_clients (id, kind, url, username, category, save_path, enabled, \
+             created_at, updated_at) VALUES (1, 'qbittorrent', 'http://localhost:8080', 'me', \
+             'jeux', 'D:\\Torrents', 1, 0, 0)",
+            "INSERT INTO downloads (id, release_id, game_id, client_id, client_hash, state, \
+             created_at, updated_at) VALUES (1, 1, 1, 1, 'abc', 'downloading', 0, 0)",
+        ] {
+            sqlx::query(statement).execute(db.pool()).await.unwrap();
+        }
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        let client = crate::download_clients::get_default(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(client.kind, "qbittorrent");
+        assert_eq!(client.username.as_deref(), Some("me"));
+        assert_eq!(client.save_path.as_deref(), Some("D:\\Torrents"));
+        let download = crate::downloads::get(&db, 1).await.unwrap();
+        assert_eq!(download.client_id, Some(1));
+        assert!(!download.integrated && !download.installed);
+
+        // choosing the integrated client keeps the former one for its downloads
+        let input = crate::download_clients::ClientInput {
+            kind: crate::download_clients::BUILTIN.into(),
+            save_path: Some("D:\\Jeux".into()),
+            ..Default::default()
+        };
+        let builtin = crate::download_clients::save_default(&db, &input)
+            .await
+            .unwrap();
+        assert_ne!(builtin.id, 1);
+        assert_eq!(builtin.builtin, Default::default());
+        let chosen = crate::download_clients::get_default(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(chosen.id, builtin.id);
+        assert!(!crate::download_clients::get(&db, 1).await.unwrap().enabled);
     }
 }

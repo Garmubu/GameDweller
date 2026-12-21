@@ -82,6 +82,29 @@ impl Metainfo {
         })
     }
 
+    /// Puts the files under another name than the one of the torrent (the folder of the
+    /// files, or the file itself), so that they do not mix with files already there.
+    pub fn set_root(&mut self, root: &str) {
+        let root = clean_file_name(root);
+        for file in &mut self.files {
+            file.path = match file.path.split_once('/') {
+                Some((_, rest)) => format!("{root}/{rest}"),
+                None => root.clone(),
+            };
+        }
+        self.name = root;
+    }
+
+    /// Bytes of the files that are not left out.
+    pub fn wanted_size(&self, excluded: &[usize]) -> u64 {
+        self.files
+            .iter()
+            .enumerate()
+            .filter(|(index, file)| !file.padding && !excluded.contains(index))
+            .map(|(_, file)| file.size)
+            .sum()
+    }
+
     /// The `.torrent` with only the trackers accepted by `keep`. The info dictionary, hence
     /// the info hash, does not change.
     pub(crate) fn with_trackers(&self, keep: impl Fn(&str) -> bool) -> Vec<u8> {

@@ -1,5 +1,7 @@
 //! Errors of the integrated client.
 
+use gd_clients::ClientError;
+
 /// An error of the integrated client, with a stable code for its translation.
 #[derive(Debug, thiserror::Error)]
 pub enum TorrentError {
@@ -14,6 +16,16 @@ pub enum TorrentError {
     NoHttpTracker,
     #[error("no peer sent the file list of the magnet link in time")]
     MetadataTimeout,
+    #[error("choose the download folder of the integrated client")]
+    NoFolder,
+    #[error("GameDweller cannot write in the download folder {0}")]
+    Folder(String),
+    #[error("the proxy address must be written as host:port")]
+    Proxy,
+    #[error("the proxy {0} cannot be reached")]
+    ProxyUnreachable(String),
+    #[error("port {0} is already used by another program")]
+    PortBusy(u16),
     #[error("the integrated client could not start: {0}")]
     Start(String),
     #[error("the integrated client failed: {0}")]
@@ -27,6 +39,11 @@ impl TorrentError {
             TorrentError::InvalidMagnet => "torrent.magnet",
             TorrentError::NoHttpTracker => "torrent.no_http_tracker",
             TorrentError::MetadataTimeout => "torrent.metadata_timeout",
+            TorrentError::NoFolder => "torrent.no_folder",
+            TorrentError::Folder(_) => "torrent.folder",
+            TorrentError::Proxy => "torrent.proxy",
+            TorrentError::ProxyUnreachable(_) => "torrent.proxy_unreachable",
+            TorrentError::PortBusy(_) => "torrent.port_busy",
             TorrentError::Start(_) => "torrent.start",
             TorrentError::Engine(_) => "torrent.engine",
         }
@@ -37,13 +54,32 @@ impl TorrentError {
         match self {
             TorrentError::InvalidTorrent(detail)
             | TorrentError::Start(detail)
+            | TorrentError::Folder(detail)
+            | TorrentError::ProxyUnreachable(detail)
             | TorrentError::Engine(detail) => Some(detail.clone()),
+            TorrentError::PortBusy(port) => Some(port.to_string()),
             _ => None,
         }
     }
 
     pub(crate) fn engine(error: anyhow::Error) -> Self {
         TorrentError::Engine(format!("{error:#}"))
+    }
+}
+
+impl From<TorrentError> for ClientError {
+    fn from(error: TorrentError) -> Self {
+        ClientError::Builtin {
+            code: error.code(),
+            message: error.to_string(),
+            detail: error.detail(),
+        }
+    }
+}
+
+impl From<gd_core::error::CoreError> for TorrentError {
+    fn from(error: gd_core::error::CoreError) -> Self {
+        TorrentError::Engine(error.to_string())
     }
 }
 

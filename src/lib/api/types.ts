@@ -472,7 +472,7 @@ export interface ReleaseSearchResponse {
 
 // ----- Torrent client and downloads -----
 
-export type ClientKind = 'qbittorrent' | 'transmission' | 'deluge' | 'utorrent';
+export type ClientKind = 'qbittorrent' | 'transmission' | 'deluge' | 'utorrent' | 'builtin';
 
 /** A supported torrent client (its help text is translated: `client.help.<kind>`). */
 export interface ClientDescription {
@@ -496,6 +496,23 @@ export interface ClientSettings {
   hasPassword: boolean;
   category: string;
   savePath: string | null;
+  builtin: BuiltinSettings;
+  /** Downloads in progress that stay with another client than the chosen one. */
+  elsewhere: number;
+}
+
+/** Settings of the integrated client. */
+export interface BuiltinSettings {
+  listenPort: number;
+  upnp: boolean;
+  /** KiB/s; `null` for no limit. */
+  downloadLimit: number | null;
+  uploadLimit: number | null;
+  /** Sharing stops at this ratio or after this time; `null` for no limit. */
+  ratioLimit: number | null;
+  seedMinutes: number | null;
+  /** `host:port` of a SOCKS5 proxy. */
+  proxy: string | null;
 }
 
 /** Client settings typed in the form. Without `password`, the stored one is used. */
@@ -506,6 +523,7 @@ export interface ClientForm {
   password: string | null;
   category: string;
   savePath: string | null;
+  builtin: BuiltinSettings;
 }
 
 export interface ClientInfo {
@@ -555,7 +573,48 @@ export interface Download {
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
+  /** Name of the indexer the release comes from. */
+  indexer: string | null;
+  /** The game of this download is installed. */
+  installed: boolean;
+  /** Given to the integrated client. */
+  integrated: boolean;
 }
+
+export type BuiltinState =
+  | 'waiting'
+  | 'paused'
+  | 'metadata'
+  | 'checking'
+  | 'downloading'
+  | 'stalled'
+  | 'seeding'
+  | 'completed'
+  | 'error';
+
+/** A torrent of the integrated client, as it is now. */
+export interface BuiltinTorrent {
+  infoHash: string;
+  state: BuiltinState;
+  /** Place in the queue of the unfinished downloads, from 1. */
+  rank: number | null;
+  size: number;
+  done: number;
+  downloadSpeed: number;
+  uploadSpeed: number;
+  etaSeconds: number | null;
+  uploaded: number;
+  ratio: number;
+  peersConnected: number;
+  peersKnown: number;
+  private: boolean;
+  folder: string;
+  addedAt: number;
+  finishedAt: number | null;
+  error: string | null;
+}
+
+export type BuiltinAction = 'pause' | 'resume' | 'downloadNow' | 'share' | 'stopSharing';
 
 export const ACTIVE_DOWNLOAD_STATES: DownloadState[] = [
   'preparing',
