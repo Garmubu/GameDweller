@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod app;
 pub mod client;
+pub mod crossseed;
 pub mod discover;
 pub mod downloads;
 pub mod indexers;

@@ -46,6 +46,13 @@ pub enum ClientError {
     #[error("the Deluge web interface is not connected to any daemon")]
     NoDaemon,
 
+    /// The files are not all there: the cross-seed was removed, without them.
+    #[error("the files do not match the torrent")]
+    Incomplete,
+
+    #[error("this torrent is already in the torrent client")]
+    AlreadyThere,
+
     /// The integrated client failed, with its own code.
     #[error("{message}")]
     Builtin {
@@ -72,6 +79,8 @@ impl ClientError {
             ClientError::Whitelist => "client.whitelist",
             ClientError::NoDaemon => "client.no_daemon",
             ClientError::Builtin { code, .. } => code,
+            ClientError::Incomplete => "client.incomplete",
+            ClientError::AlreadyThere => "client.already_there",
         }
     }
 

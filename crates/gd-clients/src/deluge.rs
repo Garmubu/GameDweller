@@ -19,6 +19,7 @@ use url::Url;
 
 use crate::error::{ClientError, ClientResult};
 use crate::http::{self, base64, join_remote};
+use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
     TorrentStatus, TransferState,
@@ -192,6 +193,7 @@ struct RawTorrent {
     download_payload_rate: f64,
     num_seeds: i64,
     label: String,
+    ratio: Option<f64>,
 }
 
 const STATUS_FIELDS: &[&str] = &[
@@ -207,6 +209,7 @@ const STATUS_FIELDS: &[&str] = &[
     "download_payload_rate",
     "num_seeds",
     "label",
+    "ratio",
 ];
 
 /// Maps a Deluge torrent to a [`TransferState`].
@@ -238,6 +241,8 @@ fn status_of(hash: &str, torrent: RawTorrent) -> TorrentStatus {
             torrent.hash.to_ascii_lowercase()
         },
         state,
+        stopped: torrent.state == "Paused",
+        ratio: torrent.ratio.filter(|ratio| *ratio >= 0.0),
         raw_state: torrent.state,
         name: torrent.name,
         progress: (torrent.progress / 100.0).clamp(0.0, 1.0),
@@ -472,6 +477,58 @@ impl TorrentClient for Deluge {
         )
         .await?;
         Ok(())
+    }
+
+    fn can_seed(&self) -> bool {
+        true
+    }
+
+    async fn seed_existing(&self, request: &SeedRequest) -> ClientResult<()> {
+        seed::run(self, request).await
+    }
+}
+
+#[async_trait]
+impl SeedSteps for Deluge {
+    async fn add_paused(&self, request: &SeedRequest) -> ClientResult<()> {
+        self.prepare().await?;
+        // `move_completed` off: the files of the source must never be moved
+        let options = json!({
+            "add_paused": true,
+            "remove_at_ratio": false,
+            "move_completed": false,
+            "download_location": request.save_path,
+        });
+        self.call(
+            "core.add_torrent_file",
+            json!([request.file_name, base64(&request.file), options]),
+        )
+        .await?;
+        // the Label plugin is there when a label was set up for the downloads
+        if lock(&self.state).label.is_some() {
+            let known: Vec<String> =
+                serde_json::from_value(self.call("label.get_labels", json!([])).await?)
+                    .unwrap_or_default();
+            if !known.iter().any(|label| label == SEED_CATEGORY) {
+                self.call("label.add", json!([SEED_CATEGORY])).await?;
+            }
+            if let Err(error) = self
+                .call("label.set_torrent", json!([request.hash, SEED_CATEGORY]))
+                .await
+            {
+                tracing::warn!(%error, "cannot set the Deluge label");
+            }
+        }
+        Ok(())
+    }
+
+    async fn recheck(&self, hash: &str) -> ClientResult<()> {
+        self.call("core.force_recheck", json!([[hash]])).await?;
+        Ok(())
+    }
+
+    fn is_checking(&self, raw_state: &str) -> bool {
+        matches!(raw_state, "Checking" | "Allocating")
     }
 }
 

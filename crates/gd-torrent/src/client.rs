@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use gd_clients::{
-    AddOptions, Capabilities, ClientError, ClientInfo, ClientResult, TorrentClient, TorrentFile,
-    TorrentSource, TorrentStatus, TransferState,
+    AddOptions, Capabilities, ClientError, ClientInfo, ClientResult, SeedRequest, TorrentClient,
+    TorrentFile, TorrentSource, TorrentStatus, TransferState,
 };
 use gd_core::Database;
 use gd_core::builtin_torrents::{self, BuiltinTorrent, NewTorrent};
@@ -27,6 +27,8 @@ use crate::metainfo::{Metainfo, numbered};
 
 /// Time allowed to receive the file list of a magnet link.
 const METADATA_TIMEOUT: Duration = Duration::from_secs(180);
+/// Interval between two looks at the check of files to share.
+const CHECK_POLL: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone)]
 pub struct BuiltinConfig {
@@ -321,7 +323,10 @@ impl Builtin {
                     if status.finished && torrent.finished_at.is_none() {
                         torrent.finished_at = Some(now_ms());
                         self.engine.remember(&torrent.info_hash);
-                    } else if !status.finished && torrent.finished_at.is_some() {
+                    } else if !status.finished
+                        && !torrent.seed_only
+                        && torrent.finished_at.is_some()
+                    {
                         // files changed since the download: it goes back to the queue
                         torrent.finished_at = None;
                     }
@@ -385,7 +390,18 @@ impl Builtin {
                 continue;
             }
             if self.engine.contains(&torrent.info_hash) {
-                self.engine.resume(&torrent.info_hash).await?;
+                // files only shared are checked before anything is offered
+                let checked = torrent
+                    .seed_only
+                    .then(|| self.engine.checked(&torrent.info_hash));
+                match checked {
+                    Some(None) => {}
+                    Some(Some(false)) => {
+                        tracing::warn!("files of a cross-seed changed: it is removed");
+                        self.drop_torrent(live, torrent, false).await?;
+                    }
+                    _ => self.engine.resume(&torrent.info_hash).await?,
+                }
                 continue;
             }
             let meta = match self.metainfo(torrent) {
@@ -408,8 +424,8 @@ impl Builtin {
                 torrent: meta,
                 folder: PathBuf::from(&torrent.folder),
                 excluded: torrent.excluded.iter().copied().collect(),
-                paused: false,
-                read_only: false,
+                paused: torrent.seed_only,
+                read_only: torrent.seed_only,
                 peers: self.config.peers.clone(),
             };
             if let Err(error) = self.engine.add(request).await {
@@ -568,10 +584,22 @@ impl Builtin {
         let Some(torrent) = builtin_torrents::find(&self.db, hash).await? else {
             return Ok(());
         };
+        self.drop_torrent(&mut live, &torrent, delete_files).await
+    }
+
+    async fn drop_torrent(
+        &self,
+        live: &mut HashMap<String, Live>,
+        torrent: &BuiltinTorrent,
+        delete_files: bool,
+    ) -> TorrentResult<()> {
+        let hash = torrent.info_hash.as_str();
         self.engine.forget(hash).await?;
         live.remove(hash);
+        // the files of a cross-seed belong to the torrent they come from
+        let delete_files = delete_files && !torrent.seed_only;
         // without its .torrent, a torrent has nothing but its row (a magnet)
-        if let Ok(meta) = self.metainfo(&torrent) {
+        if let Ok(meta) = self.metainfo(torrent) {
             delete_data(
                 &self.config.engine.data_dir,
                 &meta,
@@ -583,6 +611,60 @@ impl Builtin {
         std::fs::remove_file(self.torrent_path(hash)).ok();
         builtin_torrents::delete(&self.db, hash).await?;
         Ok(())
+    }
+
+    /// Shares files already there (cross-seed): the torrent is only kept when every piece
+    /// is found, and its files are never written. Returns whether it was kept.
+    async fn share_existing(&self, request: &SeedRequest) -> ClientResult<bool> {
+        let meta = Metainfo::parse(&request.file)?;
+        let hash = meta.info_hash.clone();
+        let known = builtin_torrents::find(&self.db, &hash)
+            .await
+            .map_err(TorrentError::from)?;
+        if known.is_some() || self.engine.contains(&hash) {
+            return Err(ClientError::AlreadyThere);
+        }
+        let folder = PathBuf::from(&request.save_path);
+        let added = AddRequest {
+            torrent: meta.clone(),
+            folder: folder.clone(),
+            excluded: HashSet::new(),
+            paused: true,
+            read_only: true,
+            peers: self.config.peers.clone(),
+        };
+        self.engine.add(added).await?;
+        let complete = loop {
+            if self.closed.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            match self.engine.checked(&hash) {
+                Some(complete) => break complete,
+                None => tokio::time::sleep(CHECK_POLL).await,
+            }
+        };
+        let _queue = self.live.lock().await;
+        if !complete {
+            self.engine.forget(&hash).await?;
+            delete_data(&self.config.engine.data_dir, &meta, &folder, false)
+                .map_err(|e| TorrentError::Engine(e.to_string()))?;
+            return Ok(false);
+        }
+        self.write_torrent(&hash, &request.file)?;
+        let new = NewTorrent {
+            info_hash: hash,
+            name: meta.name.clone(),
+            folder: request.save_path.clone(),
+            root: Some(meta.name.clone()),
+            private: meta.private,
+            size: to_i64(meta.wanted_size(&[])),
+            seed_only: true,
+            ..NewTorrent::default()
+        };
+        builtin_torrents::insert(&self.db, &new)
+            .await
+            .map_err(TorrentError::from)?;
+        Ok(true)
     }
 
     /// Every torrent, in queue order.
@@ -615,7 +697,9 @@ impl Builtin {
             BuiltinState::Error
         } else if torrent.magnet.is_some() {
             BuiltinState::Metadata
-        } else if running.is_some_and(|status| status.state == EngineState::Checking) {
+        } else if !torrent.paused
+            && running.is_some_and(|status| status.state == EngineState::Checking)
+        {
             BuiltinState::Checking
         } else if torrent.finished_at.is_some() {
             if is_shared(&torrent) {
@@ -714,6 +798,18 @@ impl TorrentClient for Builtin {
 
     async fn ensure_category(&self, _category: &str) -> ClientResult<()> {
         Ok(())
+    }
+
+    fn can_seed(&self) -> bool {
+        true
+    }
+
+    async fn seed_existing(&self, request: &SeedRequest) -> ClientResult<()> {
+        if self.share_existing(request).await? {
+            Ok(())
+        } else {
+            Err(ClientError::Incomplete)
+        }
     }
 
     async fn add(&self, source: TorrentSource, options: &AddOptions) -> ClientResult<()> {
@@ -831,6 +927,11 @@ impl TorrentClient for Builtin {
                         .as_ref()
                         .map(|root| Path::new(&view.folder).join(root).display().to_string()),
                     category: String::new(),
+                    ratio: Some(view.ratio),
+                    stopped: matches!(
+                        view.state,
+                        BuiltinState::Paused | BuiltinState::Completed | BuiltinState::Error
+                    ),
                 })
             })
             .collect())

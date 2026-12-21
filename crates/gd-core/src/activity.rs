@@ -31,6 +31,8 @@ pub enum ActivityKind {
     LibraryScan,
     IndexerChanged,
     SettingsChanged,
+    /// A download shared on another tracker, or no longer.
+    CrossSeed,
     Error,
 }
 
@@ -53,6 +55,7 @@ impl ActivityKind {
             ActivityKind::LibraryScan => "library_scan",
             ActivityKind::IndexerChanged => "indexer_changed",
             ActivityKind::SettingsChanged => "settings_changed",
+            ActivityKind::CrossSeed => "cross_seed",
             ActivityKind::Error => "error",
         }
     }

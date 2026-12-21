@@ -298,11 +298,10 @@ impl Engine {
                     .sum()
             })
             .unwrap_or(stats.total_bytes);
+        // a torrent added paused is checked all the same: nothing is known before the end
         let state = match stats.state {
-            TorrentStatsState::Initializing { paused: false } => EngineState::Checking,
-            TorrentStatsState::Initializing { paused: true } | TorrentStatsState::Paused => {
-                EngineState::Paused
-            }
+            TorrentStatsState::Initializing { .. } => EngineState::Checking,
+            TorrentStatsState::Paused => EngineState::Paused,
             TorrentStatsState::Live if stats.finished => EngineState::Seeding,
             TorrentStatsState::Live => EngineState::Downloading,
             TorrentStatsState::Error => EngineState::Error,
@@ -323,6 +322,20 @@ impl Engine {
             peers_known: peers.map_or(0, |p| p.seen),
             error: stats.error,
         })
+    }
+
+    /// Once the files of a torrent have been checked, whether they are all there.
+    /// `None` while the check runs.
+    pub fn checked(&self, info_hash: &str) -> Option<bool> {
+        let Some(torrent) = self.handle(info_hash) else {
+            return Some(false);
+        };
+        let stats = torrent.stats();
+        match stats.state {
+            TorrentStatsState::Initializing { .. } => None,
+            TorrentStatsState::Error => Some(false),
+            TorrentStatsState::Live | TorrentStatsState::Paused => Some(stats.finished),
+        }
     }
 
     /// The `.torrent` of a magnet link, read from the peers without downloading anything.

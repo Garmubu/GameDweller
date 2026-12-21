@@ -14,6 +14,7 @@ use url::Url;
 
 use crate::error::{ClientError, ClientResult};
 use crate::http;
+use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
 use crate::{
     AddOptions, ClientInfo, TorrentClient, TorrentFile, TorrentSource, TorrentStatus, TransferState,
 };
@@ -77,6 +78,11 @@ pub fn map_state(state: &str, progress: f64) -> TransferState {
     }
 }
 
+/// qBittorrent 4 says "paused", qBittorrent 5 "stopped".
+fn is_stopped(state: &str) -> bool {
+    state.starts_with("paused") || state.starts_with("stopped")
+}
+
 #[derive(Debug, Deserialize)]
 struct RawFile {
     #[serde(default)]
@@ -111,6 +117,8 @@ struct RawTorrent {
     content_path: Option<String>,
     #[serde(default)]
     category: String,
+    #[serde(default)]
+    ratio: Option<f64>,
 }
 
 pub fn parse_files(json: &str) -> ClientResult<Vec<TorrentFile>> {
@@ -134,7 +142,8 @@ pub fn parse_torrents(json: &str) -> ClientResult<Vec<TorrentStatus>> {
         serde_json::from_str(json).map_err(|e| ClientError::Parse(e.to_string()))?;
     Ok(raw
         .into_iter()
-        .map(|torrent| TorrentStatus {
+        .map(|torrent| (is_stopped(&torrent.state), torrent))
+        .map(|(stopped, torrent)| TorrentStatus {
             state: map_state(&torrent.state, torrent.progress),
             hash: torrent.hash.to_ascii_lowercase(),
             name: torrent.name,
@@ -148,6 +157,8 @@ pub fn parse_torrents(json: &str) -> ClientResult<Vec<TorrentStatus>> {
             save_path: torrent.save_path,
             content_path: torrent.content_path.filter(|path| !path.is_empty()),
             category: torrent.category,
+            ratio: torrent.ratio,
+            stopped,
         })
         .collect())
 }
@@ -459,6 +470,60 @@ impl TorrentClient for QBittorrent {
             ],
         )
         .await
+    }
+
+    fn can_seed(&self) -> bool {
+        true
+    }
+
+    async fn seed_existing(&self, request: &SeedRequest) -> ClientResult<()> {
+        seed::run(self, request).await
+    }
+}
+
+#[async_trait]
+impl SeedSteps for QBittorrent {
+    async fn add_paused(&self, request: &SeedRequest) -> ClientResult<()> {
+        self.ensure_category(SEED_CATEGORY).await?;
+        let url = self.endpoint("torrents/add")?;
+        let response = self
+            .send(|this, version| {
+                let stopped = if Self::is_v5(version) {
+                    "stopped"
+                } else {
+                    "paused"
+                };
+                let part = Part::bytes(request.file.clone())
+                    .file_name(request.file_name.clone())
+                    .mime_str("application/x-bittorrent")
+                    .map_err(|e| ClientError::Invalid(e.to_string()))?;
+                // the files stay exactly where they are: no managed folder, no sub-folder,
+                // no folder for incomplete downloads
+                let form = Form::new()
+                    .text("category", SEED_CATEGORY)
+                    .text("tags", request.tag.clone())
+                    .text("savepath", request.save_path.clone())
+                    .text("autoTMM", "false")
+                    .text("contentLayout", "Original")
+                    .text("useDownloadPath", "false")
+                    .text(stopped, "true")
+                    .part("torrents", part);
+                Ok(this.http.post(url.clone()).multipart(form))
+            })
+            .await?;
+        if response.text().await?.trim().eq_ignore_ascii_case("Fails.") {
+            return Err(ClientError::AddFailed);
+        }
+        Ok(())
+    }
+
+    async fn recheck(&self, hash: &str) -> ClientResult<()> {
+        self.post_form("torrents/recheck", vec![("hashes", hash.to_owned())])
+            .await
+    }
+
+    fn is_checking(&self, raw_state: &str) -> bool {
+        raw_state.starts_with("checking") || raw_state == "moving"
     }
 }
 

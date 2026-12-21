@@ -267,6 +267,8 @@ fn status_of(row: Row) -> TorrentStatus {
         save_path: row.save_path,
         content_path,
         category: row.label,
+        ratio: None,
+        stopped: state == TransferState::Paused,
     }
 }
 

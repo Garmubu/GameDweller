@@ -245,6 +245,8 @@ pub async fn remove(
     // 2. The downloads: the torrent and its files through the client, by GameDweller
     //    when the client cannot do it.
     for download in &game_downloads {
+        // the torrents sharing these files leave first, with their hard links
+        crate::crossseed::remove_for_download(state, download.id).await;
         let client = state
             .client_of(download)
             .await

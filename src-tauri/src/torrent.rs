@@ -136,12 +136,22 @@ impl AppState {
         &self,
         download: &Download,
     ) -> CommandResult<(DownloadClient, Arc<dyn TorrentClient>)> {
-        let client = match download.client_id {
-            Some(id) => download_clients::get(&self.db, id).await?,
-            None => download_clients::get_default(&self.db)
-                .await?
-                .ok_or_else(not_configured)?,
-        };
+        if let Some(id) = download.client_id {
+            return self.client_by_id(id).await;
+        }
+        let client = download_clients::get_default(&self.db)
+            .await?
+            .ok_or_else(not_configured)?;
+        let connector = self.connect(&client).await?;
+        Ok((client, connector))
+    }
+
+    /// A saved client, chosen or not.
+    pub async fn client_by_id(
+        &self,
+        id: i64,
+    ) -> CommandResult<(DownloadClient, Arc<dyn TorrentClient>)> {
+        let client = download_clients::get(&self.db, id).await?;
         let connector = self.connect(&client).await?;
         Ok((client, connector))
     }

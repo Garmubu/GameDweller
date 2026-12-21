@@ -6,6 +6,7 @@ pub mod deluge;
 pub mod error;
 mod http;
 pub mod qbittorrent;
+mod seed;
 #[cfg(test)]
 mod test_server;
 pub mod transmission;
@@ -18,7 +19,9 @@ use serde::{Deserialize, Serialize};
 
 pub use deluge::Deluge;
 pub use error::{ClientError, ClientResult};
+pub use http::join_remote;
 pub use qbittorrent::{QBittorrent, QBittorrentConfig};
+pub use seed::{SEED_CATEGORY, SeedRequest};
 pub use transmission::Transmission;
 pub use utorrent::UTorrent;
 
@@ -277,6 +280,10 @@ pub struct TorrentStatus {
     pub save_path: String,
     pub content_path: Option<String>,
     pub category: String,
+    /// Uploaded / downloaded, when the client tells it.
+    pub ratio: Option<f64>,
+    /// Stopped or paused: it neither downloads nor shares.
+    pub stopped: bool,
 }
 
 /// Version information returned by a connection test.
@@ -320,6 +327,18 @@ pub trait TorrentClient: Send + Sync {
     /// Status of the given torrents (missing torrents are absent from the result).
     async fn statuses(&self, hashes: &[String]) -> ClientResult<Vec<TorrentStatus>>;
     async fn remove(&self, hash: &str, delete_files: bool) -> ClientResult<()>;
+    /// Whether the client can share files already there (cross-seed). µTorrent cannot be
+    /// told the folder of a torrent properly through its API.
+    fn can_seed(&self) -> bool {
+        false
+    }
+    /// Adds a torrent over its files, paused; starts it only when the check finds them
+    /// complete, removes it otherwise (without them). Nothing is ever downloaded.
+    async fn seed_existing(&self, _request: &SeedRequest) -> ClientResult<()> {
+        Err(ClientError::Invalid(
+            "this client cannot share existing files".into(),
+        ))
+    }
 }
 
 #[cfg(test)]

@@ -116,6 +116,17 @@ pub fn map_local_path(path: &str, mappings: &[PathMapping]) -> String {
     path.to_owned()
 }
 
+/// Sharing the downloads on other trackers (off by default).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CrossSeedSettings {
+    pub enabled: bool,
+    /// Indexers searched; none until the user ticks them.
+    pub indexers: Vec<i64>,
+    /// Also search the downloads made before.
+    pub backfill: bool,
+}
+
 /// All user-editable settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -148,6 +159,7 @@ pub struct AppSettings {
     pub game_card_layout: CardLayout,
     /// Search results that are password-protected archives are hidden.
     pub hide_protected_releases: bool,
+    pub cross_seed: CrossSeedSettings,
 }
 
 impl Default for AppSettings {
@@ -167,6 +179,7 @@ impl Default for AppSettings {
             setup_completed: false,
             game_card_layout: CardLayout::Landscape,
             hide_protected_releases: false,
+            cross_seed: CrossSeedSettings::default(),
         }
     }
 }
