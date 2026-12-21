@@ -1,15 +1,18 @@
 //! Parallel search across every enabled indexer (Torznab feeds and catalog sites).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::future::join_all;
+use gd_common::text::fold_accents;
 use serde::Serialize;
 
 use crate::backoff::Backoff;
 use crate::cardigann::{self, CardigannIndexer};
 use crate::error::IndexerError;
 use crate::links::mask_secret;
+use crate::title::clean_title;
 use crate::torznab::{self, TorznabConfig, TorznabItem};
 
 /// How an indexer is queried.
@@ -85,14 +88,17 @@ pub struct Found {
     pub item: TorznabItem,
 }
 
-/// Search terms for a game title: the title without punctuation, then its main part
-/// (before a subtitle) as a fallback.
-pub fn search_queries(title: &str) -> Vec<String> {
+/// Search terms for a game title, by groups: the title without punctuation, then its main
+/// part (before a subtitle) as a fallback. A group holds the terms without accents, then as
+/// written when they differ: release names rarely have accents and many sites do not find
+/// `Pokemon` with `Pokémon`, while some index the accented names.
+pub fn search_queries(title: &str) -> Vec<Vec<String>> {
     let clean = |text: &str| -> String {
         text.chars()
             .filter_map(|c| match c {
                 '\'' | '’' | '®' | '™' | '©' => None,
-                c if c.is_alphanumeric() => Some(c),
+                // a combining accent belongs to the letter before it
+                c if c.is_alphanumeric() || ('\u{0300}'..='\u{036F}').contains(&c) => Some(c),
                 _ => Some(' '),
             })
             .collect::<String>()
@@ -100,19 +106,25 @@ pub fn search_queries(title: &str) -> Vec<String> {
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let mut queries = vec![clean(title)];
+    let mut titles = vec![clean(title)];
     let end = [":", " - ", " – ", " — "]
         .iter()
         .filter_map(|separator| title.find(separator))
         .min();
     if let Some(end) = end {
-        let main = clean(&title[..end]);
-        if !main.is_empty() && !queries.contains(&main) {
-            queries.push(main);
-        }
+        titles.push(clean(&title[..end]));
     }
-    queries.retain(|query| !query.is_empty());
-    queries
+    let mut seen = HashSet::new();
+    titles
+        .into_iter()
+        .map(|title| {
+            [fold_accents(&title), title]
+                .into_iter()
+                .filter(|query| !query.is_empty() && seen.insert(query.to_lowercase()))
+                .collect::<Vec<_>>()
+        })
+        .filter(|group| !group.is_empty())
+        .collect()
 }
 
 async fn query_target(
@@ -121,8 +133,8 @@ async fn query_target(
     query: &str,
     timeout: Duration,
 ) -> Result<Vec<TorznabItem>, IndexerError> {
-    match &target.source {
-        Source::Torznab(config) => torznab::search(http, config, query, timeout).await,
+    let mut items: Vec<TorznabItem> = match &target.source {
+        Source::Torznab(config) => torznab::search(http, config, query, timeout).await?,
         Source::Cardigann {
             indexer,
             categories,
@@ -133,8 +145,12 @@ async fn query_target(
             })
             .await
             .map(|releases| releases.into_iter().map(release_item).collect())
-            .map_err(IndexerError::Cardigann),
+            .map_err(IndexerError::Cardigann)?,
+    };
+    for item in &mut items {
+        item.title = clean_title(&item.title);
     }
+    Ok(items)
 }
 
 async fn search_one(
@@ -211,27 +227,59 @@ async fn search_one(
     (outcome, found)
 }
 
+/// Searches one indexer for every term of a group, one after the other, and merges the
+/// results. Stops at the first term the indexer does not answer.
+async fn search_group(
+    http: &reqwest::Client,
+    target: &SearchTarget,
+    group: &[String],
+    timeout: Duration,
+    backoff: &Backoff,
+) -> Option<(IndexerOutcome, Vec<Found>)> {
+    let (first, others) = group.split_first()?;
+    let (mut outcome, mut found) = search_one(http, target, first, timeout, backoff).await;
+    let mut seen: HashSet<String> = found.iter().map(|f| f.item.guid.clone()).collect();
+    for query in others {
+        if outcome.status != "ok" {
+            break;
+        }
+        let (next, items) = search_one(http, target, query, timeout, backoff).await;
+        outcome.duration_ms = outcome.duration_ms.saturating_add(next.duration_ms);
+        // the results already received are kept when a later term fails
+        if next.status != "ok" {
+            break;
+        }
+        found.extend(
+            items
+                .into_iter()
+                .filter(|f| seen.insert(f.item.guid.clone())),
+        );
+    }
+    outcome.count = found.len();
+    Some((outcome, found))
+}
+
 /// Queries every target in parallel. An indexer that fails or times out does not prevent
-/// the others from answering; paused indexers are skipped. When the first query returns
-/// nothing at all, the following queries are tried.
+/// the others from answering; paused indexers are skipped. When a group of terms returns
+/// nothing at all, the following group is tried.
 pub async fn search_all(
     http: &reqwest::Client,
     targets: &[SearchTarget],
-    queries: &[String],
+    queries: &[Vec<String>],
     timeout: Duration,
     backoff: &Backoff,
 ) -> (Vec<Found>, Vec<IndexerOutcome>) {
     let mut last_outcomes = Vec::new();
-    for query in queries {
+    for group in queries {
         let answers = join_all(
             targets
                 .iter()
-                .map(|target| search_one(http, target, query, timeout, backoff)),
+                .map(|target| search_group(http, target, group, timeout, backoff)),
         )
         .await;
         let mut outcomes = Vec::with_capacity(answers.len());
         let mut found = Vec::new();
-        for (outcome, items) in answers {
+        for (outcome, items) in answers.into_iter().flatten() {
             outcomes.push(outcome);
             found.extend(items);
         }
@@ -247,19 +295,87 @@ pub async fn search_all(
 mod tests {
     use super::*;
 
+    fn flat(title: &str) -> Vec<String> {
+        search_queries(title).concat()
+    }
+
     #[test]
     fn queries_from_titles() {
-        assert_eq!(search_queries("Portal 2"), ["Portal 2"]);
+        assert_eq!(flat("Portal 2"), ["Portal 2"]);
         assert_eq!(
-            search_queries("The Witcher® 3: Wild Hunt"),
+            flat("The Witcher® 3: Wild Hunt"),
             ["The Witcher 3 Wild Hunt", "The Witcher 3"]
         );
-        assert_eq!(search_queries("Baldur's Gate 3"), ["Baldurs Gate 3"]);
+        assert_eq!(flat("Baldur's Gate 3"), ["Baldurs Gate 3"]);
         assert_eq!(
-            search_queries("Star Wars - Knights of the Old Republic"),
+            flat("Star Wars - Knights of the Old Republic"),
             ["Star Wars Knights of the Old Republic", "Star Wars"]
         );
-        assert!(search_queries("!!!").is_empty());
+        assert!(flat("!!!").is_empty());
+    }
+
+    #[test]
+    fn accented_titles_are_searched_without_accents_first() {
+        assert_eq!(
+            search_queries("Pokémon Écarlate"),
+            [["Pokemon Ecarlate", "Pokémon Écarlate"]]
+        );
+        assert_eq!(
+            search_queries("Pokémon: Édition"),
+            [
+                ["Pokemon Edition", "Pokémon Édition"],
+                ["Pokemon", "Pokémon"]
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn both_spellings_are_sent_and_titles_repaired() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/api", listener.local_addr().unwrap());
+        let (sender, mut requests) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = vec![0u8; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+                sender.send(request).ok();
+                let body = "<rss><channel><item><title>Pok&amp;eacute;mon</title>\
+                    <guid>1</guid></item></channel></rss>";
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(answer.as_bytes()).await.ok();
+            }
+        });
+        let targets = vec![SearchTarget::torznab(
+            1,
+            "Fake",
+            TorznabConfig {
+                url,
+                api_key: None,
+                categories: vec![4050],
+            },
+        )];
+        let (found, outcomes) = search_all(
+            &reqwest::Client::new(),
+            &targets,
+            &search_queries("Pokémon"),
+            Duration::from_secs(5),
+            &Backoff::new(),
+        )
+        .await;
+        assert!(requests.recv().await.unwrap().contains("q=Pokemon&"));
+        assert!(requests.recv().await.unwrap().contains("q=Pok%C3%A9mon&"));
+        assert!(requests.try_recv().is_err());
+        // the same result from both requests is kept once
+        assert_eq!(found.len(), 1);
+        assert_eq!(outcomes[0].count, 1);
+        assert_eq!(found[0].item.title, "Pokémon");
     }
 
     #[tokio::test]
@@ -279,7 +395,7 @@ mod tests {
         let (found, outcomes) = search_all(
             &http,
             &targets,
-            &["game".to_owned()],
+            &[vec!["game".to_owned()]],
             Duration::from_secs(5),
             &backoff,
         )
@@ -299,7 +415,7 @@ mod tests {
             search_all(
                 &http,
                 &targets,
-                &["game".to_owned()],
+                &[vec!["game".to_owned()]],
                 Duration::from_secs(5),
                 &backoff,
             )
@@ -308,7 +424,7 @@ mod tests {
         let (_, outcomes) = search_all(
             &http,
             &targets,
-            &["game".to_owned()],
+            &[vec!["game".to_owned()]],
             Duration::from_secs(5),
             &backoff,
         )

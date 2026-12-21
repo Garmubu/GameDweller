@@ -14,6 +14,7 @@ pub mod links;
 pub mod release_name;
 pub mod relevance;
 pub mod search;
+pub mod title;
 pub mod torznab;
 
 pub use error::{IndexerError, IndexerResult};

@@ -1,6 +1,7 @@
 //! Reading `.torrent` files (without downloading anything).
 
-use lava_torrent::torrent::v1::Torrent;
+use lava_torrent::bencode::BencodeElem;
+use lava_torrent::torrent::v1::{Dictionary, File, Torrent};
 
 use crate::file_rules::FileEntry;
 
@@ -15,6 +16,49 @@ pub struct TorrentMeta {
     pub total_size: i64,
 }
 
+/// Text of a `….utf-8` key, which some torrents give next to a name written in another
+/// encoding.
+fn utf8_text(element: &BencodeElem) -> Option<String> {
+    match element {
+        BencodeElem::String(text) => Some(text.clone()),
+        BencodeElem::Bytes(bytes) => String::from_utf8(bytes.clone()).ok(),
+        _ => None,
+    }
+    .filter(|text| !text.is_empty())
+}
+
+/// Path of a file of a multi-file torrent, with `/` separators.
+fn file_path(file: &File) -> String {
+    let utf8 = file
+        .extra_fields
+        .as_ref()
+        .and_then(|fields| fields.get("path.utf-8"))
+        .and_then(|element| match element {
+            BencodeElem::List(parts) => parts.iter().map(utf8_text).collect::<Option<Vec<_>>>(),
+            _ => None,
+        })
+        // the same rule as the parser applies to `path`: no way out of the torrent folder
+        .filter(|parts| {
+            !parts.is_empty()
+                && parts
+                    .iter()
+                    .all(|part| !matches!(part.as_str(), "." | ".."))
+        });
+    let parts = utf8.unwrap_or_else(|| {
+        file.path
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy().into_owned())
+            .collect()
+    });
+    parts.join("/")
+}
+
+fn name_of(name: &str, info: Option<&Dictionary>) -> String {
+    info.and_then(|fields| fields.get("name.utf-8"))
+        .and_then(utf8_text)
+        .unwrap_or_else(|| name.to_owned())
+}
+
 /// Maximum size accepted for a `.torrent` file.
 pub const MAX_TORRENT_BYTES: usize = 10 * 1024 * 1024;
 
@@ -25,33 +69,26 @@ pub fn parse_torrent(bytes: &[u8]) -> Result<TorrentMeta, String> {
         return Err("the torrent file is too large".into());
     }
     let torrent = Torrent::read_from_bytes(bytes).map_err(|e| e.to_string())?;
+    let name = name_of(&torrent.name, torrent.extra_info_fields.as_ref());
     let files = match &torrent.files {
         Some(files) => files
             .iter()
             .enumerate()
-            .map(|(index, file)| {
-                let relative = file
-                    .path
-                    .components()
-                    .map(|component| component.as_os_str().to_string_lossy().into_owned())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                FileEntry {
-                    index,
-                    path: format!("{}/{relative}", torrent.name),
-                    size: file.length,
-                }
+            .map(|(index, file)| FileEntry {
+                index,
+                path: format!("{name}/{}", file_path(file)),
+                size: file.length,
             })
             .collect(),
         None => vec![FileEntry {
             index: 0,
-            path: torrent.name.clone(),
+            path: name.clone(),
             size: torrent.length,
         }],
     };
     Ok(TorrentMeta {
         info_hash: torrent.info_hash().to_ascii_lowercase(),
-        name: torrent.name.clone(),
+        name,
         total_size: torrent.length,
         files,
     })
@@ -91,6 +128,20 @@ mod tests {
         let paths: Vec<_> = meta.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["Game/sub/a.exe", "Game/b.txt"]);
         assert_eq!(meta.total_size, 7);
+    }
+
+    #[test]
+    fn prefers_the_utf8_names() {
+        let mut bytes = b"d4:infod5:filesld6:lengthi3e4:pathl5:a.txte10:path.utf-8l9:".to_vec();
+        bytes.extend_from_slice("été.txt".as_bytes());
+        bytes.extend_from_slice(b"eee4:name4:Game10:name.utf-86:");
+        bytes.extend_from_slice("Été!".as_bytes());
+        bytes.extend_from_slice(b"12:piece lengthi16384e6:pieces20:");
+        bytes.extend_from_slice(&[0xFFu8; 20]);
+        bytes.extend_from_slice(b"ee");
+        let meta = parse_torrent(&bytes).unwrap();
+        assert_eq!(meta.name, "Été!");
+        assert_eq!(meta.files[0].path, "Été!/été.txt");
     }
 
     #[test]

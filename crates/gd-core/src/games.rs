@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use gd_common::text::fold_letter;
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite};
 
@@ -271,7 +272,7 @@ pub struct LibraryQuery {
 pub fn slugify(title: &str) -> String {
     let mut slug = String::with_capacity(title.len());
     let mut dash = false;
-    for c in title.chars().flat_map(fold_accent) {
+    for c in title.chars().flat_map(fold_letter) {
         if c.is_ascii_alphanumeric() {
             slug.push(c.to_ascii_lowercase());
             dash = false;
@@ -288,36 +289,6 @@ pub fn slugify(title: &str) -> String {
     } else {
         slug
     }
-}
-
-/// Folds common Latin accented letters to ASCII.
-fn fold_accent(c: char) -> impl Iterator<Item = char> {
-    let folded: &str = match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
-        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => "A",
-        'ç' => "c",
-        'Ç' => "C",
-        'è' | 'é' | 'ê' | 'ë' => "e",
-        'È' | 'É' | 'Ê' | 'Ë' => "E",
-        'ì' | 'í' | 'î' | 'ï' => "i",
-        'Ì' | 'Í' | 'Î' | 'Ï' => "I",
-        'ñ' => "n",
-        'Ñ' => "N",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => "o",
-        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => "O",
-        'ù' | 'ú' | 'û' | 'ü' => "u",
-        'Ù' | 'Ú' | 'Û' | 'Ü' => "U",
-        'ý' | 'ÿ' => "y",
-        'Ý' => "Y",
-        'œ' => "oe",
-        'Œ' => "OE",
-        'æ' => "ae",
-        'Æ' => "AE",
-        'ß' => "ss",
-        _ => "",
-    };
-    let single = if folded.is_empty() { Some(c) } else { None };
-    folded.chars().chain(single)
 }
 
 /// Adds a game. Fails with [`CoreError::AlreadyExists`] if the game is already in the library.

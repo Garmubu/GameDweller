@@ -10,6 +10,7 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+gd-common.workspace = true
 gd-core.workspace = true
 reqwest.workspace = true
 quick-xml.workspace = true

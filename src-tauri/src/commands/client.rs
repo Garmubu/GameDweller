@@ -1,5 +1,6 @@
 use gd_clients::{ClientDescription, ClientInfo};
 use gd_core::download_clients::{self, ClientCredentials, ClientInput};
+use gd_core::folders::check_download_folder;
 use gd_core::secrets::names;
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -116,6 +117,9 @@ pub async fn client_save(
     state: State<'_, AppState>,
     form: ClientForm,
 ) -> CommandResult<ClientSettings> {
+    if let Some(folder) = &form.save_path {
+        check_download_folder(folder)?;
+    }
     let credentials = resolve_credentials(&state, &form).await?;
     // Checked before saving: an unknown kind or address is refused with its own message.
     client_config(
