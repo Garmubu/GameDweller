@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Search: a title with accents is also searched without them, and damaged release names
+  (`Pok&eacute;mon`, `PokÃ©mon`, escaped quotes) are repaired.
+- The UTF-8 names of a `.torrent` file are used when it provides them, and a download folder
+  that cannot be read is refused.
+
 ## [0.2.6] - 2026-12-17
 
 ### Added

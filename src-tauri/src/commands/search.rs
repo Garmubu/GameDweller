@@ -120,7 +120,11 @@ pub async fn search_releases(
         }
     }
     let queries = search::search_queries(&game.title);
-    let query = queries.first().cloned().unwrap_or_default();
+    let query = queries
+        .first()
+        .and_then(|group| group.first())
+        .cloned()
+        .unwrap_or_default();
     let (found, mut outcomes) = search::search_all(
         &state.http,
         &targets,

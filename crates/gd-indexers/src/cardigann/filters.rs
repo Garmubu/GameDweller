@@ -1,6 +1,8 @@
 //! Cardigann filters (`CardigannBase.ApplyFilters`) and the number helpers of Prowlarr's
 //! `ParseUtil`.
 
+use gd_common::text::strip_diacritic;
+
 use super::dates;
 use super::definition::Filter;
 use super::dom;
@@ -129,7 +131,7 @@ pub fn apply_filters_at(
                 if filter.arg() != "replace" {
                     return Err("unsupported diacritics filter argument".into());
                 }
-                remove_accents(&data)
+                data.chars().map(strip_diacritic).collect()
             }
             "jsonjoinarray" => {
                 need(2)?;
@@ -270,47 +272,6 @@ fn base64_encode_url(bytes: &[u8]) -> String {
         }
     }
     out
-}
-
-/// Replaces accented letters by their base letter.
-pub fn remove_accents(text: &str) -> String {
-    const MAP: &[(&str, char)] = &[
-        ("àáâãäåāăą", 'a'),
-        ("ÀÁÂÃÄÅĀĂĄ", 'A'),
-        ("çćĉċč", 'c'),
-        ("ÇĆĈĊČ", 'C'),
-        ("ďđ", 'd'),
-        ("ĎĐ", 'D'),
-        ("èéêëēĕėęě", 'e'),
-        ("ÈÉÊËĒĔĖĘĚ", 'E'),
-        ("ĝğġģ", 'g'),
-        ("ĜĞĠĢ", 'G'),
-        ("ìíîïĩīĭįı", 'i'),
-        ("ÌÍÎÏĨĪĬĮİ", 'I'),
-        ("ñńņňŉ", 'n'),
-        ("ÑŃŅŇ", 'N'),
-        ("òóôõöøōŏő", 'o'),
-        ("ÒÓÔÕÖØŌŎŐ", 'O'),
-        ("ŕŗř", 'r'),
-        ("ŔŖŘ", 'R'),
-        ("śŝşš", 's'),
-        ("ŚŜŞŠ", 'S'),
-        ("ţťŧ", 't'),
-        ("ŢŤŦ", 'T'),
-        ("ùúûüũūŭůűų", 'u'),
-        ("ÙÚÛÜŨŪŬŮŰŲ", 'U'),
-        ("ýÿŷ", 'y'),
-        ("ÝŸŶ", 'Y'),
-        ("źżž", 'z'),
-        ("ŹŻŽ", 'Z'),
-    ];
-    text.chars()
-        .map(|c| {
-            MAP.iter()
-                .find(|(accented, _)| accented.contains(c))
-                .map_or(c, |(_, base)| *base)
-        })
-        .collect()
 }
 
 /// Keeps digits and separators, then reads `1.234` or `1,234` as thousands for integers.

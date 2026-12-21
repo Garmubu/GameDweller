@@ -1,22 +1,10 @@
 //! Relevance of a release for a game: similarity between the game title and the title part
 //! of the release name. Used to flag and hide false positives of a search.
 
+use gd_common::text::fold_letter;
+
 /// Below this score a result is considered unrelated to the game.
 pub const LOW_RELEVANCE: f64 = 0.6;
-
-fn fold(c: char) -> char {
-    match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
-        'ç' => 'c',
-        'è' | 'é' | 'ê' | 'ë' => 'e',
-        'ì' | 'í' | 'î' | 'ï' => 'i',
-        'ñ' => 'n',
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
-        'ù' | 'ú' | 'û' | 'ü' => 'u',
-        'ý' | 'ÿ' => 'y',
-        other => other,
-    }
-}
 
 fn roman_to_number(word: &str) -> Option<&'static str> {
     Some(match word {
@@ -41,15 +29,16 @@ fn roman_to_number(word: &str) -> Option<&'static str> {
 pub fn title_words(title: &str) -> Vec<String> {
     let mut cleaned = String::with_capacity(title.len());
     for c in title.chars() {
-        let c = fold(c.to_lowercase().next().unwrap_or(c));
-        if c.is_alphanumeric() {
-            cleaned.push(c);
-        } else if c == '\'' || c == '’' || c == '®' || c == '™' {
-            // "Baldur's" → "baldurs"
-        } else if c == '&' {
-            cleaned.push_str(" and ");
-        } else {
-            cleaned.push(' ');
+        for c in fold_letter(c.to_lowercase().next().unwrap_or(c)) {
+            if c.is_alphanumeric() {
+                cleaned.push(c);
+            } else if c == '\'' || c == '’' || c == '®' || c == '™' {
+                // "Baldur's" → "baldurs"
+            } else if c == '&' {
+                cleaned.push_str(" and ");
+            } else {
+                cleaned.push(' ');
+            }
         }
     }
     cleaned

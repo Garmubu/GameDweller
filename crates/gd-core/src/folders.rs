@@ -219,9 +219,7 @@ pub fn within(path: &Path, parent: &Path) -> bool {
 /// (resolved only for folders that exist, so it could leave the folders it is compared
 /// with).
 fn absolute(text: &str) -> Result<&Path, FolderError> {
-    if text.contains('\u{FFFD}') {
-        return Err(FolderError::Unreadable(text.to_owned()));
-    }
+    check_download_folder(text)?;
     let given = Path::new(text);
     if text.is_empty()
         || !given.is_absolute()
@@ -263,6 +261,15 @@ fn check_protected(path: &Path, given: &Path, context: &FolderContext) -> Result
         && same_path(path, &real_path(program))
     {
         return Err(FolderError::ProgramFolder(shown));
+    }
+    Ok(())
+}
+
+/// Checks the download folder given to a torrent client. It may be on another machine, so
+/// only a path that cannot be read is refused.
+pub fn check_download_folder(folder: &str) -> Result<(), FolderError> {
+    if folder.contains('\u{FFFD}') {
+        return Err(FolderError::Unreadable(folder.to_owned()));
     }
     Ok(())
 }
