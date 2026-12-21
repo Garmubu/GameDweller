@@ -4,6 +4,8 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+use gd_common::files::is_reserved_name;
+
 use crate::error::{InstallError, Result};
 use crate::progress::ByteProgress;
 
@@ -124,12 +126,6 @@ pub fn is_excluded(path: &Path, excluded: &[PathBuf]) -> bool {
     partial || excluded.iter().any(|item| path.starts_with(item))
 }
 
-/// Names Windows reserves for devices.
-const RESERVED_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
-
 /// Folder name for a game title, valid on Windows (`Half-Life 2: Episode One` gives
 /// `Half-Life 2 - Episode One`).
 pub fn folder_name(title: &str) -> String {
@@ -152,8 +148,7 @@ pub fn folder_name(title: &str) -> String {
     if trimmed.is_empty() {
         return "Game".to_owned();
     }
-    let stem = trimmed.split('.').next().unwrap_or_default().to_uppercase();
-    if RESERVED_NAMES.contains(&stem.as_str()) {
+    if is_reserved_name(&trimmed) {
         format!("{trimmed} (game)")
     } else {
         trimmed
