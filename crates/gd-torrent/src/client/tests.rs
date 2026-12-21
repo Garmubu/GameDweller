@@ -159,12 +159,8 @@ async fn sharing_stops_at_the_ratio_and_stays_stopped() {
 
     // shared again by hand: no limit any more
     builtin.set_sharing(&meta.info_hash, true).await.unwrap();
-    builtin.tick().await.unwrap();
-    builtin.tick().await.unwrap();
-    assert_eq!(
-        builtin.views().await.unwrap()[0].state,
-        BuiltinState::Seeding
-    );
+    // its files may be checked first
+    until(&builtin, |v| v[0].state == BuiltinState::Seeding).await;
 
     // files deleted by hand are not downloaded again
     builtin.pause(&meta.info_hash).await.unwrap();
