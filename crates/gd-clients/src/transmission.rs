@@ -19,6 +19,7 @@ use url::Url;
 
 use crate::error::{ClientError, ClientResult};
 use crate::http::{self, base64, join_remote};
+use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
     TorrentStatus, TransferState,
@@ -208,6 +209,7 @@ struct RawTorrent {
     metadata_percent_complete: Option<f64>,
     labels: Vec<String>,
     files: Vec<RawFile>,
+    upload_ratio: Option<f64>,
     file_stats: Vec<RawFileStat>,
 }
 
@@ -240,6 +242,7 @@ const STATUS_FIELDS: &[&str] = &[
     "peersSendingToUs",
     "metadataPercentComplete",
     "labels",
+    "uploadRatio",
 ];
 
 // Transmission status values.
@@ -291,6 +294,9 @@ fn status_of(torrent: RawTorrent) -> TorrentStatus {
         save_path: torrent.download_dir,
         content_path,
         category: torrent.labels.join(", "),
+        // -1 and -2: not known yet
+        ratio: torrent.upload_ratio.filter(|ratio| *ratio >= 0.0),
+        stopped: torrent.status == STOPPED,
     }
 }
 
@@ -431,6 +437,45 @@ impl TorrentClient for Transmission {
         )
         .await?;
         Ok(())
+    }
+
+    fn can_seed(&self) -> bool {
+        true
+    }
+
+    async fn seed_existing(&self, request: &SeedRequest) -> ClientResult<()> {
+        seed::run(self, request).await
+    }
+}
+
+#[async_trait]
+impl SeedSteps for Transmission {
+    async fn add_paused(&self, request: &SeedRequest) -> ClientResult<()> {
+        self.prepare().await?;
+        let mut arguments = json!({
+            "paused": true,
+            "metainfo": base64(&request.file),
+            "download-dir": request.save_path,
+        });
+        if lock(&self.state).labels {
+            arguments["labels"] = json!([SEED_CATEGORY, request.tag]);
+        }
+        let answer = self.call("torrent-add", arguments).await?;
+        if answer.get("torrent-duplicate").is_some() {
+            return Err(ClientError::AlreadyThere);
+        }
+        if answer.get("torrent-added").is_none() {
+            return Err(ClientError::AddFailed);
+        }
+        Ok(())
+    }
+
+    async fn recheck(&self, hash: &str) -> ClientResult<()> {
+        self.action("torrent-verify", hash).await
+    }
+
+    fn is_checking(&self, raw_state: &str) -> bool {
+        raw_state == CHECK_WAIT.to_string() || raw_state == CHECK.to_string()
     }
 }
 

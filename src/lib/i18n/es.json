@@ -100,7 +100,9 @@
       "rpc": "El cliente torrent ha informado de un error: {detail}",
       "too_old": "Esta versión del cliente torrent ({detail}) es demasiado antigua.",
       "whitelist": "Transmission rechaza la conexión: añade la dirección de este equipo a la lista blanca («rpc-whitelist») o desactívala.",
-      "no_daemon": "Deluge: la interfaz web no está conectada a ningún demonio; ábrela en un navegador y conéctala en el gestor de conexiones."
+      "no_daemon": "Deluge: la interfaz web no está conectada a ningún demonio; ábrela en un navegador y conéctala en el gestor de conexiones.",
+      "incomplete": "Los archivos no corresponden al torrent.",
+      "already_there": "Este torrent ya está en el cliente torrent."
     },
     "download": {
       "invalid_magnet": "Enlace magnet no válido.",
@@ -206,6 +208,16 @@
       "port_busy": "El puerto {detail} ya lo usa otro programa.",
       "start": "El cliente integrado no pudo iniciarse ({detail}).",
       "engine": "El cliente integrado ha fallado ({detail})."
+    },
+    "crossseed": {
+      "disabled": "El cross-seed está desactivado.",
+      "after_install": "El cross-seed requiere «Conservar el torrent» tras la instalación.",
+      "nothing": "No hay ninguna descarga completada de este juego en el cliente torrent.",
+      "excluded": "Se excluyeron archivos de esta descarga: no se puede compartir en otros trackers.",
+      "protected": "Una release protegida con contraseña no se comparte en otros trackers.",
+      "malicious": "Se detectó un comportamiento malicioso: esta descarga no se comparte.",
+      "client": "Este cliente torrent no puede compartir los archivos de otro torrent.",
+      "no_indexers": "Ningún indexador está marcado para el cross-seed (Ajustes → Cliente torrent)."
     }
   },
   "settings": {
@@ -1011,7 +1023,8 @@
       "error": "Error",
       "game_released": "Lanzamiento",
       "library_scan": "Análisis de la carpeta",
-      "uninstallation": "Desinstalación"
+      "uninstallation": "Desinstalación",
+      "cross_seed": "Cross-seed"
     },
     "message": {
       "game_added": "{title} añadido a la biblioteca",
@@ -1044,7 +1057,10 @@
       "release_protected": "{release}: {protection}",
       "uninstallation": "{title} desinstalado ({size} liberados)",
       "uninstaller_failed": "Error del desinstalador de {title}: {error}. La carpeta del juego se elimina directamente.",
-      "game_removed_deleted": "{title} quitado y eliminado del equipo ({size} liberados)"
+      "game_removed_deleted": "{title} quitado y eliminado del equipo ({size} liberados)",
+      "cross_seed_added": "{title} compartido también en {indexer}",
+      "cross_seed_removed": "Cross-seed de {title} en {indexer} quitado",
+      "cross_seed_abandoned": "Cross-seed abandonado en {indexer}: datos diferentes ({title})"
     }
   },
   "catalog": {
@@ -1238,5 +1254,33 @@
     "torrentInClient": "No se puede contactar con el cliente torrent: los archivos de {name} se han eliminado, pero el torrent sigue en el cliente y hay que quitarlo allí.",
     "left": "Eliminación incompleta: {count, plural, one {queda # elemento} other {quedan # elementos}} en el disco o en el cliente torrent.",
     "torrentLeft": "Torrent {name} (cliente inaccesible, ubicación de los archivos desconocida)"
+  },
+  "crossSeed": {
+    "title": "Cross-seed",
+    "description": "Tras instalar un juego, GameDweller busca la misma release en los trackers marcados y la comparte también allí, desde los archivos ya descargados. No se vuelve a descargar nada. Consulta antes las reglas de tus trackers.",
+    "enable": "Compartir las descargas en otros trackers",
+    "needsKeep": "Requiere «Conservar el torrent» tras la instalación (Ajustes → Juegos).",
+    "unsupportedClient": "µTorrent no puede compartir los archivos de otro torrent.",
+    "indexers": "Indexadores en los que buscar",
+    "noIndexers": "Ningún indexador está activado.",
+    "tickPrivate": "Marcar los trackers privados",
+    "private": "Privado",
+    "backfill": "Buscar también para las descargas anteriores",
+    "backfillHelp": "Solo juegos instalados, 50 al día como máximo.",
+    "removeTitle": "¿Quitar los cross-seeds?",
+    "removeMessage": "{count, plural, one {Aún se comparte # cross-seed.} other {Aún se comparten # cross-seeds.}} No se hace ninguna búsqueda nueva. Quitarlos no borra ningún archivo descargado.",
+    "removeConfirm": "Quitarlos",
+    "removedAll": "{count, plural, one {# cross-seed quitado} other {# cross-seeds quitados}}",
+    "sharedOn": "También compartido en",
+    "search": "Buscar dónde compartir",
+    "searchStarted": "Búsqueda iniciada. Continúa en segundo plano.",
+    "ratio": "Ratio {ratio}",
+    "state": {
+      "seeding": "Compartiendo",
+      "stopped": "Detenido",
+      "checking": "Comprobando",
+      "missing": "No está en el cliente"
+    },
+    "remove": "Quitar"
   }
 }

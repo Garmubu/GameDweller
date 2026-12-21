@@ -59,6 +59,15 @@ off, host names are resolved by the proxy, and transfers stop when it no longer 
 account is kept in the Windows Credential Manager. Exchanges with peers are not encrypted
 (`librqbit` does not offer it).
 
+## Cross-seed
+
+Off by default, and limited to the indexers the user ticks. Only downloads that passed the checks
+and have been installed are shared elsewhere; a download with excluded files, a protected release
+or a malicious verdict never is. The `.torrent` found on another tracker goes through the same file
+checks, and its names are refused if they are not safe for Windows. Nothing is downloaded: a
+torrent that the client does not find complete is removed, without deleting the files. The original
+files are only hard linked, never modified, and nothing is executed.
+
 ## Static analysis (after the download)
 
 Authenticode signature (`WinVerifyTrust`), PE analysis (known packer sections, abnormal

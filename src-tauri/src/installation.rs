@@ -273,6 +273,8 @@ async fn after_install(state: &AppState, download: &Download) {
     let Some(hash) = download.client_hash.as_deref() else {
         return;
     };
+    // the torrents sharing these files leave first
+    crate::crossseed::remove_for_download(state, download.id).await;
     match state.client_of(download).await {
         Ok((_, client)) => {
             if let Err(error) = client.remove(hash, delete_files).await {
@@ -439,6 +441,7 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                     let _ =
                         games::set_status(&state.db, game_id, GameStatus::Installed, None).await;
                     after_install(&state, &download).await;
+                    crate::crossseed::after_install(app, download.id).await;
                     activity::record_quietly(
                         &state.db,
                         NewActivity::new(

@@ -125,6 +125,8 @@ pub async fn search_releases(
         .and_then(|group| group.first())
         .cloned()
         .unwrap_or_default();
+    // the user waits: the cross-seed searches let this one go first
+    let _first = state.cross_seeding.user_search();
     let (found, mut outcomes) = search::search_all(
         &state.http,
         &targets,

@@ -213,6 +213,15 @@ to the next, only the pieces already checked, which are trusted when the size an
 files have not changed. Pieces are shared by several files: the bytes of a file left out that
 arrive with a neighbour go to `<infohash>.parts` in the application data, never to the file.
 
+**Cross-seed** (`src-tauri/src/crossseed.rs`, rules in `gd-core/src/crossseed.rs`). Off by
+default. After an installation (and, if chosen, for past installed downloads, 50 a day), the
+ticked indexers are searched for the release, 10 seconds apart per indexer, never while the user
+searches. A result of exactly the same size has its `.torrent` fetched, checked like any download
+and compared file by file (same relative names and sizes, a different root folder allowed). The
+files are hard linked under `<save folder>\cross-seed\<tracker>` and given to the client, which
+checks them: the torrent is kept only when complete (`gd-clients/src/seed.rs`). An indexer already
+searched is not asked again for 30 days. Removing a download removes its cross-seeds first.
+
 ## Data locations
 
 | Data | Location |

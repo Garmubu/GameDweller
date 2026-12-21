@@ -100,7 +100,9 @@
       "rpc": "The torrent client reported an error: {detail}",
       "too_old": "This version of the torrent client ({detail}) is too old.",
       "whitelist": "Transmission refuses the connection: add the address of this computer to the whitelist (“rpc-whitelist”) or disable it.",
-      "no_daemon": "Deluge: the web interface is not connected to any daemon; open it in a browser and connect it in the connection manager."
+      "no_daemon": "Deluge: the web interface is not connected to any daemon; open it in a browser and connect it in the connection manager.",
+      "incomplete": "The files do not match the torrent.",
+      "already_there": "This torrent is already in the torrent client."
     },
     "download": {
       "invalid_magnet": "Invalid magnet link.",
@@ -206,6 +208,16 @@
       "port_busy": "Port {detail} is already used by another program.",
       "start": "The integrated client could not start ({detail}).",
       "engine": "The integrated client failed ({detail})."
+    },
+    "crossseed": {
+      "disabled": "Cross-seed is turned off.",
+      "after_install": "Cross-seed requires “Keep the torrent” after the installation.",
+      "nothing": "No completed download of this game is in the torrent client.",
+      "excluded": "Files were left out of this download: it cannot be shared on other trackers.",
+      "protected": "A password-protected release is not shared on other trackers.",
+      "malicious": "Malicious behaviour was reported: this download is not shared.",
+      "client": "This torrent client cannot share the files of another torrent.",
+      "no_indexers": "No indexer is ticked for cross-seed (Settings → Torrent client)."
     }
   },
   "settings": {
@@ -1011,7 +1023,8 @@
       "error": "Error",
       "game_released": "Release",
       "library_scan": "Folder analysis",
-      "uninstallation": "Uninstallation"
+      "uninstallation": "Uninstallation",
+      "cross_seed": "Cross-seed"
     },
     "message": {
       "game_added": "{title} added to the library",
@@ -1044,7 +1057,10 @@
       "release_protected": "{release}: {protection}",
       "uninstallation": "{title} uninstalled ({size} freed)",
       "uninstaller_failed": "The uninstaller of {title} failed: {error}. The folder of the game is deleted directly.",
-      "game_removed_deleted": "{title} removed and deleted from the computer ({size} freed)"
+      "game_removed_deleted": "{title} removed and deleted from the computer ({size} freed)",
+      "cross_seed_added": "{title} also shared on {indexer}",
+      "cross_seed_removed": "Cross-seed of {title} on {indexer} removed",
+      "cross_seed_abandoned": "Cross-seed abandoned on {indexer}: different data ({title})"
     }
   },
   "catalog": {
@@ -1238,5 +1254,33 @@
     "torrentInClient": "The torrent client cannot be reached: the files of {name} are deleted, but the torrent still has to be removed in the client.",
     "left": "Removal incomplete: {count, plural, one {# item remains} other {# items remain}} on the disk or in the torrent client.",
     "torrentLeft": "Torrent {name} (client unreachable, location of the files unknown)"
+  },
+  "crossSeed": {
+    "title": "Cross-seed",
+    "description": "After a game is installed, GameDweller looks for the same release on the trackers you tick and also shares it there, from the files already downloaded. Nothing is downloaded again. Check the rules of your trackers first.",
+    "enable": "Share downloads on other trackers",
+    "needsKeep": "Requires “Keep the torrent” after the installation (Settings → Games).",
+    "unsupportedClient": "µTorrent cannot share the files of another torrent.",
+    "indexers": "Indexers to search",
+    "noIndexers": "No indexer is enabled.",
+    "tickPrivate": "Tick private trackers",
+    "private": "Private",
+    "backfill": "Also search past downloads",
+    "backfillHelp": "Installed games only, 50 a day at most.",
+    "removeTitle": "Remove the cross-seeds?",
+    "removeMessage": "{count, plural, one {# cross-seed is still shared.} other {# cross-seeds are still shared.}} No new search is made. Removing them does not delete any downloaded file.",
+    "removeConfirm": "Remove them",
+    "removedAll": "{count, plural, one {# cross-seed removed} other {# cross-seeds removed}}",
+    "sharedOn": "Also shared on",
+    "search": "Find where to share",
+    "searchStarted": "Search started. It goes on in the background.",
+    "ratio": "Ratio {ratio}",
+    "state": {
+      "seeding": "Sharing",
+      "stopped": "Stopped",
+      "checking": "Checking",
+      "missing": "Not found in the client"
+    },
+    "remove": "Remove"
   }
 }

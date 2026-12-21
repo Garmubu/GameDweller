@@ -38,6 +38,8 @@ pub struct AppState {
     pub backoff: gd_indexers::backoff::Backoff,
     /// Connected torrent client.
     pub clients: crate::torrent::ClientCache,
+    /// Downloads shared on other trackers.
+    pub cross_seeding: crate::crossseed::CrossSeeding,
     /// Serialises the static analyses.
     pub analysis_lock: tokio::sync::Mutex<()>,
     /// Installations in progress.
@@ -130,6 +132,7 @@ impl AppState {
             cardigann: crate::indexing::CardigannCache::default(),
             backoff: gd_indexers::backoff::Backoff::new(),
             clients: crate::torrent::ClientCache::default(),
+            cross_seeding: crate::crossseed::CrossSeeding::default(),
             analysis_lock: tokio::sync::Mutex::new(()),
             installs: crate::installation::InstallJobs::default(),
             install_lock: tokio::sync::Mutex::new(()),

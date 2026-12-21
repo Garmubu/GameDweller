@@ -285,6 +285,8 @@ pub async fn download_remove(
     delete_files: bool,
 ) -> CommandResult<()> {
     let download = downloads::get(&state.db, id).await?;
+    // The cross-seeds of a download go with it.
+    crate::crossseed::remove_for_download(&state, id).await;
     // Nothing would show a torrent left in the integrated client: it always leaves it.
     if (remove_from_client || download.integrated)
         && let Some(hash) = &download.client_hash
@@ -321,6 +323,7 @@ pub async fn download_delete_shared_files(
         ));
     }
     if let Some(hash) = &download.client_hash {
+        crate::crossseed::remove_for_download(&state, id).await;
         let (_, client) = state.client_of(&download).await?;
         client.remove(hash, true).await?;
     }

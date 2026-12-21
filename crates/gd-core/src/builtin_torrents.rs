@@ -34,6 +34,8 @@ pub struct BuiltinTorrent {
     pub sharing: bool,
     /// Sharing restarted by hand: the limits no longer apply.
     pub unlimited: bool,
+    /// Only shares files already there (cross-seed): never in the queue, never written.
+    pub seed_only: bool,
     pub error: Option<String>,
     pub added_at: i64,
     pub finished_at: Option<i64>,
@@ -57,6 +59,7 @@ struct Row {
     seed_seconds: i64,
     sharing: bool,
     unlimited: bool,
+    seed_only: bool,
     error: Option<String>,
     added_at: i64,
     finished_at: Option<i64>,
@@ -81,6 +84,7 @@ impl From<Row> for BuiltinTorrent {
             seed_seconds: row.seed_seconds,
             sharing: row.sharing,
             unlimited: row.unlimited,
+            seed_only: row.seed_only,
             error: row.error,
             added_at: row.added_at,
             finished_at: row.finished_at,
@@ -99,10 +103,11 @@ pub struct NewTorrent {
     pub private: bool,
     pub size: i64,
     pub paused: bool,
+    pub seed_only: bool,
 }
 
 const COLUMNS: &str = "info_hash, name, folder, root, magnet, excluded, position, paused, \
-     private, size, done, received, uploaded, seed_seconds, sharing, unlimited, error, \
+     private, size, done, received, uploaded, seed_seconds, sharing, unlimited, seed_only, error, \
      added_at, finished_at";
 
 /// Every torrent, in queue order.
@@ -135,8 +140,9 @@ pub async fn get(db: &Database, info_hash: &str) -> CoreResult<BuiltinTorrent> {
 pub async fn insert(db: &Database, torrent: &NewTorrent) -> CoreResult<()> {
     sqlx::query(
         "INSERT INTO builtin_torrents (info_hash, name, folder, root, magnet, private, size, \
-         paused, position, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
-         (SELECT COALESCE(MAX(position), 0) + 1 FROM builtin_torrents), ?9)",
+         paused, position, added_at, seed_only, done, finished_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
+         (SELECT COALESCE(MAX(position), 0) + 1 FROM builtin_torrents), ?9, ?10, \
+         CASE WHEN ?10 THEN ?7 ELSE 0 END, CASE WHEN ?10 THEN ?9 END)",
     )
     .bind(&torrent.info_hash)
     .bind(&torrent.name)
@@ -147,6 +153,7 @@ pub async fn insert(db: &Database, torrent: &NewTorrent) -> CoreResult<()> {
     .bind(torrent.size)
     .bind(torrent.paused)
     .bind(now_ms())
+    .bind(torrent.seed_only)
     .execute(db.pool())
     .await?;
     Ok(())

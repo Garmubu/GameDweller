@@ -159,7 +159,6 @@ async fn sharing_stops_at_the_ratio_and_stays_stopped() {
 
     // shared again by hand: no limit any more
     builtin.set_sharing(&meta.info_hash, true).await.unwrap();
-    // its files may be checked first
     until(&builtin, |v| v[0].state == BuiltinState::Seeding).await;
 
     // files deleted by hand are not downloaded again
@@ -219,4 +218,57 @@ async fn a_magnet_gets_its_files_then_waits_to_be_started() {
     assert!(folder.join("zone.bin").exists());
     builtin.stop().await;
     seed.stop().await;
+}
+
+#[tokio::test]
+async fn files_already_there_are_shared_only_when_complete() {
+    let db = Database::in_memory().await.unwrap();
+    let (data, target, games) = (Folder::new(), Folder::new(), Folder::new());
+    let meta = torrent_in(&games, "shared").await;
+    let builtin = client(&db, &data, &target, Vec::new()).await;
+    let request = SeedRequest {
+        file: meta.with_trackers(|_| true),
+        file_name: "shared.torrent".into(),
+        hash: meta.info_hash.clone(),
+        save_path: games.0.display().to_string(),
+        tag: "Tracker".into(),
+    };
+    let file = |index: usize| {
+        meta.files[index]
+            .path
+            .split('/')
+            .fold(games.0.clone(), |path, part| path.join(part))
+    };
+
+    // one byte changed: abandoned, the files are left as they are
+    let original = std::fs::read(file(0)).unwrap();
+    let mut changed = original.clone();
+    changed[0] ^= 1;
+    std::fs::write(file(0), &changed).unwrap();
+    assert_eq!(
+        builtin.seed_existing(&request).await,
+        Err(ClientError::Incomplete)
+    );
+    assert_eq!(std::fs::read(file(0)).unwrap(), changed);
+    assert!(builtin.views().await.unwrap().is_empty());
+
+    std::fs::write(file(0), &original).unwrap();
+    builtin.seed_existing(&request).await.unwrap();
+    assert_eq!(
+        builtin.seed_existing(&request).await,
+        Err(ClientError::AlreadyThere)
+    );
+    until(&builtin, |v| states(v) == [BuiltinState::Seeding]).await;
+    // removing it never removes the files, even when asked to
+    builtin.delete(&meta.info_hash, true).await.unwrap();
+    assert_eq!(std::fs::read(file(0)).unwrap(), original);
+
+    // files changed between two starts: the cross-seed goes, the files stay
+    builtin.seed_existing(&request).await.unwrap();
+    builtin.stop().await;
+    std::fs::write(file(0), &changed).unwrap();
+    let builtin = client(&db, &data, &target, Vec::new()).await;
+    until(&builtin, |v| v.is_empty()).await;
+    assert_eq!(std::fs::read(file(0)).unwrap(), changed);
+    builtin.stop().await;
 }

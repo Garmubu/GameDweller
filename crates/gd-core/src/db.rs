@@ -86,6 +86,9 @@ mod tests {
             vec![
                 "activity",
                 "builtin_torrents",
+                "cross_seed_backfill",
+                "cross_seed_searches",
+                "cross_seeds",
                 "download_clients",
                 "downloads",
                 "games",

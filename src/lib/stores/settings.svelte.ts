@@ -18,6 +18,7 @@ const defaults: AppSettings = {
   setupCompleted: true,
   gameCardLayout: 'landscape',
   hideProtectedReleases: false,
+  crossSeed: { enabled: false, indexers: [], backfill: false },
 };
 
 export const appState = $state<{

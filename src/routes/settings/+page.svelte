@@ -8,6 +8,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import ClientSettings from '$lib/components/settings/ClientSettings.svelte';
+  import CrossSeedSettings from '$lib/components/settings/CrossSeedSettings.svelte';
   import GamesSettings from '$lib/components/settings/GamesSettings.svelte';
   import IgdbSettings from '$lib/components/settings/IgdbSettings.svelte';
   import SecuritySettings from '$lib/components/settings/SecuritySettings.svelte';
@@ -21,6 +22,8 @@
 
   type Tab = 'general' | 'games' | 'client' | 'services' | 'security' | 'about';
   const tabs: Tab[] = ['general', 'games', 'client', 'services', 'security', 'about'];
+  /** The cross-seed section reads the chosen client again after it changes. */
+  let clientSaves = $state(0);
   const REPOSITORY_URL = 'https://github.com/Garmubu/GameDweller';
 
   let tab = $state<Tab>('general');
@@ -144,7 +147,10 @@
   {:else if tab === 'games'}
     <GamesSettings />
   {:else if tab === 'client'}
-    <ClientSettings />
+    <div class="space-y-6">
+      <ClientSettings onsaved={() => (clientSaves += 1)} />
+      {#key clientSaves}<CrossSeedSettings />{/key}
+    </div>
   {:else if tab === 'services'}
     <IgdbSettings />
   {:else if tab === 'security'}

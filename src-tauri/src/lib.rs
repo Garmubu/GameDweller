@@ -5,6 +5,7 @@
 
 mod analysis;
 mod commands;
+mod crossseed;
 mod elevate;
 mod error;
 mod events;
@@ -126,6 +127,11 @@ pub fn run() {
             commands::downloads::builtin_torrents,
             commands::downloads::builtin_action,
             commands::downloads::builtin_shutdown,
+            commands::crossseed::cross_seed_of_game,
+            commands::crossseed::cross_seed_search,
+            commands::crossseed::cross_seed_remove,
+            commands::crossseed::cross_seed_remove_all,
+            commands::crossseed::cross_seed_count,
             commands::security::analysis_static_run,
             commands::security::security_reports_for_game,
             commands::security::security_report_get,
