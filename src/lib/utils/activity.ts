@@ -10,7 +10,7 @@ export type TranslateOr = (key: string, fallback: string, params?: Record<string
 export const ACTIVITY_GROUPS: { id: string; kinds: ActivityKind[] }[] = [
   { id: 'library', kinds: ['game_added', 'game_removed', 'game_released', 'library_scan'] },
   { id: 'search', kinds: ['search'] },
-  { id: 'downloads', kinds: ['release_sent', 'download_completed', 'download_failed'] },
+  { id: 'downloads', kinds: ['release_sent', 'download_completed', 'download_failed', 'cross_seed'] },
   { id: 'analyses', kinds: ['static_analysis'] },
   { id: 'tests', kinds: ['sandbox_test'] },
   { id: 'installations', kinds: ['installation', 'uninstallation', 'game_launched'] },
@@ -128,6 +128,11 @@ export function describeActivity(
       return t('activity.message.installation', { title });
     case 'app_started':
       return t('activity.message.app_started', { version: text(data, 'version') ?? '' });
+    case 'cross_seed':
+      return t(`activity.message.cross_seed_${text(data, 'action') ?? 'added'}`, {
+        title,
+        indexer: text(data, 'indexer') ?? '',
+      });
     case 'settings_changed':
       return data && 'sandboxie' in data ? t('activity.message.sandboxie_installed') : t('activity.message.settings_changed');
     case 'indexer_changed': {

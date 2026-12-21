@@ -20,6 +20,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`Pok&eacute;mon`, `PokÃ©mon`, escaped quotes) are repaired.
 - The UTF-8 names of a `.torrent` file are used when it provides them, and a download folder
   that cannot be read is refused.
+- **Cross-seed** (off by default): after a game is installed, GameDweller looks for the same
+  release on the indexers you tick and shares it there too, from the files already downloaded.
+  Nothing is downloaded again, the original files are never modified, and a torrent is kept
+  only when your client confirms that the files are complete. Available with qBittorrent,
+  Transmission, Deluge and the integrated client.
 
 ## [0.2.6] - 2026-12-17
 

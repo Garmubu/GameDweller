@@ -19,6 +19,7 @@ import type {
   ExeSelection,
   FeaturedResponse,
   Game,
+  GameCrossSeed,
   GameDetails,
   GameSource,
   IgdbStatus,
@@ -133,6 +134,14 @@ export const clientApi = {
   get: (kind: ClientKind | null = null) => call<ClientSettings>('client_get', { kind }),
   test: (form: ClientForm) => call<ClientInfo>('client_test', { form }),
   save: (form: ClientForm) => call<ClientSettings>('client_save', { form }),
+};
+
+export const crossSeedApi = {
+  ofGame: (gameId: number) => call<GameCrossSeed>('cross_seed_of_game', { gameId }),
+  search: (gameId: number) => call<number>('cross_seed_search', { gameId }),
+  remove: (infoHash: string) => call<void>('cross_seed_remove', { infoHash }),
+  removeAll: () => call<number>('cross_seed_remove_all'),
+  count: () => call<number>('cross_seed_count'),
 };
 
 export const downloadsApi = {

@@ -21,6 +21,33 @@ export interface AppSettings {
   gameCardLayout: CardLayout;
   /** Search results that are password-protected archives are hidden. */
   hideProtectedReleases: boolean;
+  crossSeed: CrossSeedSettings;
+}
+
+/** Sharing the downloads on other trackers. */
+export interface CrossSeedSettings {
+  enabled: boolean;
+  /** Ticked indexers. */
+  indexers: number[];
+  /** Also search the downloads made before. */
+  backfill: boolean;
+}
+
+export interface CrossSeed {
+  infoHash: string;
+  indexerName: string;
+  name: string;
+  state: 'seeding' | 'stopped' | 'checking' | 'missing';
+  ratio: number | null;
+}
+
+/** What the page of a game shows about cross-seed. */
+export interface GameCrossSeed {
+  /** The option is on and the game has a completed download. */
+  available: boolean;
+  /** Error code saying why none of its downloads can be shared. */
+  problem: string | null;
+  seeds: CrossSeed[];
 }
 
 /** Shape of the game cards in the Library and Discover. */
@@ -86,6 +113,7 @@ export type ActivityKind =
   | 'library_scan'
   | 'indexer_changed'
   | 'settings_changed'
+  | 'cross_seed'
   | 'error';
 
 export interface ActivityFilter {

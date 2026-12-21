@@ -41,6 +41,9 @@ Download → Test → Install** — with a strong focus on safety:
 6. **Install** the game if you decide to, then **play** it from your library with play-time
    tracking.
 
+Optionally, **cross-seed** shares a downloaded release on your other trackers too, without
+downloading it again (off by default; check the rules of your trackers first).
+
 Everything GameDweller does is recorded in the **Activity** tab, with direct access to the
 analysis and test reports.
 

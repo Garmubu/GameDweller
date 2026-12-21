@@ -36,6 +36,7 @@
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import CrossSeedCard from '$lib/components/games/CrossSeedCard.svelte';
   import InstallBadges from '$lib/components/games/InstallBadges.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
@@ -469,6 +470,8 @@
           </div>
         </section>
       {/if}
+
+      <CrossSeedCard {gameId} />
 
       {#if reports.length > 0 || completedDownload}
         <section>
