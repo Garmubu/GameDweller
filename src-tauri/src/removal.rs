@@ -244,8 +244,12 @@ pub async fn remove(
 
     // 2. The downloads: the torrent and its files through the client, by GameDweller
     //    when the client cannot do it.
-    let client = state.torrent_client().await.ok().map(|(_, client)| client);
     for download in &game_downloads {
+        let client = state
+            .client_of(download)
+            .await
+            .ok()
+            .map(|(_, client)| client);
         let files = local_files(download);
         let size = files.as_deref().map_or(0, uninstall::size_of);
         let removed_by_client = match (&client, &download.client_hash) {

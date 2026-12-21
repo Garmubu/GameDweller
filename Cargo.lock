@@ -1849,6 +1849,7 @@ dependencies = [
  "gd-monitor",
  "gd-sandbox",
  "gd-security",
+ "gd-torrent",
  "serde",
  "serde_json",
  "tauri",
@@ -2020,9 +2021,13 @@ name = "gd-torrent"
 version = "0.2.6"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "gd-clients",
  "gd-common",
+ "gd-core",
  "gd-security",
  "librqbit",
+ "serde",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

@@ -10,6 +10,7 @@ use gd_core::releases;
 use gd_indexers::download::TorrentPayload;
 use gd_security::file_rules::{FileEntry, check_files};
 use gd_security::torrent_meta::parse_torrent;
+use gd_torrent::BuiltinView;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -169,7 +170,8 @@ async fn apply_file_rules(
     hash: &str,
     is_magnet: bool,
 ) -> CommandResult<()> {
-    let (_, client) = state.torrent_client().await?;
+    let download = downloads::get(&state.db, download_id).await?;
+    let (_, client) = state.client_of(&download).await?;
     let capabilities = client.capabilities();
     let deadline = tokio::time::Instant::now() + METADATA_TIMEOUT;
     let mut waiting_reported = false;
@@ -283,9 +285,10 @@ pub async fn download_remove(
     delete_files: bool,
 ) -> CommandResult<()> {
     let download = downloads::get(&state.db, id).await?;
-    if remove_from_client
+    // Nothing would show a torrent left in the integrated client: it always leaves it.
+    if (remove_from_client || download.integrated)
         && let Some(hash) = &download.client_hash
-        && let Ok((_, client)) = state.torrent_client().await
+        && let Ok((_, client)) = state.client_of(&download).await
         && let Err(error) = client.remove(hash, delete_files).await
     {
         tracing::warn!(%error, "could not remove the torrent from the client");
@@ -299,6 +302,100 @@ pub async fn download_remove(
         let _ = app.emit(events::LIBRARY_CHANGED, game.id);
     }
     let _ = app.emit(events::DOWNLOADS_CHANGED, ());
+    Ok(())
+}
+
+/// Deletes the torrent and the downloaded files of an installed game, shared by the
+/// integrated client. The game itself is not touched, and the download stays listed.
+#[tauri::command]
+pub async fn download_delete_shared_files(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+) -> CommandResult<()> {
+    let download = downloads::get(&state.db, id).await?;
+    if !download.installed || !download.integrated {
+        return Err(CommandError::new(
+            "download.not_installed",
+            "Only the files of an installed game can be deleted this way.",
+        ));
+    }
+    if let Some(hash) = &download.client_hash {
+        let (_, client) = state.client_of(&download).await?;
+        client.remove(hash, true).await?;
+    }
+    let _ = app.emit(events::DOWNLOADS_CHANGED, ());
+    Ok(())
+}
+
+/// The torrents of the integrated client, with what they are doing.
+#[tauri::command]
+pub async fn builtin_torrents(state: State<'_, AppState>) -> CommandResult<Vec<BuiltinView>> {
+    match state.clients.running_builtin().await {
+        Some(client) => Ok(client
+            .views()
+            .await
+            .map_err(gd_clients::ClientError::from)?),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// What the user can ask of a torrent of the integrated client.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BuiltinAction {
+    Pause,
+    Resume,
+    DownloadNow,
+    Share,
+    StopSharing,
+}
+
+#[tauri::command]
+pub async fn builtin_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    info_hash: String,
+    action: BuiltinAction,
+) -> CommandResult<()> {
+    let client = state.builtin().await?;
+    let done = match action {
+        BuiltinAction::Pause => client.pause(&info_hash).await,
+        BuiltinAction::Resume => client.resume(&info_hash).await,
+        BuiltinAction::DownloadNow => client.download_now(&info_hash).await,
+        BuiltinAction::Share => client.set_sharing(&info_hash, true).await,
+        BuiltinAction::StopSharing => client.set_sharing(&info_hash, false).await,
+    };
+    done.map_err(gd_clients::ClientError::from)?;
+    if matches!(action, BuiltinAction::Resume | BuiltinAction::DownloadNow) {
+        follow_again(&app, &state, &info_hash).await?;
+    }
+    client.tick().await.map_err(gd_clients::ClientError::from)?;
+    // A download paused or resumed here is followed again by its state.
+    let _ = app.emit(events::DOWNLOADS_CHANGED, ());
+    Ok(())
+}
+
+/// A download that failed is followed again once its torrent is resumed.
+async fn follow_again(app: &AppHandle, state: &AppState, info_hash: &str) -> CommandResult<()> {
+    for download in downloads::list(&state.db).await? {
+        if download.client_hash.as_deref() != Some(info_hash)
+            || download.state != state::ERROR
+            || !download.integrated
+        {
+            continue;
+        }
+        downloads::set_state(&state.db, download.id, state::QUEUED, None).await?;
+        games::set_status(&state.db, download.game_id, GameStatus::Downloading, None).await?;
+        let _ = app.emit(events::LIBRARY_CHANGED, download.game_id);
+    }
+    Ok(())
+}
+
+/// Closes the integrated client before an update replaces the application.
+#[tauri::command]
+pub async fn builtin_shutdown(state: State<'_, AppState>) -> CommandResult<()> {
+    state.clients.stop_builtin().await;
     Ok(())
 }
 

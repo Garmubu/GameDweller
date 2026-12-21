@@ -106,7 +106,8 @@
       "invalid_magnet": "Invalid magnet link.",
       "invalid_torrent": "The received .torrent file is invalid.",
       "metadata_timeout": "The magnet metadata was not received in time.",
-      "no_link": "This release has no download link."
+      "no_link": "This release has no download link.",
+      "not_installed": "Only the files of an installed game can be deleted this way."
     },
     "search": {
       "no_indexers": "No enabled indexer: add some in the Indexers tab.",
@@ -192,6 +193,19 @@
     "uninstall": {
       "refused": "GameDweller does not delete {detail}: it is a protected folder (system, user, GameDweller data or program, downloads or games folder). Delete it yourself if needed, then use \"Forget the installation\".",
       "confirm_outside": "The folder {detail} is outside the games folder: confirm its deletion."
+    },
+    "torrent": {
+      "invalid": "This .torrent file cannot be used ({detail}).",
+      "magnet": "This magnet link cannot be used.",
+      "no_http_tracker": "This magnet link names no HTTP tracker: it cannot be used through a proxy.",
+      "metadata_timeout": "No peer sent the file list of the magnet link in time.",
+      "no_folder": "Choose the download folder of the integrated client.",
+      "folder": "GameDweller cannot write in the folder {detail}.",
+      "proxy": "Write the proxy address as host:port.",
+      "proxy_unreachable": "The proxy {detail} cannot be reached.",
+      "port_busy": "Port {detail} is already used by another program.",
+      "start": "The integrated client could not start ({detail}).",
+      "engine": "The integrated client failed ({detail})."
     }
   },
   "settings": {
@@ -465,14 +479,15 @@
     "resume": "Resume"
   },
   "client": {
-    "description": "GameDweller sends the releases to your torrent client and follows their progress. Choose your client, enable its web interface, then test the connection.",
+    "description": "GameDweller sends releases to your torrent client and follows their progress. Choose a client and enable its web interface, or the integrated client, then test.",
     "choose": "Torrent client",
     "current": "Saved client",
     "help": {
       "qbittorrent": "In qBittorrent: Tools › Options › Web UI, tick “Web User Interface (Remote control)”, note the port and set a username and a password.",
       "transmission": "In Transmission: Edit › Preferences › Remote, tick “Allow remote access” (port 9091). A username and a password are optional.",
       "deluge": "In Deluge: Preferences › Plugins, enable “WebUi” (port 8112). The default password of the web interface is “deluge”. Also enable the “Label” plugin so that torrents are labelled.",
-      "utorrent": "In µTorrent: Options › Preferences › Advanced › Web UI, tick “Enable Web UI”, set a username and a password, and tick “Alternative listening port” (8080). The download folder is set in µTorrent."
+      "utorrent": "In µTorrent: Options › Preferences › Advanced › Web UI, tick “Enable Web UI”, set a username and a password, and tick “Alternative listening port” (8080). The download folder is set in µTorrent.",
+      "builtin": "No other program to install: GameDweller downloads by itself. This client is in beta: qBittorrent remains the safest choice."
     },
     "url": "Web interface address",
     "urlHelp": "Address and port set in the client, for example {url}.",
@@ -499,7 +514,23 @@
     "warnings": {
       "deluge_label_plugin": "“Label” plugin disabled: torrents will not be labelled (enable it in Preferences › Plugins)."
     },
-    "saved": "Torrent client saved."
+    "saved": "Torrent client saved.",
+    "elsewhere": "{count, plural, one {# download in progress stays with the previous client} other {# downloads in progress stay with the previous client}}.",
+    "builtin": {
+      "name": "Integrated",
+      "beta": "beta",
+      "noLimit": "No limit",
+      "downloadLimit": "Download limit (KiB/s)",
+      "uploadLimit": "Upload limit (KiB/s)",
+      "ratioLimit": "Stop sharing at ratio",
+      "seedHours": "Stop sharing after (hours)",
+      "port": "Port of incoming connections",
+      "upnp": "Open the port automatically (UPnP)",
+      "proxy": "Send downloads through a SOCKS5 proxy (VPN)",
+      "proxyHelp": "Address as host:port; empty for a direct connection. With a proxy there is no DHT, no incoming connection and no UDP tracker, and downloads stop if the proxy stops answering.",
+      "savePathHelp": "Required: downloaded files are written here.",
+      "closedNote": "Downloads stop when GameDweller is closed."
+    }
   },
   "downloadState": {
     "preparing": "Preparing",
@@ -512,7 +543,9 @@
     "completed": "Completed",
     "blocked": "Blocked (security)",
     "error": "Error",
-    "missing": "Missing"
+    "missing": "Missing",
+    "waiting": "Waiting",
+    "seeding": "Sharing"
   },
   "downloads": {
     "title": "Downloads",
@@ -535,7 +568,30 @@
     "typeWarning": {
       "update_only": "This release only contains an update: the base game is required.",
       "dlc_only": "This release only contains a DLC: the base game is required."
-    }
+    },
+    "rank": "no. {rank}",
+    "sentAmount": "{size} sent",
+    "ratio": "Ratio {ratio}",
+    "peers": "Peers: {connected} / {known}",
+    "details": "Details",
+    "added": "Added",
+    "completedAt": "Downloaded",
+    "folder": "Folder",
+    "indexer": "Indexer",
+    "tracker": "Tracker",
+    "private": "Private",
+    "public": "Public",
+    "action": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "downloadNow": "Download now",
+      "share": "Share again",
+      "stopSharing": "Stop sharing"
+    },
+    "deleteShared": "Delete shared files",
+    "deleteSharedTitle": "Delete the shared files?",
+    "deleteSharedMessage": "The downloaded files of {title} are deleted and {size} are freed. The installed game is not touched.",
+    "privateReminder": "Private tracker: your ratio will no longer grow."
   },
   "verdict": {
     "static": {

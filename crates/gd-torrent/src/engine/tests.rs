@@ -12,13 +12,13 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use super::*;
 
-const NAME: &str = "Pokémon – Édition été";
+pub(crate) const NAME: &str = "Pokémon – Édition été";
 
 /// A temporary folder, removed with what it holds.
-struct Folder(PathBuf);
+pub(crate) struct Folder(pub(crate) PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -32,7 +32,7 @@ impl Folder {
         Self(path)
     }
 
-    fn join(&self, path: &str) -> PathBuf {
+    pub(crate) fn join(&self, path: &str) -> PathBuf {
         self.0.join(path)
     }
 }
@@ -43,7 +43,7 @@ impl Drop for Folder {
     }
 }
 
-fn config(data: &Folder, proxy: Option<String>) -> EngineConfig {
+pub(crate) fn config(data: &Folder, proxy: Option<String>) -> EngineConfig {
     EngineConfig {
         data_dir: data.0.clone(),
         version: "0.3.0".into(),
@@ -57,13 +57,13 @@ fn config(data: &Folder, proxy: Option<String>) -> EngineConfig {
     }
 }
 
-fn content(seed: u8, length: usize) -> Vec<u8> {
+pub(crate) fn content(seed: u8, length: usize) -> Vec<u8> {
     (0..length)
         .map(|i| (i % 251) as u8 ^ seed ^ (i / 4096) as u8)
         .collect()
 }
 
-fn files() -> [(&'static str, Vec<u8>); 3] {
+pub(crate) fn files() -> [(&'static str, Vec<u8>); 3] {
     [
         ("données.bin", content(1, 100_000)),
         ("setup.exe", content(2, 20_000)),
@@ -72,14 +72,20 @@ fn files() -> [(&'static str, Vec<u8>); 3] {
 }
 
 /// A folder holding the files of the test torrent, and the torrent.
-async fn source() -> (Folder, Metainfo) {
+pub(crate) async fn source() -> (Folder, Metainfo) {
     let folder = Folder::new();
-    std::fs::create_dir_all(folder.join(NAME)).unwrap();
-    for (name, bytes) in files() {
-        std::fs::write(folder.join(NAME).join(name), bytes).unwrap();
+    let meta = torrent_in(&folder, NAME).await;
+    (folder, meta)
+}
+
+/// Writes the files of the test torrent under `name` and builds the torrent.
+pub(crate) async fn torrent_in(folder: &Folder, name: &str) -> Metainfo {
+    std::fs::create_dir_all(folder.join(name)).unwrap();
+    for (file, bytes) in files() {
+        std::fs::write(folder.join(name).join(file), bytes).unwrap();
     }
     let torrent = create_torrent(
-        &folder.join(NAME),
+        &folder.join(name),
         CreateTorrentOptions {
             name: None,
             trackers: Vec::new(),
@@ -91,7 +97,7 @@ async fn source() -> (Folder, Metainfo) {
     .unwrap()
     .as_bytes()
     .unwrap();
-    (folder, Metainfo::parse(&torrent).unwrap())
+    Metainfo::parse(&torrent).unwrap()
 }
 
 fn request(meta: &Metainfo, folder: &Folder, peers: Vec<SocketAddr>) -> AddRequest {
@@ -113,7 +119,11 @@ fn index_of(meta: &Metainfo, name: &str) -> usize {
 }
 
 /// An engine sharing the source folder, with its address.
-async fn seeder(data: &Folder, source: &Folder, meta: &Metainfo) -> (Engine, SocketAddr) {
+pub(crate) async fn seeder(
+    data: &Folder,
+    source: &Folder,
+    meta: &Metainfo,
+) -> (Engine, SocketAddr) {
     let engine = Engine::start(config(data, None)).await.unwrap();
     let mut share = request(meta, source, Vec::new());
     share.read_only = true;
@@ -135,7 +145,7 @@ async fn wait(engine: &Engine, hash: &str, done: impl Fn(&EngineStatus) -> bool)
     }
 }
 
-fn assert_files(folder: &Folder, excluded: &str) {
+pub(crate) fn assert_files(folder: &Folder, excluded: &str) {
     for (name, bytes) in files() {
         let path = folder.join(NAME).join(name);
         if name == excluded {

@@ -6,6 +6,7 @@
 //! business rules can be tested in isolation.
 
 pub mod activity;
+pub mod builtin_torrents;
 pub mod db;
 pub mod download_clients;
 pub mod downloads;

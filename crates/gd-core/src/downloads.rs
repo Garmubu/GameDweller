@@ -65,6 +65,12 @@ pub struct Download {
     pub created_at: i64,
     pub updated_at: i64,
     pub completed_at: Option<i64>,
+    /// Name of the indexer the release comes from.
+    pub indexer: Option<String>,
+    /// The game of this download is installed.
+    pub installed: bool,
+    /// Given to the integrated client.
+    pub integrated: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -92,6 +98,9 @@ struct Row {
     created_at: i64,
     updated_at: i64,
     completed_at: Option<i64>,
+    indexer: Option<String>,
+    installed: bool,
+    integrated: bool,
 }
 
 impl From<Row> for Download {
@@ -126,6 +135,9 @@ impl From<Row> for Download {
             created_at: row.created_at,
             updated_at: row.updated_at,
             completed_at: row.completed_at,
+            indexer: row.indexer,
+            installed: row.installed,
+            integrated: row.integrated,
         }
     }
 }
@@ -134,8 +146,13 @@ const SELECT: &str = "SELECT d.id, d.release_id, r.title AS release_title, d.gam
      g.title AS game_title, g.images AS game_images, d.client_id, d.client_hash, d.save_path, \
      d.content_path, d.state, d.progress, d.download_speed, d.eta_seconds, d.total_size, \
      d.excluded_files, d.file_findings, d.error, d.protection, d.password_note, d.created_at, \
-     d.updated_at, d.completed_at \
-     FROM downloads d JOIN releases r ON r.id = d.release_id JOIN games g ON g.id = d.game_id";
+     d.updated_at, d.completed_at, \
+     i.name AS indexer, \
+     EXISTS (SELECT 1 FROM installations n WHERE n.game_id = d.game_id) AS installed, \
+     COALESCE(c.kind = 'builtin', 0) AS integrated \
+     FROM downloads d JOIN releases r ON r.id = d.release_id JOIN games g ON g.id = d.game_id \
+     LEFT JOIN indexers i ON i.id = r.indexer_id \
+     LEFT JOIN download_clients c ON c.id = d.client_id";
 
 pub async fn insert(
     db: &Database,

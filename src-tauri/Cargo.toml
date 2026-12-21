@@ -25,6 +25,7 @@ gd-metadata.workspace = true
 gd-indexers.workspace = true
 gd-clients.workspace = true
 gd-security.workspace = true
+gd-torrent.workspace = true
 gd-sandbox.workspace = true
 gd-monitor.workspace = true
 gd-install.workspace = true

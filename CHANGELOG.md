@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Integrated torrent client (beta)**: GameDweller can download by itself, with nothing to
+  install. One download at a time with a queue, sharing limited by ratio or time, SOCKS5
+  proxy, pause, "Download now", and deletion of the shared files of an installed game. The
+  files excluded by the security checks are never written to disk. Downloads stop when
+  GameDweller is closed.
+- A torrent client can be changed while downloads are in progress: they stay with the client
+  they were given to.
 - Search: a title with accents is also searched without them, and damaged release names
   (`Pok&eacute;mon`, `PokÃ©mon`, escaped quotes) are repaired.
 - The UTF-8 names of a `.torrent` file are used when it provides them, and a download folder

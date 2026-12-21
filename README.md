@@ -30,7 +30,8 @@ Download → Test → Install** — with a strong focus on safety:
 2. **Search manually** across the sites you pick from the indexer catalog (the definitions
    published by the Prowlarr project, downloaded and cached by GameDweller), your own
    definitions, or Torznab feeds (Jackett, Prowlarr…).
-3. **Send** the chosen release to your torrent client (qBittorrent, Transmission, Deluge or µTorrent).
+3. **Send** the chosen release to your torrent client (qBittorrent, Transmission, Deluge or µTorrent), or
+   let GameDweller download it with its integrated client (beta).
 4. **Check** the content before and after the download: dangerous file types are excluded
    before the transfer starts; executables are checked for an Authenticode signature,
    packers and anomalies, and scanned by Microsoft Defender when it is the active antivirus.
@@ -79,7 +80,8 @@ language of Windows, and the application updates itself from GitHub releases.
 ### Requirements
 
 - Windows 10 or 11, 64-bit (Home, Pro…)
-- A torrent client with its web interface enabled: [qBittorrent](https://www.qbittorrent.org/)
+- Either the integrated client (beta, nothing to install, downloads stop when GameDweller is
+  closed), or a torrent client with its web interface enabled: [qBittorrent](https://www.qbittorrent.org/)
   4.x or 5.x, [Transmission](https://transmissionbt.com/) 2.40 or later,
   [Deluge](https://deluge-torrent.org/) (WebUi plugin) or µTorrent (Web UI)
 - At least one indexer, picked in the **Indexers** tab: no Jackett or Prowlarr needed
@@ -140,8 +142,7 @@ commands and the rules; Claude Code, Gemini CLI and GitHub Copilot read the same
 ## Roadmap
 
 Not part of 0.1: Discord Rich Presence, detection of updates and DLC on indexers, a default
-firewall rule for games, more torrent clients (Transmission, Deluge) then a built-in torrent
-engine, emulation support, Windows code signing.
+firewall rule for games, emulation support, Windows code signing.
 
 ## License
 

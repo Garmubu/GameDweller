@@ -519,4 +519,4 @@ fn remove_if_there(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

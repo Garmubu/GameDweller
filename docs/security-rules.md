@@ -48,6 +48,17 @@ unnoticed.
   flagged. An archive accompanied only by side files and a note whose name speaks of a
   password labels the release "Protected (probable)" (see below).
 
+With the integrated client, a file left out is never created: a piece covering it and a kept
+file is stored partly in a `.parts` file of the application data, which is not executable and is
+deleted with the torrent. The names of a torrent are made safe for Windows (no `:` stream, no
+`CON`, nothing outside the download folder).
+
+With a SOCKS5 proxy, the integrated client sends everything through it: DHT, local discovery,
+incoming connections and UDP trackers, which would show the address of the user, are turned
+off, host names are resolved by the proxy, and transfers stop when it no longer answers. Its
+account is kept in the Windows Credential Manager. Exchanges with peers are not encrypted
+(`librqbit` does not offer it).
+
 ## Static analysis (after the download)
 
 Authenticode signature (`WinVerifyTrust`), PE analysis (known packer sections, abnormal

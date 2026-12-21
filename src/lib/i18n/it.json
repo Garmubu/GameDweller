@@ -106,7 +106,8 @@
       "invalid_magnet": "Link magnet non valido.",
       "invalid_torrent": "Il file .torrent ricevuto non è valido.",
       "metadata_timeout": "I metadati del magnet non sono stati ricevuti in tempo.",
-      "no_link": "Questa release non ha un link di download."
+      "no_link": "Questa release non ha un link di download.",
+      "not_installed": "Solo i file di un gioco installato possono essere eliminati così."
     },
     "search": {
       "no_indexers": "Nessun indexer attivo: aggiungine nella scheda Indexer.",
@@ -192,6 +193,19 @@
     "uninstall": {
       "refused": "GameDweller non elimina {detail}: è una cartella protetta (sistema, utente, dati o programma di GameDweller, download o cartella dei giochi). Eliminatela voi se necessario, poi usate «Dimentica l'installazione».",
       "confirm_outside": "La cartella {detail} è fuori dalla cartella dei giochi: confermatene l'eliminazione."
+    },
+    "torrent": {
+      "invalid": "Questo file .torrent non è utilizzabile ({detail}).",
+      "magnet": "Questo link magnet non è utilizzabile.",
+      "no_http_tracker": "Questo link magnet non indica alcun tracker HTTP: non può funzionare con un proxy.",
+      "metadata_timeout": "Nessun peer ha inviato in tempo l'elenco dei file del link magnet.",
+      "no_folder": "Scegli la cartella di download del client integrato.",
+      "folder": "GameDweller non può scrivere nella cartella {detail}.",
+      "proxy": "Scrivi l'indirizzo del proxy nel formato host:porta.",
+      "proxy_unreachable": "Impossibile raggiungere il proxy {detail}.",
+      "port_busy": "La porta {detail} è già usata da un altro programma.",
+      "start": "Impossibile avviare il client integrato ({detail}).",
+      "engine": "Il client integrato ha avuto un errore ({detail})."
     }
   },
   "settings": {
@@ -465,14 +479,15 @@
     "resume": "Riprendi"
   },
   "client": {
-    "description": "GameDweller invia le release al tuo client torrent e ne segue l'avanzamento. Scegli il tuo client, attiva la sua interfaccia web, poi prova la connessione.",
+    "description": "GameDweller invia le release al client torrent e ne segue l'avanzamento. Scegli un client e attiva la sua interfaccia web, oppure il client integrato, poi prova.",
     "choose": "Client torrent",
     "current": "Client salvato",
     "help": {
       "qbittorrent": "In qBittorrent: Strumenti › Opzioni › Interfaccia web, spunta «Interfaccia utente web (controllo remoto)», annota la porta e imposta un nome utente e una password.",
       "transmission": "In Transmission: Modifica › Preferenze › Remoto, spunta «Consenti l'accesso remoto» (porta 9091). Nome utente e password sono facoltativi.",
       "deluge": "In Deluge: Preferenze › Plugin, attiva «WebUi» (porta 8112). La password predefinita dell'interfaccia web è «deluge». Attiva anche il plugin «Label» perché i torrent vengano etichettati.",
-      "utorrent": "In µTorrent: Opzioni › Impostazioni › Avanzate › Interfaccia web, spunta «Abilita interfaccia web», imposta un nome utente e una password e spunta «Porta di ascolto alternativa» (8080). La cartella di download si imposta in µTorrent."
+      "utorrent": "In µTorrent: Opzioni › Impostazioni › Avanzate › Interfaccia web, spunta «Abilita interfaccia web», imposta un nome utente e una password e spunta «Porta di ascolto alternativa» (8080). La cartella di download si imposta in µTorrent.",
+      "builtin": "Nessun altro programma da installare: GameDweller scarica da sé. Questo client è in beta: qBittorrent resta la scelta più sicura."
     },
     "url": "Indirizzo dell'interfaccia web",
     "urlHelp": "Indirizzo e porta impostati nel client, per esempio {url}.",
@@ -499,7 +514,23 @@
     "warnings": {
       "deluge_label_plugin": "Plugin «Label» disattivato: i torrent non saranno etichettati (attivalo in Preferenze › Plugin)."
     },
-    "saved": "Client torrent salvato."
+    "saved": "Client torrent salvato.",
+    "elsewhere": "{count, plural, one {# download in corso resta nel client precedente} other {# download in corso restano nel client precedente}}.",
+    "builtin": {
+      "name": "Integrato",
+      "beta": "beta",
+      "noLimit": "Nessun limite",
+      "downloadLimit": "Limite di download (KiB/s)",
+      "uploadLimit": "Limite di upload (KiB/s)",
+      "ratioLimit": "Interrompi la condivisione al rapporto",
+      "seedHours": "Interrompi la condivisione dopo (ore)",
+      "port": "Porta delle connessioni in entrata",
+      "upnp": "Apri la porta automaticamente (UPnP)",
+      "proxy": "Invia i download tramite un proxy SOCKS5 (VPN)",
+      "proxyHelp": "Indirizzo nel formato host:porta; vuoto per la connessione diretta. Con un proxy niente DHT, connessioni in entrata né tracker UDP, e i download si fermano se il proxy non risponde più.",
+      "savePathHelp": "Obbligatoria: i file scaricati vengono scritti qui.",
+      "closedNote": "I download si fermano quando GameDweller viene chiuso."
+    }
   },
   "downloadState": {
     "preparing": "Preparazione",
@@ -512,7 +543,9 @@
     "completed": "Completato",
     "blocked": "Bloccato (sicurezza)",
     "error": "Errore",
-    "missing": "Scomparso"
+    "missing": "Scomparso",
+    "waiting": "In attesa",
+    "seeding": "Condivisione"
   },
   "downloads": {
     "title": "Download",
@@ -535,7 +568,30 @@
     "typeWarning": {
       "update_only": "Questa release contiene solo un aggiornamento: serve il gioco base.",
       "dlc_only": "Questa release contiene solo un DLC: serve il gioco base."
-    }
+    },
+    "rank": "posizione {rank}",
+    "sentAmount": "{size} inviati",
+    "ratio": "Rapporto {ratio}",
+    "peers": "Peer: {connected} / {known}",
+    "details": "Dettagli",
+    "added": "Aggiunto",
+    "completedAt": "Scaricato",
+    "folder": "Cartella",
+    "indexer": "Indicizzatore",
+    "tracker": "Tracker",
+    "private": "Privato",
+    "public": "Pubblico",
+    "action": {
+      "pause": "Metti in pausa",
+      "resume": "Riprendi",
+      "downloadNow": "Scarica ora",
+      "share": "Riprendi la condivisione",
+      "stopSharing": "Interrompi la condivisione"
+    },
+    "deleteShared": "Elimina i file condivisi",
+    "deleteSharedTitle": "Eliminare i file condivisi?",
+    "deleteSharedMessage": "I file scaricati di {title} vengono eliminati e si liberano {size}. Il gioco installato non viene toccato.",
+    "privateReminder": "Tracker privato: il tuo rapporto smetterà di crescere."
   },
   "verdict": {
     "static": {

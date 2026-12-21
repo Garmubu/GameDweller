@@ -273,7 +273,7 @@ async fn after_install(state: &AppState, download: &Download) {
     let Some(hash) = download.client_hash.as_deref() else {
         return;
     };
-    match state.torrent_client().await {
+    match state.client_of(download).await {
         Ok((_, client)) => {
             if let Err(error) = client.remove(hash, delete_files).await {
                 tracing::warn!(%error, "cannot remove the torrent after the installation");
