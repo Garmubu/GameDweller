@@ -372,7 +372,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Garmubu/GameDweller/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/Garmubu/GameDweller/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Garmubu/GameDweller/compare/v0.2.3...v0.2.4
