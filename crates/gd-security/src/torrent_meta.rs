@@ -1,5 +1,7 @@
 //! Reading `.torrent` files (without downloading anything).
 
+use std::path::{Component, Path};
+
 use lava_torrent::bencode::BencodeElem;
 use lava_torrent::torrent::v1::{Dictionary, File, Torrent};
 
@@ -44,13 +46,27 @@ fn file_path(file: &File) -> String {
                     .iter()
                     .all(|part| !matches!(part.as_str(), "." | ".."))
         });
-    let parts = utf8.unwrap_or_else(|| {
-        file.path
-            .components()
-            .map(|component| component.as_os_str().to_string_lossy().into_owned())
-            .collect()
-    });
+    let parts = utf8.unwrap_or_else(|| parts_of(&file.path));
     parts.join("/")
+}
+
+/// The segments of a path as the torrent gave them. Windows reads a name such as `d:e.txt`
+/// as a drive followed by a file: the two are put back together.
+fn parts_of(path: &Path) -> Vec<String> {
+    let mut drive = String::new();
+    let mut parts = Vec::new();
+    for component in path.components() {
+        let text = component.as_os_str().to_string_lossy();
+        match component {
+            Component::Prefix(_) => drive = text.into_owned(),
+            Component::RootDir => {}
+            _ => parts.push(std::mem::take(&mut drive) + &text),
+        }
+    }
+    if !drive.is_empty() {
+        parts.push(drive);
+    }
+    parts
 }
 
 fn name_of(name: &str, info: Option<&Dictionary>) -> String {
