@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Seeds and peers of every download, on the Downloads page and on the page of a game: the number
+  connected, then the number announced by the trackers, such as `3 (120)`. With the integrated
+  client and with qBittorrent, Transmission, Deluge and µTorrent, which also give the upload speed
+  and the ratio.
+- Details of a download: general information, list of the files (with those left out), and trackers
+  with their state and the peers they announce. The passkey of a tracker is never shown.
+
+### Changed
+
+- The Downloads page is one table, as in a torrent client: size, progress, status, seeds, peers,
+  speeds, time left and ratio have their own column, with filters by state, a sort by column that is
+  remembered, the total speeds, the listening port and the space that can be freed. A dash means that
+  the torrent client does not tell the value, or that the torrent does not run.
+- On this page, the cross removes a download, and the bin deletes the shared files of an installed game.
+
 ## [0.3.1] - 2026-12-23
 
 ### Changed
