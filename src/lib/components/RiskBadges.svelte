@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RiskFlag, Severity } from '$lib/api';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
-  import { formatBytes } from '$lib/utils/format';
+  import { messageParams } from '$lib/utils/format';
 
   import Icon from './Icon.svelte';
 
@@ -21,17 +21,7 @@
   };
 
   function message(flag: RiskFlag): string {
-    const params: Record<string, string | number> = {};
-    for (const [key, value] of Object.entries(flag.params ?? {})) {
-      if (typeof value === 'number') {
-        params[key] = key === 'size' || key === 'median' ? formatBytes(value, getLocale()) : value;
-      } else if (typeof value === 'string') {
-        params[key] = value;
-      } else if (Array.isArray(value)) {
-        params[key] = value.join(', ');
-      }
-    }
-    return tOr(`risk.${flag.code}`, flag.code, params);
+    return tOr(`risk.${flag.code}`, flag.code, messageParams(flag.params, getLocale()));
   }
 </script>
 

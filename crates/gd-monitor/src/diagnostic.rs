@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gd_common::files::base_name;
 use serde::Serialize;
 
 use crate::boxfs::{self, BoxFile, PathMapping};
@@ -196,10 +197,6 @@ pub fn is_error_code(code: u32) -> bool {
     code >= 0x8000_0000
 }
 
-fn file_name(path: &str) -> String {
-    path.rsplit(['\\', '/']).next().unwrap_or(path).to_owned()
-}
-
 /// A hang with its duration (`None` while it lasts).
 struct Hang {
     start: i64,
@@ -215,7 +212,7 @@ fn hangs(events: &[GameEvent]) -> Vec<Hang> {
             GameEvent::HangStart { time, pid, image } => list.push(Hang {
                 start: *time,
                 pid: *pid,
-                program: file_name(image),
+                program: base_name(image).to_owned(),
                 end: None,
             }),
             GameEvent::HangEnd { time, pid } => {
@@ -268,7 +265,7 @@ fn crash_reports(monitor: Option<&MonitorOutput>) -> Vec<i64> {
                 .iter()
                 .filter_map(|event| match event {
                     MonitorEvent::ProcessStart { time, image, .. }
-                        if file_name(image).eq_ignore_ascii_case("werfault.exe") =>
+                        if base_name(image).eq_ignore_ascii_case("werfault.exe") =>
                     {
                         Some(*time)
                     }
@@ -325,7 +322,7 @@ fn captures(input: &DiagnosticInput, start: i64) -> Vec<Capture> {
         };
         list.push(Capture {
             reason: dump.reason,
-            program: file_name(&dump.image),
+            program: base_name(&dump.image).to_owned(),
             at_ms: dump.time - start,
             content,
             error,
@@ -347,7 +344,7 @@ fn captures(input: &DiagnosticInput, start: i64) -> Vec<Capture> {
         };
         list.push(Capture {
             reason: DumpReason::Crash,
-            program: file_name(&file.path),
+            program: base_name(&file.path).to_owned(),
             at_ms: 0,
             content,
             error,
@@ -444,7 +441,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     let crash = game_events.iter().find_map(|event| match event {
         GameEvent::Exit {
             time, image, code, ..
-        } if is_error_code(*code) => Some((*time, file_name(image), Some(*code))),
+        } if is_error_code(*code) => Some((*time, base_name(image).to_owned(), Some(*code))),
         _ => None,
     });
     let crash = crash.or_else(|| {
@@ -502,15 +499,19 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         .iter()
         .map(|event| {
             let (kind, program, code) = match event {
-                GameEvent::Exit { image, code, .. } => {
-                    (EventKind::Exit, Some(file_name(image)), Some(*code))
-                }
-                GameEvent::HangStart { image, .. } => {
-                    (EventKind::HangStart, Some(file_name(image)), None)
-                }
+                GameEvent::Exit { image, code, .. } => (
+                    EventKind::Exit,
+                    Some(base_name(image).to_owned()),
+                    Some(*code),
+                ),
+                GameEvent::HangStart { image, .. } => (
+                    EventKind::HangStart,
+                    Some(base_name(image).to_owned()),
+                    None,
+                ),
                 GameEvent::HangEnd { .. } => (EventKind::HangEnd, None, None),
                 GameEvent::NoWindow { image, .. } => {
-                    (EventKind::NoWindow, Some(file_name(image)), None)
+                    (EventKind::NoWindow, Some(base_name(image).to_owned()), None)
                 }
             };
             DiagnosticEvent {
@@ -550,7 +551,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     events.extend(probe.diagnostic.dumps.iter().map(|dump| DiagnosticEvent {
         at_ms: dump.time - start,
         kind: EventKind::Capture,
-        program: Some(file_name(&dump.image)),
+        program: Some(base_name(&dump.image).to_owned()),
         code: None,
         target: None,
     }));

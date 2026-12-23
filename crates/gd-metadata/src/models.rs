@@ -60,15 +60,6 @@ pub enum GameSource {
     Igdb,
 }
 
-impl GameSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            GameSource::Steam => "steam",
-            GameSource::Igdb => "igdb",
-        }
-    }
-}
-
 /// Short description of a game, as shown in search results and featured sections.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

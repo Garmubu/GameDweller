@@ -6,15 +6,14 @@
     definitionsApi,
     type Indexer,
     indexersApi,
-    type IndexerTestResult,
   } from '$lib/api';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { failedTest } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
 
   import DefinitionChips from './DefinitionChips.svelte';
+  import { IndexerFormState } from './formState.svelte';
   import IndexerFormFooter from './IndexerFormFooter.svelte';
   import IndexerOptions from './IndexerOptions.svelte';
   import IndexerTestLine from './IndexerTestLine.svelte';
@@ -47,10 +46,7 @@
   let priority = $state(25);
   let trusted = $state(false);
   let enabled = $state(true);
-  let saving = $state(false);
-  let testing = $state(false);
-  let testResult = $state<IndexerTestResult | null>(null);
-  let error = $state<string | null>(null);
+  const status = new IndexerFormState();
 
   const id = $derived(indexer?.definitionId ?? definitionId);
 
@@ -86,8 +82,7 @@
     priority = indexer?.priority ?? 25;
     trusted = indexer?.trusted ?? false;
     enabled = indexer?.enabled ?? true;
-    testResult = null;
-    error = null;
+    status.reset();
     void load(id);
   });
 
@@ -159,31 +154,15 @@
     };
   }
 
-  async function test() {
-    testing = true;
-    testResult = null;
-    try {
-      testResult = await indexersApi.testCatalogForm(indexer?.id ?? null, form());
-    } catch (err) {
-      testResult = failedTest(err);
-    } finally {
-      testing = false;
-    }
+  function test() {
+    return status.test(() => indexersApi.testCatalogForm(indexer?.id ?? null, form()));
   }
 
-  async function save() {
-    saving = true;
-    error = null;
-    try {
-      const saved = indexer
-        ? await indexersApi.updateCatalog(indexer.id, form())
-        : await indexersApi.addCatalog(form());
-      onsaved(saved);
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      saving = false;
-    }
+  function save() {
+    return status.save(
+      () => (indexer ? indexersApi.updateCatalog(indexer.id, form()) : indexersApi.addCatalog(form())),
+      onsaved,
+    );
   }
 </script>
 
@@ -318,17 +297,17 @@
       </div>
       <IndexerOptions bind:trusted bind:enabled />
 
-      <IndexerTestLine result={testResult} kind="cardigann" />
-      {#if error}
-        <p class="text-sm text-danger">{error}</p>
+      <IndexerTestLine result={status.result} kind="cardigann" />
+      {#if status.error}
+        <p class="text-sm text-danger">{status.error}</p>
       {/if}
     </form>
   {/if}
   {#snippet footer()}
     <IndexerFormFooter
       form="site-form"
-      {testing}
-      {saving}
+      testing={status.testing}
+      saving={status.saving}
       canTest={definition !== null}
       canSave={definition !== null}
       ontest={test}

@@ -3,6 +3,7 @@
   import { installApi, type InstallMode, type InstallPreview } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import LoadingState from '$lib/components/LoadingState.svelte';
   import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
   import VerdictBadge from '$lib/components/security/VerdictBadge.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -73,10 +74,8 @@
 
 <Modal {open} title={t('install.title')} size="max-w-xl" {onclose}>
   <div class="p-5">
-    {#if loadError}
-      <p class="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
-    {:else if !preview}
-      <div class="flex justify-center py-8"><Spinner size={22} /></div>
+    {#if loadError || !preview}
+      <LoadingState error={loadError} />
     {:else}
       <div class="space-y-4 text-sm">
         <dl class="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-2">

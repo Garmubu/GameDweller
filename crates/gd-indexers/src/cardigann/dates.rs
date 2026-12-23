@@ -4,7 +4,7 @@
 //! Dates are Unix timestamps in seconds (UTC). Between filters they travel as RFC 1123 text
 //! with a numeric zone, like in Prowlarr.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use gd_common::time::days_in_month;
 
 const DAY: i64 = 86_400;
 
@@ -33,24 +33,7 @@ const WEEKDAYS: [&str; 7] = [
     "Saturday",
 ];
 
-/// Current Unix time in seconds.
-pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default()
-}
-
 pub use gd_core::time::{civil_from_days, days_from_civil};
-
-fn days_in_month(year: i64, month: i64) -> i64 {
-    match month {
-        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
 
 /// Year of a timestamp.
 pub fn year_of(timestamp: i64) -> i64 {

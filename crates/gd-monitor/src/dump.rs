@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use gd_common::files::base_name;
 use minidump::{
     Minidump, MinidumpException, MinidumpMiscInfo, MinidumpModuleList, MinidumpSystemInfo,
     MinidumpThreadInfoList, MinidumpThreadList, Module, UnifiedMemory,
@@ -244,11 +245,7 @@ pub fn data() -> &'static DiagnosticData {
 
 /// File name of a module path without its extension, lower case.
 fn module_stem(name: &str) -> String {
-    let file = name
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(name)
-        .to_lowercase();
+    let file = base_name(name).to_lowercase();
     match file.rsplit_once('.') {
         Some((stem, _)) if !stem.is_empty() => stem.to_owned(),
         _ => file,
@@ -387,7 +384,7 @@ impl Modules<'_> {
     fn at(&self, address: u64) -> Option<(u64, String)> {
         let module = self.list.module_at_address(address)?;
         let name = module.code_file();
-        let file = name.rsplit(['\\', '/']).next().unwrap_or(&name).to_owned();
+        let file = base_name(&name).to_owned();
         Some((module.base_address(), file))
     }
 

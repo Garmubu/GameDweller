@@ -37,38 +37,14 @@ pub fn safe_join(base: &Path, relative: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Lists the files of a folder recursively with their size, skipping `excluded` paths.
-pub fn list_tree(root: &Path, excluded: &[PathBuf]) -> Vec<(PathBuf, u64)> {
-    let mut files = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if is_excluded(&path, excluded) {
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if file_type.is_dir() {
-                stack.push(path);
-            } else if file_type.is_file() {
-                let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-                files.push((path, size));
-            }
-        }
-    }
-    files.sort();
-    files
-}
-
-/// Lists the files of a folder down to `max_depth` folder levels, with their depth (0 for
-/// the files of `root`), shallowest first, skipping `excluded` paths.
-pub fn list_files(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Vec<(PathBuf, usize)> {
-    let mut found = Vec::new();
+/// Walks a folder down to `max_depth` folder levels, skipping `excluded` paths, and gives
+/// each file with its depth (0 for the files of `root`). Unreadable entries are skipped.
+fn walk(
+    root: &Path,
+    max_depth: usize,
+    excluded: &[PathBuf],
+    mut file: impl FnMut(&fs::DirEntry, PathBuf, usize),
+) {
     let mut stack = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -85,10 +61,29 @@ pub fn list_files(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Vec<(P
             if file_type.is_dir() && depth < max_depth {
                 stack.push((path, depth + 1));
             } else if file_type.is_file() {
-                found.push((path, depth));
+                file(&entry, path, depth);
             }
         }
     }
+}
+
+/// Lists the files of a folder recursively with their size, skipping `excluded` paths.
+pub fn list_tree(root: &Path, excluded: &[PathBuf]) -> Vec<(PathBuf, u64)> {
+    let mut files = Vec::new();
+    walk(root, usize::MAX, excluded, |entry, path, _| {
+        files.push((path, entry.metadata().map(|meta| meta.len()).unwrap_or(0)));
+    });
+    files.sort();
+    files
+}
+
+/// Lists the files of a folder down to `max_depth` folder levels, with their depth,
+/// shallowest first, skipping `excluded` paths.
+pub fn list_files(root: &Path, max_depth: usize, excluded: &[PathBuf]) -> Vec<(PathBuf, usize)> {
+    let mut found = Vec::new();
+    walk(root, max_depth, excluded, |_, path, depth| {
+        found.push((path, depth))
+    });
     found.sort_by(|a, b| Ord::cmp(&(a.1, a.0.as_os_str()), &(b.1, b.0.as_os_str())));
     found
 }

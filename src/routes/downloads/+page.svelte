@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { resolve } from '$app/paths';
@@ -10,6 +9,7 @@
     type Download,
     downloadsApi,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import DownloadItem from '$lib/components/DownloadItem.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -97,16 +97,16 @@
   onMount(() => {
     void load().then(refresh);
     const timer = setInterval(() => void refresh(), 2000);
-    const unlisten = listen<Download[] | null>('downloads-changed', (event) => {
-      if (Array.isArray(event.payload)) {
-        downloads = event.payload;
+    const unlisten = onEvent('downloads-changed', (list) => {
+      if (list) {
+        downloads = list;
       } else {
         void load();
       }
     });
     return () => {
       clearInterval(timer);
-      void unlisten.then((stop) => stop());
+      unlisten();
     };
   });
 </script>

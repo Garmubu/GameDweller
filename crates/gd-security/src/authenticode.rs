@@ -26,21 +26,6 @@ pub enum SignatureStatus {
     NotChecked,
 }
 
-impl SignatureStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SignatureStatus::Valid => "valid",
-            SignatureStatus::Unsigned => "unsigned",
-            SignatureStatus::Tampered => "tampered",
-            SignatureStatus::Revoked => "revoked",
-            SignatureStatus::Untrusted => "untrusted",
-            SignatureStatus::Expired => "expired",
-            SignatureStatus::Error => "error",
-            SignatureStatus::NotChecked => "not_checked",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignatureInfo {

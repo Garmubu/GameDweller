@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
 use std::sync::OnceLock;
 
+use gd_common::files::base_name;
 use gd_common::win::path_in_folder;
 use serde::Serialize;
 use serde_json::json;
@@ -182,10 +183,6 @@ pub fn is_private_address(address: &str) -> bool {
     }
 }
 
-fn file_name(path: &str) -> &str {
-    path.rsplit(['\\', '/']).next().unwrap_or(path)
-}
-
 /// Program of the network activity.
 fn role(path: &str, game_folders: &[String]) -> NetworkRole {
     let lower = path.to_lowercase();
@@ -194,7 +191,7 @@ fn role(path: &str, game_folders: &[String]) -> NetworkRole {
         .any(|folder| path_in_folder(&lower, folder))
     {
         NetworkRole::Game
-    } else if SYSTEM_TOOLS.contains(&file_name(&lower)) {
+    } else if SYSTEM_TOOLS.contains(&base_name(&lower)) {
         NetworkRole::SystemTool
     } else if lower.contains(r"\temp\") || lower.contains(r"\appdata\") {
         NetworkRole::TempProgram
@@ -253,7 +250,7 @@ impl Programs {
         }
         let paths = self
             .by_name
-            .entry(file_name(path).to_lowercase())
+            .entry(base_name(path).to_lowercase())
             .or_default();
         if !paths.iter().any(|known| known.eq_ignore_ascii_case(path)) {
             paths.push(path.to_owned());
@@ -265,7 +262,7 @@ impl Programs {
         let parent = self.parents.get(&pid)?;
         self.by_pid
             .get(parent)
-            .map(|path| file_name(path).to_owned())
+            .map(|path| base_name(path).to_owned())
     }
 
     /// Full path of a program known by its file name, preferring the game folder.
@@ -354,7 +351,7 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
             port: seen.port,
         };
         let entry = grouped.entry(key).or_insert_with(|| NetworkAttempt {
-            process: file_name(&seen.path).to_owned(),
+            process: base_name(&seen.path).to_owned(),
             role: role(&seen.path, input.game_folders),
             parent: seen.parent,
             indicator: (seen.kind == NetworkKind::Dns)
@@ -471,7 +468,7 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
         observation.code = Some(message.code);
         observation.data = message.text.to_lowercase();
         if let Some((_, path)) = blocked_messages.iter().find(|(i, _)| *i == index) {
-            observation.image = file_name(path).to_lowercase();
+            observation.image = base_name(path).to_lowercase();
             observation.tags = vec![role(path, input.game_folders).tag().to_owned()];
         }
         observations.push(observation);
@@ -561,7 +558,7 @@ fn network_then_execute(
         .filter(|path| EXECUTABLE_EXTENSIONS.iter().any(|ext| path.ends_with(ext)))
         .filter(|path| role(path, input.game_folders) != NetworkRole::Game)
         .filter(|path| {
-            let name = file_name(path);
+            let name = base_name(path);
             !REDISTRIBUTABLES.iter().any(|redist| name.contains(redist))
         })
         .collect();
@@ -595,7 +592,7 @@ fn network_then_execute(
                 "commandLine": command_line,
             }),
         );
-        observation.image = file_name(executed).to_owned();
+        observation.image = base_name(executed).to_owned();
         observation.path = executed.clone();
         observation.tags = vec!["then_execute".to_owned()];
         Some(observation)
@@ -619,7 +616,7 @@ mod tests {
             time,
             pid,
             parent_pid: 1,
-            image: file_name(path).to_owned(),
+            image: base_name(path).to_owned(),
             command_line: format!("\"{path}\""),
         }
     }

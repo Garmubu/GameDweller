@@ -345,7 +345,7 @@ export interface Indexer {
   updatedAt: number;
 }
 
-export interface IndexerInput {
+interface IndexerInput {
   name: string;
   url: string;
   categories: number[];
@@ -665,7 +665,7 @@ export interface Detection {
   evidence: Record<string, unknown> | null;
 }
 
-export type SignatureStatus =
+type SignatureStatus =
   | 'valid'
   | 'unsigned'
   | 'tampered'
@@ -731,7 +731,7 @@ export type InstallerKind =
 
 export type InstallMode = 'silent' | 'interactive';
 
-export type InstallPhase =
+type InstallPhase =
   | 'preparing'
   | 'extracting'
   | 'mounting'
@@ -850,8 +850,8 @@ export interface GameRunning {
 
 // ----- Sandboxie -----
 
-export type SandboxieEdition = 'classic' | 'plus';
-export type SandboxieService = 'running' | 'starting' | 'stopped' | 'missing' | 'unknown';
+type SandboxieEdition = 'classic' | 'plus';
+type SandboxieService = 'running' | 'starting' | 'stopped' | 'missing' | 'unknown';
 
 export interface SandboxieStatus {
   installed: boolean;
@@ -946,7 +946,7 @@ export interface ProbeFile {
   size: number;
 }
 
-export interface ProbeError {
+interface ProbeError {
   code: string;
   message: string;
   path?: string | null;
@@ -983,7 +983,7 @@ export interface StackFrame {
   function?: string;
 }
 
-export interface CaptureThread {
+interface CaptureThread {
   id: number;
   main: boolean;
   cpuMs: number;
@@ -1040,7 +1040,7 @@ export interface Diagnostic {
   logs: LogExtract[];
 }
 
-export type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
+type RunEndReason = 'duration_elapsed' | 'all_processes_exited' | 'finish_requested';
 
 export type RegistryCategory =
   | 'autostart'

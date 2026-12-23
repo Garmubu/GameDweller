@@ -1,6 +1,6 @@
 import type { BuiltinState, BuiltinTorrent, Download, DownloadState } from '$lib/api';
 
-export type ShownState = DownloadState | BuiltinState;
+type ShownState = DownloadState | BuiltinState;
 
 /** Download states that the torrent client cannot tell. */
 const OWN_STATES: readonly DownloadState[] = ['preparing', 'blocked', 'missing'];

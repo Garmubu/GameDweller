@@ -92,12 +92,6 @@ pub fn join_remote(dir: &str, name: &str) -> String {
     format!("{}{separator}{name}", dir.trim_end_matches(['/', '\\']))
 }
 
-/// Last element of a path, in either syntax.
-pub fn base_name(path: &str) -> &str {
-    let path = path.trim_end_matches(['/', '\\']);
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
-}
-
 /// Standard base64 (with padding), used to send `.torrent` files in JSON.
 pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -142,8 +136,6 @@ mod tests {
         );
         assert_eq!(join_remote("/data/torrents", "Game"), "/data/torrents/Game");
         assert_eq!(join_remote("", "Game"), "Game");
-        assert_eq!(base_name("D:\\Downloads\\Game\\"), "Game");
-        assert_eq!(base_name("/data/Game"), "Game");
     }
 
     #[test]

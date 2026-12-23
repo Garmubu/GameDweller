@@ -316,49 +316,15 @@ pub async fn delete(db: &Database, id: i64) -> CoreResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::download_clients;
-    use crate::games::{self, NewGame};
-    use crate::releases::{self, NewRelease};
+    use crate::test_support::{database_with_game, game, release_and_client};
     use serde_json::json;
 
     async fn setup() -> (Database, i64, i64, i64) {
-        let db = Database::in_memory().await.unwrap();
-        let game = games::insert(
-            &db,
-            &NewGame {
-                steam_appid: Some(1),
-                title: "Game".into(),
-                images: crate::games::GameImages {
-                    cover: Some("https://cover".into()),
-                    ..Default::default()
-                },
-                ..NewGame::default()
-            },
-        )
-        .await
-        .unwrap();
-        let release = releases::save_search_results(
-            &db,
-            game.id,
-            &[NewRelease {
-                guid: "g".into(),
-                title: "Game-GRP".into(),
-                ..NewRelease::default()
-            }],
-        )
-        .await
-        .unwrap();
-        let client = download_clients::save_default(
-            &db,
-            &download_clients::ClientInput {
-                kind: "qbittorrent".into(),
-                url: "http://localhost:8080".into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-        (db, game.id, release[0].id, client.id)
+        let mut new = game(1, "Game");
+        new.images.cover = Some("https://cover".into());
+        let (db, game_id) = database_with_game(&new).await;
+        let (release_id, client_id) = release_and_client(&db, game_id, "Game-GRP").await;
+        (db, game_id, release_id, client_id)
     }
 
     #[tokio::test]

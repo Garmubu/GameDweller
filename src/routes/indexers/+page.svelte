@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { type Indexer, indexersApi, type IndexerStatus, type IndexerTestResult } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import IndexerDialogs from '$lib/components/indexers/IndexerDialogs.svelte';
+  import IndexerTestLine from '$lib/components/indexers/IndexerTestLine.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import Toggle from '$lib/components/Toggle.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
-  import { configuredDefinitions, failedTest, testSentence } from '$lib/utils/catalog';
+  import { configuredDefinitions, failedTest } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
   import { SUGGESTED_SITES } from '$lib/utils/setup';
 
@@ -111,10 +112,7 @@
 
   onMount(() => {
     void load();
-    const unlisten = listen('indexers-changed', () => void load());
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
+    return onEvent('indexers-changed', () => void load());
   });
 </script>
 
@@ -188,12 +186,7 @@
                     </button>
                   </p>
                 {/if}
-                {#if result}
-                  <p class={['mt-1 flex items-center gap-1 text-xs', result.ok ? 'text-success' : 'text-danger']}>
-                    <Icon name={result.ok ? 'check' : 'alert'} size={12} />
-                    {testSentence(indexer.kind, result)}
-                  </p>
-                {/if}
+                <IndexerTestLine result={result ?? null} kind={indexer.kind} compact class="mt-1" />
               </td>
               <td class="max-w-72 truncate px-4 py-3 font-mono text-xs text-muted" title={indexer.url}>
                 {address(indexer)}

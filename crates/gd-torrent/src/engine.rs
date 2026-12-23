@@ -147,12 +147,9 @@ impl Engine {
         })
     }
 
-    pub fn config(&self) -> &EngineConfig {
-        &self.config
-    }
-
     /// Port of incoming connections, when the engine listens.
-    pub fn port(&self) -> Option<u16> {
+    #[cfg(test)]
+    pub(crate) fn port(&self) -> Option<u16> {
         self.session.listen_addr().map(|address| address.port())
     }
 

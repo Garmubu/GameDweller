@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use gd_common::text::decode_log;
 use gd_monitor::boxfs::{self, PathMapping};
 use gd_monitor::diagnostic::{NetworkLink, Outcome};
 use gd_monitor::model::{MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
@@ -507,7 +508,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let messages = std::fs::read(&log_path)
         .map(|bytes| {
             boxfs::parse_log(
-                &boxfs::decode_log(&bytes),
+                &decode_log(&bytes),
                 BOX_NAME,
                 gd_common::win::local_offset_ms(),
             )

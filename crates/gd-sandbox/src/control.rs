@@ -2,8 +2,10 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::time::{Duration, Instant};
+
+use gd_common::win::quiet_command;
 
 use crate::config::{BoxConfig, is_gamedweller_box, is_valid_box_name};
 use crate::error::{Result, SandboxError};
@@ -48,21 +50,6 @@ pub fn parse_pid_list(output: &str) -> Vec<u32> {
         .filter_map(|line| line.parse::<u32>().ok())
         .take(count)
         .collect()
-}
-
-#[cfg(windows)]
-fn command(program: &Path) -> Command {
-    use std::os::windows::process::CommandExt;
-    /// `CREATE_NO_WINDOW`.
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = Command::new(program);
-    command.creation_flags(CREATE_NO_WINDOW);
-    command
-}
-
-#[cfg(not(windows))]
-fn command(program: &Path) -> Command {
-    Command::new(program)
 }
 
 /// Waits for a child process with a time limit, collecting its output.
@@ -115,7 +102,7 @@ impl Sandboxie {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let child = command(program)
+        let child = quiet_command(program)
             .args(arguments)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -211,7 +198,7 @@ impl Sandboxie {
     ) -> Result<Child> {
         Self::check_name(name)?;
         let start = self.start_exe();
-        let mut command = command(&start);
+        let mut command = quiet_command(&start);
         command.arg(format!("/box:{name}")).arg("/silent");
         if options.wait {
             command.arg("/wait");
@@ -280,12 +267,6 @@ impl Sandboxie {
         let removed = self.sbieini(&["set", name, "*", ""]);
         cleanup_box_folders(content_root, Some(name));
         removed.map(|_| ())
-    }
-
-    /// Asks Sandboxie to reload its configuration.
-    pub fn reload(&self) -> Result<()> {
-        self.run(&self.start_exe(), ["/reload"], COMMAND_TIMEOUT)?;
-        Ok(())
     }
 
     /// Boxes created by GameDweller that are still configured (left by an interrupted

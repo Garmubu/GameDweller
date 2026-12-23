@@ -3,7 +3,6 @@
 
   import { onMount, type Snippet } from 'svelte';
 
-  import { listen } from '@tauri-apps/api/event';
 
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -18,6 +17,7 @@
   import { notify } from '$lib/stores/toasts.svelte';
   import { requestSearchFocus } from '$lib/stores/ui.svelte';
   import { ACTIVE_DOWNLOAD_STATES, type Download, downloadsApi } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import { checkForUpdate } from '$lib/utils/updates';
 
   interface Props {
@@ -54,8 +54,7 @@
   }
 
   onMount(() => {
-    const unlistenReleased = listen<{ id: number; title: string }>('game-released', (event) => {
-      const { id, title } = event.payload;
+    const unlistenReleased = onEvent('game-released', ({ id, title }) => {
       notify('success', t('game.released', { title }), {
         durationMs: 0,
         action: {
@@ -64,9 +63,9 @@
         },
       });
     });
-    const unlisten = listen<Download[] | null>('downloads-changed', (event) => {
-      if (Array.isArray(event.payload)) {
-        countActive(event.payload);
+    const unlisten = onEvent('downloads-changed', (list) => {
+      if (list) {
+        countActive(list);
       } else {
         void downloadsApi.list().then(countActive).catch(() => {});
       }
@@ -93,8 +92,8 @@
     const stopTracking = trackInstallations();
     const stopTests = trackTests();
     return () => {
-      void unlisten.then((stop) => stop());
-      void unlistenReleased.then((stop) => stop());
+      unlisten();
+      unlistenReleased();
       stopTracking();
       stopTests();
     };

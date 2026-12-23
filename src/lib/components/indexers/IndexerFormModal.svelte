@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { type Indexer, type IndexerForm, indexersApi, type IndexerTestResult } from '$lib/api';
+  import { type Indexer, type IndexerForm, indexersApi } from '$lib/api';
   import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { failedTest } from '$lib/utils/catalog';
-  import { errorMessage } from '$lib/utils/errors';
 
+  import { IndexerFormState } from './formState.svelte';
   import IndexerFormFooter from './IndexerFormFooter.svelte';
   import IndexerOptions from './IndexerOptions.svelte';
   import IndexerTestLine from './IndexerTestLine.svelte';
@@ -27,10 +26,7 @@
   let trusted = $state(false);
   let privateTracker = $state(false);
   let enabled = $state(true);
-  let saving = $state(false);
-  let testing = $state(false);
-  let testResult = $state<IndexerTestResult | null>(null);
-  let error = $state<string | null>(null);
+  const status = new IndexerFormState();
 
   const imported = $derived(indexer?.source === 'prowlarr');
 
@@ -44,8 +40,7 @@
     trusted = indexer?.trusted ?? false;
     privateTracker = indexer?.private ?? false;
     enabled = indexer?.enabled ?? true;
-    testResult = null;
-    error = null;
+    status.reset();
   });
 
   function parseCategories(value: string): number[] {
@@ -68,29 +63,12 @@
     };
   }
 
-  async function test() {
-    testing = true;
-    testResult = null;
-    try {
-      testResult = await indexersApi.testForm(indexer?.id ?? null, url, apiKey.trim() || null);
-    } catch (err) {
-      testResult = failedTest(err);
-    } finally {
-      testing = false;
-    }
+  function test() {
+    return status.test(() => indexersApi.testForm(indexer?.id ?? null, url, apiKey.trim() || null));
   }
 
-  async function save() {
-    saving = true;
-    error = null;
-    try {
-      const saved = indexer ? await indexersApi.update(indexer.id, form()) : await indexersApi.add(form());
-      onsaved(saved);
-    } catch (err) {
-      error = errorMessage(err);
-    } finally {
-      saving = false;
-    }
+  function save() {
+    return status.save(() => (indexer ? indexersApi.update(indexer.id, form()) : indexersApi.add(form())), onsaved);
   }
 </script>
 
@@ -151,16 +129,16 @@
     </label>
     <IndexerOptions bind:trusted bind:enabled />
 
-    <IndexerTestLine result={testResult} kind="torznab" />
-    {#if error}
-      <p class="text-sm text-danger">{error}</p>
+    <IndexerTestLine result={status.result} kind="torznab" />
+    {#if status.error}
+      <p class="text-sm text-danger">{status.error}</p>
     {/if}
   </form>
   {#snippet footer()}
     <IndexerFormFooter
       form="indexer-form"
-      {testing}
-      {saving}
+      testing={status.testing}
+      saving={status.saving}
       canTest={url.trim() !== ''}
       ontest={test}
       oncancel={onclose}

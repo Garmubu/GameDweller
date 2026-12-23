@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { listen } from '@tauri-apps/api/event';
 
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -14,8 +13,8 @@
     libraryApi,
     sandboxApi,
     type SandboxieView,
-    type ScanReport,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import IndexerDialogs from '$lib/components/indexers/IndexerDialogs.svelte';
@@ -162,10 +161,9 @@
 
   /** Reports the analysis started at the end of the assistant once it is done. */
   function followScan() {
-    const stop = listen<ScanReport>('scan-changed', (event) => {
-      const report = event.payload;
+    const stop = onEvent('scan-changed', (report) => {
       if (report.running) return;
-      void stop.then((unlisten) => unlisten());
+      stop();
       if (report.added.length + report.unknown.length > 0) {
         notify('info', t('setup.done.scan', { added: report.added.length, unknown: report.unknown.length }), {
           durationMs: 0,
@@ -199,10 +197,7 @@
 
   onMount(() => {
     void loadCatalog();
-    const unlisten = listen('sandboxie-changed', () => void loadSandboxie());
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
+    return onEvent('sandboxie-changed', () => void loadSandboxie());
   });
 </script>
 

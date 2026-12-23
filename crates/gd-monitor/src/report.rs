@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
+use gd_common::files::base_name;
 use gd_security::verdict::{Detection, Verdict};
 use serde::Serialize;
 use serde_json::json;
@@ -190,8 +191,7 @@ const MAX_PROCESSES: usize = 100;
 /// Whether a program is the probe or a Sandboxie helper (full path or file name).
 pub fn is_helper(image: &str) -> bool {
     let lower = image.to_lowercase();
-    let name = lower.rsplit(['\\', '/']).next().unwrap_or(&lower);
-    HELPER_IMAGES.contains(&name)
+    HELPER_IMAGES.contains(&base_name(&lower))
 }
 
 /// Full path of the program of a command line when it is given (`"C:\x\a.exe" -s`).

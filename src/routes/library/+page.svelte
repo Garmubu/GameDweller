@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { goto } from '$app/navigation';
@@ -12,6 +11,7 @@
     type LibraryQuery,
     type LibrarySort,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import Cover from '$lib/components/Cover.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import GameCard from '$lib/components/GameCard.svelte';
@@ -24,7 +24,7 @@
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { appState } from '$lib/stores/settings.svelte';
   import { cardGrid } from '$lib/utils/cards';
-  import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
+  import { formatDateTime, releaseLabel } from '$lib/utils/format';
   import { readPreference, writePreference } from '$lib/utils/preferences';
   import { errorMessage } from '$lib/utils/errors';
 
@@ -85,19 +85,9 @@
     void goto(resolve('/library/[id]', { id: String(game.id) }));
   }
 
-  function releaseLabel(game: Game): string {
-    if (game.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(game.releaseDate)) {
-      return formatReleaseDate(game.releaseDate, getLocale());
-    }
-    return game.releaseDateLabel ?? '—';
-  }
-
   onMount(() => {
     void load();
-    const unlisten = listen('library-changed', () => void load());
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
+    return onEvent('library-changed', () => void load());
   });
 </script>
 
@@ -254,7 +244,7 @@
                   <InstallBadges install={game.install} />
                 </span>
               </td>
-              <td class="px-4 py-2 text-muted">{releaseLabel(game)}</td>
+              <td class="px-4 py-2 text-muted">{releaseLabel(game.releaseDate, game.releaseDateLabel, getLocale())}</td>
               <td class="px-4 py-2 text-muted">{formatDateTime(game.addedAt, getLocale())}</td>
             </tr>
           {/each}

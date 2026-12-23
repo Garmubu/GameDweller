@@ -22,6 +22,8 @@ pub mod releases;
 pub mod secrets;
 pub mod security_reports;
 pub mod settings;
+#[cfg(test)]
+mod test_support;
 pub mod time;
 
 pub use db::Database;

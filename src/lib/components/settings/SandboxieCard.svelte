@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { sandboxApi, type SandboxieView } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import Icon from '$lib/components/Icon.svelte';
+  import LoadingState from '$lib/components/LoadingState.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -41,10 +42,7 @@
 
   onMount(() => {
     void load();
-    const unlisten = listen('sandboxie-changed', () => void load());
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
+    return onEvent('sandboxie-changed', () => void load());
   });
 
   const status = $derived(view?.status ?? null);
@@ -62,10 +60,8 @@
     </button>
   </div>
 
-  {#if loadError}
-    <p class="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
-  {:else if !status}
-    <div class="flex justify-center py-4"><Spinner size={18} /></div>
+  {#if loadError || !status}
+    <LoadingState error={loadError} />
   {:else if status.installed}
     <dl class="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-2 text-sm">
       <dt class="text-muted">{t('settings.security.sandboxie.state')}</dt>

@@ -29,3 +29,10 @@ pub const GAME_RELEASED: &str = "game-released";
 
 /// The analysis of the games folder started or finished (payload: the report).
 pub const SCAN_CHANGED: &str = "scan-changed";
+
+/// The state of the sandbox tests changed. Payload: list of
+/// [`crate::testing::TestStatus`].
+pub const TESTS_CHANGED: &str = "tests-changed";
+
+/// The Sandboxie status may have changed.
+pub const SANDBOXIE_CHANGED: &str = "sandboxie-changed";

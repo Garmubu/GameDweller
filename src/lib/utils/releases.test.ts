@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { Release } from '$lib/api';
 
-import { compareVersions, isLowRelevance, isProtected, riskLevel, sortReleases } from './releases';
+import {
+  compareVersions,
+  isLowRelevance,
+  isPartialRelease,
+  isProtected,
+  riskLevel,
+  sortReleases,
+} from './releases';
 
 function release(overrides: Partial<Release>): Release {
   return {
@@ -103,5 +110,13 @@ describe('protected releases', () => {
     expect(sortReleases(releases, 'seeders', true).map((r) => r.id)).toEqual([3, 2, 1]);
     expect(isProtected(locked)).toBe(true);
     expect(isProtected(open)).toBe(false);
+  });
+});
+
+describe('isPartialRelease', () => {
+  it('spots an update or a DLC without the game', () => {
+    expect(isPartialRelease(release({ releaseType: 'update_only' }))).toBe(true);
+    expect(isPartialRelease(release({ releaseType: 'dlc_only' }))).toBe(true);
+    expect(isPartialRelease(release({}))).toBe(false);
   });
 });

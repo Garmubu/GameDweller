@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { listen } from '@tauri-apps/api/event';
 
   import {
     type AfterInstall,
@@ -10,6 +9,7 @@
     type ScanReport,
     type UnknownFolder,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import AssociateFolderDialog from '$lib/components/games/AssociateFolderDialog.svelte';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -63,12 +63,7 @@
 
   onMount(() => {
     void libraryApi.scanReport().then((value) => (report = value)).catch(() => {});
-    const unlisten = listen<ScanReport>('scan-changed', (event) => {
-      report = event.payload;
-    });
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
+    return onEvent('scan-changed', (value) => (report = value));
   });
 </script>
 

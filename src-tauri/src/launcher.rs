@@ -72,8 +72,8 @@ pub fn executable_path(install_path: &str, executable: &str) -> PathBuf {
 mod imp {
     use std::path::Path;
 
-    use gd_common::win::{start_elevated, wide};
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
+    use gd_common::win::{OwnedHandle, start_elevated, wide};
+    use windows::Win32::Foundation::{ERROR_ELEVATION_REQUIRED, WAIT_TIMEOUT};
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
         JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -86,24 +86,10 @@ mod imp {
     };
     use windows::core::{HRESULT, PCWSTR, PWSTR};
 
-    /// `ERROR_ELEVATION_REQUIRED`.
-    const ELEVATION_REQUIRED: u32 = 740;
-
-    struct Owned(HANDLE);
-
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                // SAFETY: the handle is owned and closed once.
-                let _ = unsafe { CloseHandle(self.0) };
-            }
-        }
-    }
-
     /// A started game: its main process and the Job object holding its process tree.
     pub struct Tracked {
-        process: Owned,
-        job: Option<Owned>,
+        process: OwnedHandle,
+        job: Option<OwnedHandle>,
     }
 
     impl Tracked {
@@ -129,9 +115,9 @@ mod imp {
         }
     }
 
-    fn create_job() -> Option<Owned> {
+    fn create_job() -> Option<OwnedHandle> {
         // SAFETY: no security attributes, unnamed job.
-        let job = Owned(unsafe { CreateJobObjectW(None, PCWSTR::null()) }.ok()?);
+        let job = OwnedHandle(unsafe { CreateJobObjectW(None, PCWSTR::null()) }.ok()?);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         // Programs may still start processes outside of the job explicitly; without this
         // flag such games would fail to start.
@@ -151,7 +137,7 @@ mod imp {
         Some(job)
     }
 
-    fn attach(job: Option<Owned>, process: &Owned) -> Option<Owned> {
+    fn attach(job: Option<OwnedHandle>, process: &OwnedHandle) -> Option<OwnedHandle> {
         let job = job?;
         // SAFETY: valid job and process handles.
         match unsafe { AssignProcessToJobObject(job.0, process.0) } {
@@ -195,14 +181,14 @@ mod imp {
         };
         match created {
             Ok(()) => {
-                let process = Owned(info.hProcess);
-                let thread = Owned(info.hThread);
+                let process = OwnedHandle(info.hProcess);
+                let thread = OwnedHandle(info.hThread);
                 let job = attach(create_job(), &process);
                 // SAFETY: the thread handle comes from CreateProcessW.
                 unsafe { ResumeThread(thread.0) };
                 Ok(Tracked { process, job })
             }
-            Err(error) if error.code() == HRESULT::from_win32(ELEVATION_REQUIRED) => {
+            Err(error) if error.code() == HRESULT::from_win32(ERROR_ELEVATION_REQUIRED.0) => {
                 spawn_elevated(exe, arguments, directory)
             }
             Err(error) => Err(error.message()),
@@ -215,7 +201,7 @@ mod imp {
         directory: &Path,
     ) -> Result<Tracked, String> {
         let process = start_elevated(exe, arguments.unwrap_or_default(), Some(directory), true)
-            .map(Owned)
+            .map(OwnedHandle)
             .map_err(|error| error.to_string())?;
         let job = attach(create_job(), &process);
         Ok(Tracked { process, job })

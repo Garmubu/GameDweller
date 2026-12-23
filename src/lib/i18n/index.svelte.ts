@@ -7,7 +7,6 @@ import es from './es.json';
 import fr from './fr.json';
 import italian from './it.json';
 
-export type { Locale };
 
 const dictionaries: Record<Locale, Dictionary> = { fr, en, es, it: italian, de };
 

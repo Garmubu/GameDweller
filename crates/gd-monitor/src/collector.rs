@@ -142,9 +142,9 @@ mod imp {
     use ferrisetw::schema_locator::SchemaLocator;
     use ferrisetw::trace::{KernelTrace, UserTrace};
     use gd_common::sync::lock;
-    use gd_common::win::process_image;
+    use gd_common::win::{OwnedHandle, process_image};
     use gd_sandbox::api::{MonitorRead, SbieApi};
-    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+    use windows::Win32::Foundation::FILETIME;
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -167,27 +167,18 @@ mod imp {
     /// Monitor entries read at most in one go.
     const MONITOR_BATCH: usize = 1_000;
 
-    struct Process(HANDLE);
-
-    impl Drop for Process {
-        fn drop(&mut self) {
-            // SAFETY: the handle was opened by `open_process`.
-            let _ = unsafe { CloseHandle(self.0) };
-        }
-    }
-
-    fn open_process(pid: u32) -> Option<Process> {
+    fn open_process(pid: u32) -> Option<OwnedHandle> {
         // SAFETY: read-only query access.
         unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
             .ok()
-            .map(Process)
+            .map(OwnedHandle)
     }
 
     fn filetime_ms(time: &FILETIME) -> u64 {
         ((u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)) / 10_000
     }
 
-    fn cpu_and_memory(process: &Process) -> Option<(u64, u64)> {
+    fn cpu_and_memory(process: &OwnedHandle) -> Option<(u64, u64)> {
         let (mut creation, mut exit, mut kernel, mut user) = (
             FILETIME::default(),
             FILETIME::default(),

@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+use gd_common::text::compact;
 use gd_security::verdict::Detection;
 use serde::{Deserialize, Serialize};
 
@@ -170,13 +171,6 @@ pub struct RegistrySummary {
     pub background: usize,
     pub notable: usize,
     pub entries: Vec<RegistryChange>,
-}
-
-fn compact(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
 }
 
 /// Key of the settings of the game: `HKCU\Software\<publisher or game>\…` whose first or

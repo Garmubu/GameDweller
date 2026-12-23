@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use gd_common::sync::lock;
+use gd_common::text::decode_log;
 use gd_common::win::process_image;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
@@ -26,9 +27,6 @@ use crate::elevate::{ElevateError, ElevatedProcess};
 use crate::error::{CommandError, CommandResult};
 use crate::events;
 use crate::state::AppState;
-
-/// Event with the state of the tests (payload: [`TestStatus`] list).
-pub const TESTS_CHANGED: &str = "tests-changed";
 
 /// Margin added to the planned duration of the probe.
 const PROBE_MARGIN: Duration = Duration::from_secs(180);
@@ -159,7 +157,7 @@ impl TestQueue {
 
 fn emit_statuses(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let _ = app.emit(TESTS_CHANGED, state.tests.snapshot());
+    let _ = app.emit(events::TESTS_CHANGED, state.tests.snapshot());
 }
 
 /// The probe: bundled resource, or next to the application in development builds.
@@ -762,7 +760,7 @@ async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
     let messages = std::fs::read(plan.test_dir.join("sandboxie.log"))
         .map(|bytes| {
             boxfs::parse_log(
-                &boxfs::decode_log(&bytes),
+                &decode_log(&bytes),
                 &plan.box_name,
                 gd_common::win::local_offset_ms(),
             )

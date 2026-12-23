@@ -62,14 +62,6 @@ impl MultiFile {
             length: start,
         })
     }
-
-    pub fn len(&self) -> u64 {
-        self.length
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.length == 0
-    }
 }
 
 impl Read for MultiFile {
@@ -375,7 +367,7 @@ mod tests {
         let volumes = split_volumes(&dir.join("data.7z.001"));
         assert_eq!(volumes.len(), 3);
         let mut reader = MultiFile::open(&volumes).unwrap();
-        assert_eq!(reader.len(), 18);
+        assert_eq!(reader.length, 18);
         let mut text = String::new();
         reader.read_to_string(&mut text).unwrap();
         assert_eq!(text, "Hello, split world");

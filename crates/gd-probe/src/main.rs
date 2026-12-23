@@ -300,25 +300,17 @@ mod game {
     use std::process::Child;
 
     use anyhow::{Context, Result};
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use gd_common::win::OwnedHandle;
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
     };
     use windows::core::PCWSTR;
 
-    struct Job(HANDLE);
-
-    impl Drop for Job {
-        fn drop(&mut self) {
-            // SAFETY: the job handle is owned and closed once.
-            let _ = unsafe { CloseHandle(self.0) };
-        }
-    }
-
     /// The started game and the job holding its process tree.
     pub struct Launched {
         child: Child,
-        job: Option<Job>,
+        job: Option<OwnedHandle>,
     }
 
     impl Launched {
@@ -340,7 +332,7 @@ mod game {
         // SAFETY: unnamed job without security attributes.
         let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }
             .ok()
-            .map(Job);
+            .map(OwnedHandle);
         if let Some(job) = &job {
             // SAFETY: valid job and process handles.
             let _ = unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) };
@@ -396,6 +388,7 @@ mod monitor {
     use std::time::Duration;
 
     use anyhow::Result;
+    use gd_common::win::quiet_command;
     use gd_monitor::collector::{Collector, sandboxie_api};
     use serde_json::json;
 
@@ -404,14 +397,7 @@ mod monitor {
     const SERVICE_KEY: &str = r"HKLM\SYSTEM\CurrentControlSet\Services\SbieSvc";
 
     fn reg(args: &[&str]) -> Option<String> {
-        use std::os::windows::process::CommandExt;
-        /// `CREATE_NO_WINDOW`.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let output = std::process::Command::new("reg.exe")
-            .args(args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .ok()?;
+        let output = quiet_command("reg.exe").args(args).output().ok()?;
         output
             .status
             .success()

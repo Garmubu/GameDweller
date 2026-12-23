@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { resolve } from '$app/paths';
@@ -12,6 +11,7 @@
     securityApi,
     type SecurityReport,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
@@ -112,19 +112,13 @@
       .then((list) => (games = list))
       .catch(() => {});
     const refresh = () => void refreshHead();
-    const subscriptions = [
-      'library-changed',
-      'downloads-changed',
-      'security-changed',
-      'tests-changed',
-      'install-finished',
-    ].map((name) => listen(name, refresh));
+    const subscriptions = (
+      ['library-changed', 'downloads-changed', 'security-changed', 'tests-changed', 'install-finished'] as const
+    ).map((name) => onEvent(name, refresh));
     const timer = setInterval(refresh, 15_000);
     return () => {
       clearInterval(timer);
-      for (const subscription of subscriptions) {
-        void subscription.then((stop) => stop());
-      }
+      for (const stop of subscriptions) stop();
     };
   });
 

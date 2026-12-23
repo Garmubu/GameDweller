@@ -4,6 +4,7 @@
   import { type ExeSelection, installApi, type InstallationView, type ProbeFile } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import LoadingState from '$lib/components/LoadingState.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -102,10 +103,8 @@
     {#if selection?.ambiguous}
       <p class="rounded-lg bg-accent/10 px-3 py-2 text-accent-strong">{t('install.ambiguous')}</p>
     {/if}
-    {#if loadError}
-      <p class="rounded-lg bg-danger/10 px-3 py-2 text-danger">{loadError}</p>
-    {:else if !selection}
-      <div class="flex justify-center py-6"><Spinner size={20} /></div>
+    {#if loadError || !selection}
+      <LoadingState error={loadError} />
     {:else if selection.candidates.length === 0}
       <p class="text-muted">{t('install.noExecutables')}</p>
     {:else}

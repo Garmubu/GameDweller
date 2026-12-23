@@ -172,10 +172,8 @@ pub async fn fail_interrupted(db: &Database) -> CoreResult<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::download_clients;
     use crate::downloads;
-    use crate::games::{self, NewGame};
-    use crate::releases::{self, NewRelease};
+    use crate::test_support::{database_with_game, game, release_and_client};
     use serde_json::json;
 
     #[test]
@@ -188,42 +186,12 @@ mod tests {
     }
 
     async fn setup() -> (Database, i64, i64) {
-        let db = Database::in_memory().await.unwrap();
-        let game = games::insert(
-            &db,
-            &NewGame {
-                steam_appid: Some(1),
-                title: "Game".into(),
-                ..NewGame::default()
-            },
-        )
-        .await
-        .unwrap();
-        let release = releases::save_search_results(
-            &db,
-            game.id,
-            &[NewRelease {
-                guid: "g".into(),
-                title: "Game-GRP".into(),
-                ..NewRelease::default()
-            }],
-        )
-        .await
-        .unwrap();
-        let client = download_clients::save_default(
-            &db,
-            &download_clients::ClientInput {
-                kind: "qbittorrent".into(),
-                url: "http://localhost:8080".into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-        let download = downloads::insert(&db, release[0].id, game.id, client.id, "abc")
+        let (db, game_id) = database_with_game(&game(1, "Game")).await;
+        let (release_id, client_id) = release_and_client(&db, game_id, "Game-GRP").await;
+        let download = downloads::insert(&db, release_id, game_id, client_id, "abc")
             .await
             .unwrap();
-        (db, game.id, download.id)
+        (db, game_id, download.id)
     }
 
     #[tokio::test]

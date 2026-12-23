@@ -1,6 +1,6 @@
 //! Repair of the release titles some sites send damaged.
 
-use crate::cardigann::dom::unescape;
+use gd_common::html::unescape;
 
 /// Passes made to undo a text damaged more than once.
 const PASSES: usize = 3;

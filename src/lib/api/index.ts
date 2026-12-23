@@ -46,7 +46,7 @@ import type {
   UninstallPreview,
 } from './types';
 
-export { ApiError, call, toApiError } from './core';
+export { toApiError } from './core';
 export type * from './types';
 export { ACTIVE_DOWNLOAD_STATES, GAME_STATUSES } from './types';
 

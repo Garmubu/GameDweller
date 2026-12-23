@@ -1,7 +1,7 @@
 import type { NetworkAttempt, NetworkRole } from '$lib/api';
 
 /** Destination of a program, as listed in the report. */
-export interface NetworkTarget {
+interface NetworkTarget {
   /** Name, or `address:port`. */
   label: string;
   count: number;
@@ -10,7 +10,7 @@ export interface NetworkTarget {
 }
 
 /** Network attempts of one program. */
-export interface NetworkGroup {
+interface NetworkGroup {
   process: string;
   path: string;
   role: NetworkRole;

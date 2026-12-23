@@ -241,22 +241,12 @@ pub async fn set_info_hash(db: &Database, id: i64, info_hash: &str) -> CoreResul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::{self, NewGame};
     use crate::indexers::{self, IndexerInput, IndexerSource};
+    use crate::test_support::{database_with_game, game};
     use serde_json::json;
 
     async fn setup() -> (Database, i64, i64) {
-        let db = Database::in_memory().await.unwrap();
-        let game = games::insert(
-            &db,
-            &NewGame {
-                steam_appid: Some(1),
-                title: "Game".into(),
-                ..NewGame::default()
-            },
-        )
-        .await
-        .unwrap();
+        let (db, game_id) = database_with_game(&game(1, "Game")).await;
         let indexer = indexers::insert(
             &db,
             &IndexerInput {
@@ -273,7 +263,7 @@ mod tests {
         )
         .await
         .unwrap();
-        (db, game.id, indexer.id)
+        (db, game_id, indexer.id)
     }
 
     fn release(indexer_id: i64, guid: &str, seeders: i64) -> NewRelease {

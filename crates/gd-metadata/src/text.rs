@@ -3,7 +3,9 @@
 //! Descriptions are never rendered as HTML in the interface: tags are removed and entities
 //! decoded here.
 
-/// Removes HTML tags, decodes common entities and collapses whitespace.
+use gd_common::html::unescape;
+
+/// Removes HTML tags, decodes character references and collapses whitespace.
 pub fn plain_text(html: &str) -> String {
     let mut text = String::with_capacity(html.len());
     let mut in_tag = false;
@@ -33,8 +35,7 @@ pub fn plain_text(html: &str) -> String {
             _ => text.push(c),
         }
     }
-    let decoded = decode_entities(&text);
-    collapse_whitespace(&decoded)
+    collapse_whitespace(&unescape(&text))
 }
 
 fn collapse_whitespace(text: &str) -> String {
@@ -53,72 +54,6 @@ fn collapse_whitespace(text: &str) -> String {
         lines.pop();
     }
     lines.join("\n")
-}
-
-/// Decodes named entities used by the Steam Store and numeric entities.
-pub fn decode_entities(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find('&') {
-        out.push_str(&rest[..start]);
-        let after = &rest[start..];
-        let Some(end) = after.find(';').filter(|&end| end <= 10) else {
-            out.push('&');
-            rest = &after[1..];
-            continue;
-        };
-        let entity = &after[1..end];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" | "#39" => Some('\''),
-            "nbsp" => Some(' '),
-            "ndash" => Some('–'),
-            "mdash" => Some('—'),
-            "hellip" => Some('…'),
-            "laquo" => Some('«'),
-            "raquo" => Some('»'),
-            "rsquo" => Some('’'),
-            "lsquo" => Some('‘'),
-            "rdquo" => Some('”'),
-            "ldquo" => Some('“'),
-            "eacute" => Some('é'),
-            "egrave" => Some('è'),
-            "agrave" => Some('à'),
-            "ccedil" => Some('ç'),
-            "trade" => Some('™'),
-            "reg" => Some('®'),
-            "copy" => Some('©'),
-            _ => numeric_entity(entity),
-        };
-        match decoded {
-            Some(c) => {
-                out.push(c);
-                rest = &after[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &after[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn numeric_entity(entity: &str) -> Option<char> {
-    let number = entity.strip_prefix('#')?;
-    let code = if let Some(hex) = number
-        .strip_prefix('x')
-        .or_else(|| number.strip_prefix('X'))
-    {
-        u32::from_str_radix(hex, 16).ok()?
-    } else {
-        number.parse().ok()?
-    };
-    char::from_u32(code)
 }
 
 /// Normalized form of a title used to compare titles from different sources.
@@ -150,14 +85,6 @@ mod tests {
         assert_eq!(
             plain_text(html),
             "Un jeu d'aventure & de réflexion !\n\nSuite"
-        );
-    }
-
-    #[test]
-    fn keeps_lone_ampersands() {
-        assert_eq!(
-            decode_entities("Tom & Jerry &unknown; &#x41;"),
-            "Tom & Jerry &unknown; A"
         );
     }
 

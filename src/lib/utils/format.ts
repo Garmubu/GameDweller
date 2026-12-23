@@ -11,6 +11,9 @@ const BYTE_UNITS: Record<Locale, readonly string[]> = {
   de: ['B', 'KB', 'MB', 'GB', 'TB'],
 };
 
+/** Values of the findings that are a number of bytes. */
+const SIZE_PARAMS = ['size', 'declared', 'median'];
+
 /** Human readable size (base 1024), e.g. `12,4 Go`. */
 export function formatBytes(bytes: number | null | undefined, locale: Locale = 'en'): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
@@ -93,4 +96,35 @@ export function formatReleaseDate(value: string | null | undefined, locale: Loca
   if (!match) return value;
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+}
+
+/** Release date of a game: the full date, localized, or else the label of the store. */
+export function releaseLabel(
+  date: string | null | undefined,
+  label: string | null | undefined,
+  locale: Locale,
+  fallback = '—',
+): string {
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return formatReleaseDate(date, locale);
+  return label ?? fallback;
+}
+
+/** Values of a finding as the translated sentences show them: sizes readable, lists joined. */
+export function messageParams(
+  values: Record<string, unknown> | null | undefined,
+  locale: Locale,
+): Record<string, string | number> {
+  const result: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(values ?? {})) {
+    if (typeof value === 'number') {
+      result[key] = SIZE_PARAMS.includes(key) ? formatBytes(value, locale) : value;
+    } else if (typeof value === 'string') {
+      result[key] = value;
+    } else if (Array.isArray(value)) {
+      result[key] = value.join(', ');
+    } else if (value === null) {
+      result[key] = '—';
+    }
+  }
+  return result;
 }

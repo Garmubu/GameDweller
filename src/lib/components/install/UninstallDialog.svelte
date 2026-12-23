@@ -2,6 +2,8 @@
   import { installApi, type UninstallOutcome, type UninstallPreview } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import LoadingState from '$lib/components/LoadingState.svelte';
+  import OutsideFolderConfirm from './OutsideFolderConfirm.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -76,10 +78,8 @@
 
 <Modal {open} title={t('uninstall.title', { title })} size="max-w-xl" onclose={() => !running && onclose()}>
   <div class="space-y-3 p-5 text-sm">
-    {#if loadError}
-      <p class="rounded-lg bg-danger/10 px-3 py-2 text-danger">{loadError}</p>
-    {:else if !preview}
-      <div class="flex justify-center py-6"><Spinner size={20} /></div>
+    {#if loadError || !preview}
+      <LoadingState error={loadError} />
     {:else if left}
       <p class="rounded-lg bg-danger/10 px-3 py-2 text-danger">
         {t('uninstall.left', { count: left.leftCount })}
@@ -107,13 +107,7 @@
       <p class="text-muted">{preview.downloadKept ? t('uninstall.downloadKept') : t('uninstall.noDownload')}</p>
       <p class="text-muted">{t('uninstall.saves')}</p>
       {#if !preview.inGamesFolder}
-        <div class="space-y-2 rounded-lg bg-warning/10 px-3 py-2 text-warning">
-          <p>{t('uninstall.outside')}</p>
-          <label class="flex items-start gap-2">
-            <input type="checkbox" class="mt-0.5" bind:checked={outsideConfirmed} disabled={running} />
-            <span class="break-all">{t('uninstall.confirmOutside', { path: preview.path })}</span>
-          </label>
-        </div>
+        <OutsideFolderConfirm path={preview.path} bind:confirmed={outsideConfirmed} disabled={running} />
       {/if}
       {#if running}
         <p class="flex items-center gap-2 text-muted"><Spinner size={14} />{t('uninstall.running')}</p>

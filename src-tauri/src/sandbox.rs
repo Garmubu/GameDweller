@@ -12,10 +12,8 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::{CommandError, CommandResult};
+use crate::events;
 use crate::state::AppState;
-
-/// Event sent when the Sandboxie status may have changed.
-pub const SANDBOXIE_CHANGED: &str = "sandboxie-changed";
 
 /// Maximum duration of the Sandboxie installation.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -101,7 +99,7 @@ pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
             "Sandboxie is already being installed.",
         ));
     }
-    let _ = app.emit(SANDBOXIE_CHANGED, ());
+    let _ = app.emit(events::SANDBOXIE_CHANGED, ());
     let version = pin.version.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         install::install(&installer, &pin, INSTALL_TIMEOUT)
@@ -109,7 +107,7 @@ pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
     .await
     .map_err(|e| CommandError::internal(e.to_string()));
     state.sandboxie_installing.store(false, Ordering::SeqCst);
-    let _ = app.emit(SANDBOXIE_CHANGED, ());
+    let _ = app.emit(events::SANDBOXIE_CHANGED, ());
     match result? {
         Ok(status) => {
             activity::record_quietly(

@@ -7,6 +7,8 @@ import {
   formatPlaytime,
   formatReleaseDate,
   formatSpeed,
+  messageParams,
+  releaseLabel,
 } from './format';
 
 // Intl inserts narrow no-break spaces in French numbers.
@@ -69,5 +71,28 @@ describe('formatReleaseDate', () => {
     expect(formatReleaseDate('2020-03-12', 'en')).toBe('March 12, 2020');
     expect(formatReleaseDate('Bientôt')).toBe('Bientôt');
     expect(formatReleaseDate(null)).toBe('—');
+  });
+});
+
+describe('releaseLabel', () => {
+  it('localizes a full date and keeps the label of the store otherwise', () => {
+    expect(releaseLabel('2011-04-19', null, 'en')).toBe(formatReleaseDate('2011-04-19', 'en'));
+    expect(releaseLabel('2027', 'Q1 2027', 'en')).toBe('Q1 2027');
+    expect(releaseLabel(null, null, 'en')).toBe('—');
+    expect(releaseLabel(null, undefined, 'en', 'Unknown')).toBe('Unknown');
+  });
+});
+
+describe('messageParams', () => {
+  it('makes sizes readable and joins lists', () => {
+    const params = messageParams(
+      { size: 1536, median: 1536, count: 2048, names: ['a', 'b'], missing: null, nested: {} },
+      'en',
+    );
+    expect(normalize(String(params.size))).toBe('1.5 KB');
+    expect(normalize(String(params.median))).toBe('1.5 KB');
+    expect(params).toMatchObject({ count: 2048, names: 'a, b', missing: '—' });
+    expect(params).not.toHaveProperty('nested');
+    expect(messageParams(undefined, 'en')).toEqual({});
   });
 });

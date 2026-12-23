@@ -75,11 +75,11 @@ fn version_key(path: &Path) -> Vec<u64> {
 #[cfg(windows)]
 pub fn scan(path: &Path, timeout: Duration) -> DefenderOutcome {
     use std::io::Read;
-    use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::time::Instant;
 
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    use gd_common::win::quiet_command;
+
     // HRESULTs returned when the Defender service is not running (another antivirus).
     const INACTIVE_CODES: [u32; 3] = [0x8050_8023, 0x8050_800C, 0x8007_0422];
 
@@ -94,14 +94,13 @@ pub fn scan(path: &Path, timeout: Duration) -> DefenderOutcome {
         };
     };
 
-    let mut child = match Command::new(&executable)
+    let mut child = match quiet_command(&executable)
         .args(["-Scan", "-ScanType", "3", "-File"])
         .arg(path)
         .arg("-DisableRemediation")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
         .spawn()
     {
         Ok(child) => child,

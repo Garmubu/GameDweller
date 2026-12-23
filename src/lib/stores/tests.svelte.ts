@@ -1,9 +1,8 @@
-import { listen } from '@tauri-apps/api/event';
-
 import { testsApi, type TestStatus } from '$lib/api';
+import { onEvent } from '$lib/api/events';
 
 /** Isolated tests queued or running, shared by every page. */
-export const testState = $state({ tests: [] as TestStatus[] });
+const testState = $state({ tests: [] as TestStatus[] });
 
 export function testsOf(gameId: number): TestStatus[] {
   return testState.tests.filter((test) => test.gameId === gameId);
@@ -15,10 +14,5 @@ export function trackTests(): () => void {
     .status()
     .then((tests) => (testState.tests = tests))
     .catch(() => {});
-  const subscription = listen<TestStatus[]>('tests-changed', (event) => {
-    testState.tests = event.payload;
-  });
-  return () => {
-    void subscription.then((stop) => stop());
-  };
+  return onEvent('tests-changed', (tests) => (testState.tests = tests));
 }

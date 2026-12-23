@@ -4,6 +4,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gd_common::text::to_hex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -113,11 +114,7 @@ pub fn sha256_file(path: &Path) -> Result<String> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(to_hex(&hasher.finalize()))
 }
 
 /// Checks the bundled installer against its pinned checksum.
@@ -148,8 +145,8 @@ pub fn read_pin(path: &Path) -> Result<InstallerPin> {
 mod imp {
     use std::time::Instant;
 
-    use gd_common::win::{start_elevated, wide};
-    use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0};
+    use gd_common::win::{OwnedHandle, start_elevated, wide};
+    use windows::Win32::Foundation::{ERROR_SUCCESS, WAIT_OBJECT_0};
     use windows::Win32::Storage::FileSystem::{
         GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
     };
@@ -303,15 +300,16 @@ mod imp {
     }
 
     pub fn run_installer(path: &Path, timeout: Duration) -> Result<()> {
-        let process: HANDLE = start_elevated(path, "/S", None, false)
+        let process = start_elevated(path, "/S", None, false)
+            .map(OwnedHandle)
             .map_err(|error| SandboxError::InstallFailed(error.to_string()))?;
         let started = Instant::now();
-        let result = loop {
+        loop {
             // SAFETY: valid process handle.
-            if unsafe { WaitForSingleObject(process, 500) } == WAIT_OBJECT_0 {
+            if unsafe { WaitForSingleObject(process.0, 500) } == WAIT_OBJECT_0 {
                 let mut code = 0u32;
                 // SAFETY: valid process handle and output pointer.
-                let _ = unsafe { GetExitCodeProcess(process, &mut code) };
+                let _ = unsafe { GetExitCodeProcess(process.0, &mut code) };
                 break if code == 0 {
                     Ok(())
                 } else {
@@ -323,10 +321,7 @@ mod imp {
             if started.elapsed() > timeout {
                 break Err(SandboxError::Timeout);
             }
-        };
-        // SAFETY: the handle was returned by ShellExecuteExW.
-        let _ = unsafe { CloseHandle(process) };
-        result
+        }
     }
 }
 

@@ -1,11 +1,10 @@
-import { listen } from '@tauri-apps/api/event';
-
-import { type GameRunning, type InstallFinished, installApi, type InstallStatus } from '$lib/api';
+import { type InstallFinished, installApi, type InstallStatus } from '$lib/api';
+import { onEvent } from '$lib/api/events';
 import { t, tOr } from '$lib/i18n/index.svelte';
 import { notify } from '$lib/stores/toasts.svelte';
 
 /** Installations in progress and games running, shared by every page. */
-export const installState = $state({
+const installState = $state({
   installs: {} as Record<number, InstallStatus>,
   running: [] as number[],
 });
@@ -39,11 +38,10 @@ export function trackInstallations(): () => void {
     .catch(() => {});
 
   const subscriptions = [
-    listen<InstallStatus>('install-progress', (event) => {
-      installState.installs = { ...installState.installs, [event.payload.gameId]: event.payload };
+    onEvent('install-progress', (status) => {
+      installState.installs = { ...installState.installs, [status.gameId]: status };
     }),
-    listen<InstallFinished>('install-finished', (event) => {
-      const finished = event.payload;
+    onEvent('install-finished', (finished) => {
       const rest = { ...installState.installs };
       delete rest[finished.gameId];
       installState.installs = rest;
@@ -62,15 +60,12 @@ export function trackInstallations(): () => void {
         });
       }
     }),
-    listen<GameRunning>('game-running', (event) => {
-      const { gameId, running } = event.payload;
+    onEvent('game-running', ({ gameId, running }) => {
       const others = installState.running.filter((id) => id !== gameId);
       installState.running = running ? [...others, gameId] : others;
     }),
   ];
   return () => {
-    for (const subscription of subscriptions) {
-      void subscription.then((stop) => stop());
-    }
+    for (const stop of subscriptions) stop();
   };
 }

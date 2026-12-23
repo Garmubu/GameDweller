@@ -36,8 +36,10 @@ mod imp {
     use std::process::Command;
     use std::time::Instant;
 
-    use gd_common::win::{ElevationError, start_elevated, wide};
-    use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0};
+    use gd_common::win::{ElevationError, OwnedHandle, start_elevated, wide};
+    use windows::Win32::Foundation::{
+        CloseHandle, ERROR_ELEVATION_REQUIRED, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
+    };
     use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, QueryDosDeviceW};
     use windows::Win32::Storage::Vhd::{
         ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY, AttachVirtualDisk, DETACH_VIRTUAL_DISK_FLAG_NONE,
@@ -51,21 +53,6 @@ mod imp {
     use windows::core::{PCWSTR, PWSTR};
 
     use super::*;
-
-    /// `ERROR_ELEVATION_REQUIRED`.
-    const ELEVATION_REQUIRED: i32 = 740;
-
-    /// Process handle closed on drop.
-    struct OwnedHandle(HANDLE);
-
-    impl Drop for OwnedHandle {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                // SAFETY: the handle is owned by this wrapper and closed once.
-                let _ = unsafe { CloseHandle(self.0) };
-            }
-        }
-    }
 
     pub fn run(
         program: &Path,
@@ -108,7 +95,7 @@ mod imp {
                 }
                 std::thread::sleep(POLL_INTERVAL);
             },
-            Err(error) if error.raw_os_error() == Some(ELEVATION_REQUIRED) => {
+            Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED.0 as i32) => {
                 if !options.allow_elevation {
                     return Err(InstallError::ElevationRequired);
                 }
