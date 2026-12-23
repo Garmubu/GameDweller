@@ -2,7 +2,7 @@
   import type { Detection, RuleDescription, Severity } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
-  import { formatBytes } from '$lib/utils/format';
+  import { messageParams } from '$lib/utils/format';
   import { ruleText } from '$lib/utils/rules';
 
   interface Props {
@@ -16,7 +16,7 @@
   function describe(detection: Detection): string {
     return (
       ruleText(descriptions[detection.rule], getLocale()) ??
-      tOr(`detection.${detection.rule}`, detection.rule, params(detection))
+      tOr(`detection.${detection.rule}`, detection.rule, messageParams(detection.evidence, getLocale()))
     );
   }
 
@@ -29,22 +29,6 @@
     medium: 'border-warning/30 bg-warning/5 text-warning',
     info: 'border-line bg-elevated text-muted',
   };
-
-  function params(detection: Detection): Record<string, string | number> {
-    const result: Record<string, string | number> = {};
-    for (const [key, value] of Object.entries(detection.evidence ?? {})) {
-      if (typeof value === 'number') {
-        result[key] = key === 'size' || key === 'declared' ? formatBytes(value, getLocale()) : value;
-      } else if (typeof value === 'string') {
-        result[key] = value;
-      } else if (Array.isArray(value)) {
-        result[key] = value.join(', ');
-      } else if (value === null) {
-        result[key] = '—';
-      }
-    }
-    return result;
-  }
 
   /** Evidence values that are not used by the translated sentence are shown as details. */
   function evidenceLines(detection: Detection): string[] {

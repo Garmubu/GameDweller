@@ -2,12 +2,12 @@ import { errorMessage } from '$lib/utils/errors';
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
-export interface ToastAction {
+interface ToastAction {
   label: string;
   run: () => void;
 }
 
-export interface Toast {
+interface Toast {
   id: number;
   kind: ToastKind;
   message: string;

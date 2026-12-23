@@ -565,8 +565,4 @@ fn torrent_files_follow_redirections_anywhere() {
         block_on(indexer.download("https://tracker.example/get/3")),
         Err(EngineError::NotTorrent)
     );
-    assert_eq!(
-        magnet_hash("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x").as_deref(),
-        Some("0123456789abcdef0123456789abcdef01234567")
-    );
 }

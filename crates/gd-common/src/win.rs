@@ -1,6 +1,23 @@
-//! Windows helpers: wide strings and programs started with administrator rights.
+//! Windows helpers: wide strings, programs started without a window or with administrator
+//! rights, processes and their windows.
 
+use std::ffi::OsStr;
 use std::fmt;
+use std::process::Command;
+
+/// A command whose program opens no console window of its own.
+pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        /// `CREATE_NO_WINDOW`.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
 
 /// Why a program could not be started with administrator rights.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,22 +119,24 @@ mod imp {
         Ok(info.hProcess)
     }
 
-    /// Handle closed when dropped.
-    struct Owned(HANDLE);
+    /// A handle of the Windows API, closed when dropped.
+    pub struct OwnedHandle(pub HANDLE);
 
-    impl Drop for Owned {
+    impl Drop for OwnedHandle {
         fn drop(&mut self) {
-            // SAFETY: the handle is owned and closed once.
-            let _ = unsafe { CloseHandle(self.0) };
+            if !self.0.is_invalid() {
+                // SAFETY: the handle is owned by this wrapper and closed once.
+                let _ = unsafe { CloseHandle(self.0) };
+            }
         }
     }
 
     /// Full path of the program of a process, when it can be read.
     pub fn process_image(pid: u32) -> Option<String> {
-        // SAFETY: read-only query access; the handle is closed by `Owned`.
+        // SAFETY: read-only query access; the handle is closed by `OwnedHandle`.
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
             .ok()
-            .map(Owned)?;
+            .map(OwnedHandle)?;
         let mut buffer = vec![0u16; 1024];
         let mut size = buffer.len() as u32;
         // SAFETY: the size is given in characters.
@@ -135,11 +154,11 @@ mod imp {
 
     /// Process ids of the running processes with their program file name.
     pub fn processes() -> Vec<(u32, String)> {
-        // SAFETY: snapshot of the processes; the handle is closed by `Owned`.
+        // SAFETY: snapshot of the processes; the handle is closed by `OwnedHandle`.
         let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
             return Vec::new();
         };
-        let snapshot = Owned(snapshot);
+        let snapshot = OwnedHandle(snapshot);
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
@@ -197,11 +216,11 @@ mod imp {
 
     /// Stops a process. Returns whether it was stopped.
     pub fn terminate_process(pid: u32) -> bool {
-        // SAFETY: the handle is closed by `Owned`.
+        // SAFETY: the handle is closed by `OwnedHandle`.
         let Ok(process) = (unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }) else {
             return false;
         };
-        let process = Owned(process);
+        let process = OwnedHandle(process);
         // SAFETY: valid process handle with the terminate right.
         unsafe { TerminateProcess(process.0, 1) }.is_ok()
     }
@@ -218,8 +237,8 @@ pub struct Window {
 
 #[cfg(windows)]
 pub use imp::{
-    local_offset_ms, process_image, processes, start_elevated, terminate_process, visible_windows,
-    wide,
+    OwnedHandle, local_offset_ms, process_image, processes, start_elevated, terminate_process,
+    visible_windows, wide,
 };
 
 /// Stubs for the other systems, where no process or window is ever found and the local

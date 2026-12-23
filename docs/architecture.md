@@ -22,7 +22,7 @@ and a SvelteKit single-page interface.
 
 | Crate | Responsibility |
 |---|---|
-| `gd-common` | Helpers shared by every crate, without dependencies but the Windows API: time and civil dates, poisoned lock recovery, UTF-16 strings, programs started with administrator rights |
+| `gd-common` | Helpers shared by every crate, without dependencies but the Windows API: time and civil dates, text and HTML references, file names, poisoned lock recovery, UTF-16 strings, handles, and programs started quietly or with administrator rights |
 | `gd-core` | Domain models, SQLite database and repositories, activity journal, settings, secrets |
 | `gd-metadata` | Steam Store and IGDB clients, metadata cache, client-side rate limiting |
 | `gd-indexers` | Definition catalog (Prowlarr Indexers server, cache, custom definitions), Cardigann engine, Torznab client, parallel search with indexer pauses, release name analysis, relevance score |

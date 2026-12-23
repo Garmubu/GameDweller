@@ -8,13 +8,13 @@ use gd_core::indexers;
 use gd_core::protected_releases::Source;
 use gd_core::releases;
 use gd_indexers::download::TorrentPayload;
+use gd_indexers::magnet::magnet_info_hash;
 use gd_security::file_rules::{FileEntry, check_files};
 use gd_security::torrent_meta::parse_torrent;
 use gd_torrent::BuiltinView;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::commands::search::magnet_info_hash;
 use crate::error::{CommandError, CommandResult};
 use crate::events;
 use crate::indexing;

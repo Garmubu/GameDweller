@@ -13,17 +13,6 @@ pub enum Severity {
     Critical,
 }
 
-impl Severity {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Severity::Info => "info",
-            Severity::Medium => "medium",
-            Severity::High => "high",
-            Severity::Critical => "critical",
-        }
-    }
-}
-
 /// A risk indicator. `code` is stable and translated by the interface; `params` holds the
 /// values used in the message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,7 +43,6 @@ mod tests {
         assert!(Severity::Critical > Severity::High);
         assert!(Severity::High > Severity::Medium);
         assert!(Severity::Medium > Severity::Info);
-        assert_eq!(Severity::Critical.as_str(), "critical");
     }
 
     #[test]

@@ -544,15 +544,6 @@ impl Definition {
                 .iter()
                 .any(|mapping| is_game(&mapping.cat))
     }
-
-    /// Settings holding secrets (passwords, API keys, cookies...).
-    pub fn secret_fields(&self) -> Vec<&str> {
-        self.settings
-            .iter()
-            .filter(|s| s.is_secret())
-            .map(|s| s.name.as_str())
-            .collect()
-    }
 }
 
 #[cfg(test)]
@@ -638,7 +629,13 @@ search:
         assert!(def.caps.category_mappings[1].default);
         assert_eq!(def.settings[2].options[1], ("1".into(), "seeders".into()));
         assert_eq!(def.settings[2].default, "0");
-        assert_eq!(def.secret_fields(), ["password"]);
+        let secrets: Vec<&str> = def
+            .settings
+            .iter()
+            .filter(|field| field.is_secret())
+            .map(|field| field.name.as_str())
+            .collect();
+        assert_eq!(secrets, ["password"]);
         let login = def.login.as_ref().unwrap();
         assert_eq!(login.method, "post");
         assert_eq!(login.inputs.len(), 2);

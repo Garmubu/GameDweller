@@ -275,8 +275,8 @@ mod os {
     use std::collections::HashMap;
     use std::path::Path;
 
-    use gd_common::win::{path_in_folder, process_image, processes, visible_windows};
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
+    use gd_common::win::{OwnedHandle, path_in_folder, process_image, processes, visible_windows};
+    use windows::Win32::Foundation::{HANDLE, STILL_ACTIVE};
     use windows::Win32::System::Diagnostics::Debug::{
         MINIDUMP_TYPE, MiniDumpNormal, MiniDumpWithThreadInfo, MiniDumpWithUnloadedModules,
         MiniDumpWriteDump,
@@ -288,19 +288,10 @@ mod os {
 
     use super::ProcessState;
 
-    struct Handle(HANDLE);
-
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            // SAFETY: the handle is owned and closed once.
-            let _ = unsafe { CloseHandle(self.0) };
-        }
-    }
-
     struct Program {
         image: String,
         /// Kept open so that the exit code can be read once the program has ended.
-        handle: Option<Handle>,
+        handle: Option<OwnedHandle>,
     }
 
     /// The programs of the game: those started from its folder, and the started one.
@@ -324,10 +315,10 @@ mod os {
         }
 
         fn add(&mut self, pid: u32, image: String) {
-            // SAFETY: query access only; the handle is closed by `Handle`.
+            // SAFETY: query access only; the handle is closed by `OwnedHandle`.
             let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
                 .ok()
-                .map(Handle);
+                .map(OwnedHandle);
             self.known.insert(pid, Program { image, handle });
         }
 
@@ -374,10 +365,10 @@ mod os {
     pub fn write_minidump(pid: u32, file: &Path) -> Result<(), String> {
         use std::os::windows::io::AsRawHandle;
 
-        // SAFETY: read access to the program; the handle is closed by `Handle`.
+        // SAFETY: read access to the program; the handle is closed by `OwnedHandle`.
         let process =
             unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) }
-                .map(Handle)
+                .map(OwnedHandle)
                 .map_err(|error| error.to_string())?;
         let output = std::fs::File::create(file).map_err(|error| error.to_string())?;
         let kind = MINIDUMP_TYPE(

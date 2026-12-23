@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use gd_common::text::to_hex;
 use serde::Serialize;
 
 /// A key or a value written in the box.
@@ -82,11 +83,7 @@ pub fn format_data(kind: u32, data: &[u8]) -> String {
             bytes.copy_from_slice(&data[..8]);
             u64::from_le_bytes(bytes).to_string()
         }
-        _ => data
-            .iter()
-            .take(64)
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
+        _ => to_hex(&data[..data.len().min(64)]),
     }
 }
 

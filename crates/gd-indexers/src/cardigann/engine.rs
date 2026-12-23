@@ -12,6 +12,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use gd_common::time::now_secs;
 use serde_json::Value;
 
 use super::categories;
@@ -28,6 +29,7 @@ use super::json;
 use super::selector::{self, Selector};
 use super::template::{Var, Vars, apply_template};
 use super::urls;
+use crate::magnet::{build_magnet, magnet_info_hash};
 
 /// Browser user agent sent to the sites, as Prowlarr does.
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -340,27 +342,6 @@ fn named_hosts(definition: &Definition, settings: &HashMap<String, String>) -> V
     hosts
 }
 
-/// Magnet link of an info hash.
-pub fn build_magnet(hash: &str, title: &str) -> String {
-    let mut magnet = format!("magnet:?xt=urn:btih:{}", hash.trim());
-    if !title.trim().is_empty() {
-        magnet.push_str("&dn=");
-        magnet.push_str(&query_escape(title.trim()));
-    }
-    magnet
-}
-
-/// Info hash of a magnet link.
-pub fn magnet_hash(magnet: &str) -> Option<String> {
-    let lower = magnet.to_ascii_lowercase();
-    let start = lower.find("urn:btih:")? + "urn:btih:".len();
-    let hash: String = magnet[start..]
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric())
-        .collect();
-    (hash.len() == 40 || hash.len() == 32).then_some(hash)
-}
-
 fn parse_bool(text: &str) -> bool {
     matches!(
         text.trim(),
@@ -513,7 +494,7 @@ impl<T: Transport> Indexer<T> {
         vars.set_str(".Config.sitelink", self.site_link());
         vars.set_str(".True", "True");
         vars.set_null(".False");
-        vars.set_str(".Today.Year", dates::year_of(dates::now()).to_string());
+        vars.set_str(".Today.Year", dates::year_of(now_secs()).to_string());
         for setting in &self.definition.settings {
             let key = format!(".Config.{}", setting.name);
             let value = self.settings.get(&setting.name);
@@ -1128,7 +1109,7 @@ impl<T: Transport> Indexer<T> {
                     if let Ok(value) =
                         self.handle_selector(headers, &mut dom, candidate, vars, true)
                     {
-                        release.published = dates::from_unknown(&value, "", dates::now());
+                        release.published = dates::from_unknown(&value, "", now_secs());
                         break;
                     }
                     previous = dom.previous_element_sibling(candidate).or_else(|| {
@@ -1153,7 +1134,7 @@ impl<T: Transport> Indexer<T> {
             if release.info_hash.is_none()
                 && let Some(magnet) = &release.magnet
             {
-                release.info_hash = magnet_hash(magnet);
+                release.info_hash = magnet_info_hash(magnet);
             }
             if release.guid.is_empty() {
                 release.guid = release
@@ -1318,7 +1299,7 @@ impl<T: Transport> Indexer<T> {
                 release.peers = Some(release.peers.unwrap_or(0) + seeders);
                 seeders.to_string()
             }
-            "date" => match dates::from_unknown(&value, "", dates::now()) {
+            "date" => match dates::from_unknown(&value, "", now_secs()) {
                 // an unreadable date only affects the displayed age
                 None => String::new(),
                 Some(t) => {

@@ -59,11 +59,6 @@ impl Database {
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
-
-    /// Closes all connections. Pending queries complete first.
-    pub async fn close(&self) {
-        self.pool.close().await;
-    }
 }
 
 #[cfg(test)]

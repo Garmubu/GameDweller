@@ -4,10 +4,10 @@
 </script>
 
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { type DefinitionListing, definitionsApi, indexersApi } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -92,7 +92,7 @@
 
   onMount(() => {
     void load();
-    const unlisten = listen('definitions-indexed', () => void load());
+    const unlisten = onEvent('definitions-indexed', () => void load());
     // The categories are read in the background: show the progress as it goes.
     const timer = setInterval(() => {
       if (isIndexing(listing)) {
@@ -105,7 +105,7 @@
     queueMicrotask(() => input?.focus());
     return () => {
       clearInterval(timer);
-      void unlisten.then((stop) => stop());
+      unlisten();
     };
   });
 </script>

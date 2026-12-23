@@ -48,13 +48,6 @@ pub fn title_words(title: &str) -> Vec<String> {
         .collect()
 }
 
-/// Similarity between a game title and a release title, from 0 (unrelated) to 1.
-///
-/// Same as [`release_relevance`] without the release year of the game.
-pub fn relevance(game_title: &str, release_title: &str) -> f64 {
-    release_relevance(game_title, None, release_title, release_title)
-}
-
 /// Relevance of a release for a game, from 0 (another product) to 1 (the game itself).
 ///
 /// The title part of the release must start with the name of the game: its full title, its
@@ -478,6 +471,11 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    /// Relevance when the release year of the game is unknown.
+    fn relevance(game: &str, release: &str) -> f64 {
+        release_relevance(game, None, release, release)
     }
 
     fn related(game: &str, release: &str) -> bool {

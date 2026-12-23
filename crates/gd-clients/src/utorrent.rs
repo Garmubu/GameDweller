@@ -11,6 +11,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use gd_common::files::base_name;
 use gd_common::sync::lock;
 use reqwest::multipart::{Form, Part};
 use serde::Deserialize;
@@ -18,7 +19,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::error::{ClientError, ClientResult};
-use crate::http::{self, base_name, join_remote};
+use crate::http::{self, join_remote};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
     TorrentStatus, TransferState,

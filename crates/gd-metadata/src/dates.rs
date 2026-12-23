@@ -4,6 +4,8 @@
 //! "T1 2026", "Coming soon"…). They are converted to a sortable ISO form:
 //! `YYYY-MM-DD` when the day is known, `YYYY-MM` or `YYYY` otherwise.
 
+use gd_common::time::{civil_from_days, days_in_month};
+
 const MONTHS: [&[&str]; 12] = [
     &["january", "jan", "janvier", "janv"],
     &["february", "feb", "fevrier", "fevr", "fev"],
@@ -41,17 +43,6 @@ fn month_number(token: &str) -> Option<u32> {
         .and_then(|index| u32::try_from(index + 1).ok())
 }
 
-fn days_in_month(year: i32, month: u32) -> u32 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        _ => {
-            let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-            if leap { 29 } else { 28 }
-        }
-    }
-}
-
 /// Converts a release date label to a sortable ISO form, or `None` if no year is found.
 pub fn parse_release_date(label: &str) -> Option<String> {
     let tokens: Vec<&str> = label
@@ -80,7 +71,7 @@ pub fn parse_release_date(label: &str) -> Option<String> {
 
     let year = year?;
     match (month, day) {
-        (Some(month), Some(day)) if day <= days_in_month(year, month) => {
+        (Some(month), Some(day)) if i64::from(day) <= days_in_month(year.into(), month.into()) => {
             Some(format!("{year:04}-{month:02}-{day:02}"))
         }
         (Some(month), _) => Some(format!("{year:04}-{month:02}")),
@@ -97,7 +88,7 @@ fn parse_iso(value: &str) -> Option<String> {
     if parts.next().is_some() || !(1..=12).contains(&month) {
         return None;
     }
-    if day == 0 || day > days_in_month(year, month) {
+    if day == 0 || i64::from(day) > days_in_month(year.into(), month.into()) {
         return None;
     }
     Some(format!("{year:04}-{month:02}-{day:02}"))
@@ -106,7 +97,7 @@ fn parse_iso(value: &str) -> Option<String> {
 /// Converts a Unix timestamp (seconds) to an ISO date (UTC).
 pub fn unix_to_iso_date(seconds: i64) -> String {
     let days = seconds.div_euclid(86_400);
-    let (year, month, day) = gd_core::time::civil_from_days(days);
+    let (year, month, day) = civil_from_days(days);
     format!("{year:04}-{month:02}-{day:02}")
 }
 

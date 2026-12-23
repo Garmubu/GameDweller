@@ -25,7 +25,7 @@ License: GPL-3.0-only.
 | Path | Content |
 |---|---|
 | `src-tauri/` | Tauri shell: commands (`src/commands/<area>.rs`), application state (`state.rs`), background workers (`workers/`), events (`events.rs`), installation, sandbox test and game launcher orchestration |
-| `crates/gd-common` | Small shared helpers without dependencies: time (`now_ms`, civil dates), `sync::lock`, Windows strings (`win::wide`) and elevated starts (`win::start_elevated`) |
+| `crates/gd-common` | Small shared helpers without dependencies: time and civil dates (`time`), text (accents, compact names, hexadecimal, log decoding), HTML references (`html::unescape`), file names (`files`), `sync::lock` and the Windows basics (`win`: strings, handles, starting programs, processes) |
 | `crates/gd-core` | Domain models, SQLite repositories, activity log, settings, secrets, folder checks |
 | `crates/gd-metadata` | Steam Store and IGDB clients, metadata cache, game type filter |
 | `crates/gd-indexers` | Definition catalog, Cardigann engine, Torznab client, search, release name parser, relevance score |
@@ -103,8 +103,9 @@ compiled: only the CI checks it.
 - Timestamps are Unix epoch milliseconds (`gd_common::time::now_ms`, re-exported by
   `gd_core::time`). JSON columns are stored as text.
 - Mutexes are locked with `gd_common::sync::lock` (recovers a poisoned lock); Windows UTF-16
-  strings come from `gd_common::win::wide`; programs started with administrator rights go
-  through `gd_common::win::start_elevated`.
+  strings come from `gd_common::win::wide`; a Windows handle to close is held by
+  `gd_common::win::OwnedHandle`; programs started with administrator rights go through
+  `gd_common::win::start_elevated`, console programs through `gd_common::win::quiet_command`.
 - Database: `sqlx` query API (not the compile-time macros), covered by repository tests on
   an in-memory migrated database (`Database::in_memory`). A schema change is a new
   migration file with the next number; never edit a published migration.
@@ -120,10 +121,12 @@ compiled: only the CI checks it.
   take callbacks (`onclose`, `onsaved`…) rather than dispatching events.
 - The backend is reached only through `src/lib/api` (`call()` turns failures into `ApiError`).
   Show errors with `notifyError(error)` (toast) or `errorMessage(error)` (inline).
+- Events of the application are followed with `onEvent` (`src/lib/api/events.ts`), which
+  types their payloads; a new event is declared there.
 - Texts: `t('area.key', { placeholder })`; plural forms use the ICU-like syntax already in
   the dictionaries (`{count, plural, one {…} other {…}}`).
 - Reuse the shared components (`Modal`, `ConfirmDialog`, `EmptyState`, `Spinner`, `Icon`,
-  `Toggle`, `ImageZoom`, `IndexerDialogs`…) and the CSS classes of `src/app.css` (`btn`,
+  `Toggle`, `ImageZoom`, `LoadingState`, `ResultLine`, `IndexerDialogs`…) and the CSS classes of `src/app.css` (`btn`,
   `btn-primary`, `btn-sm`, `chip`, `input`, `label`) with the theme colours (`text-muted`,
   `border-line`, `bg-elevated`, `text-accent`…).
 - Settings are read from `appState.settings` and saved with `saveSettings` or

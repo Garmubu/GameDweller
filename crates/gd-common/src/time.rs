@@ -10,6 +10,21 @@ pub fn now_ms() -> i64 {
     }
 }
 
+/// Current time as Unix epoch seconds, for the formats that count in seconds.
+pub fn now_secs() -> i64 {
+    now_ms() / 1000
+}
+
+/// Number of days of a month (proleptic Gregorian calendar).
+pub fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian calendar).
 ///
 /// Howard Hinnant's `days_from_civil` algorithm.
@@ -65,6 +80,17 @@ mod tests {
     fn now_is_after_2024() {
         // 2024-01-01T00:00:00Z
         assert!(now_ms() > 1_704_067_200_000);
+    }
+
+    #[test]
+    fn months_have_their_length() {
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2000, 2), 29);
+        assert_eq!(days_in_month(1900, 2), 28);
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2026, 4), 30);
+        assert_eq!(days_in_month(2026, 12), 31);
+        assert_eq!(now_secs(), now_ms() / 1000);
     }
 
     #[test]

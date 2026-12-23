@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use gd_common::time::now_secs;
 use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -220,12 +221,7 @@ fn convert(raw: RawGame) -> IgdbGame {
     // Landscape cards: an artwork, otherwise a screenshot (889 × 500).
     let landscape = wide.map(|image| image_url("screenshot_big", &image.image_id));
     let release_date = raw.first_release_date.map(unix_to_iso_date);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-        });
-    let coming_soon = raw.first_release_date.is_some_and(|date| date > now);
+    let coming_soon = raw.first_release_date.is_some_and(|date| date > now_secs());
     let title = raw.name.trim().to_owned();
     let is_game = !crate::app_types::is_non_game_name(&title);
     IgdbGame {

@@ -5,6 +5,7 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use gd_common::files::base_name;
 use serde::Serialize;
 
 use crate::boxfs::{self, PathMapping};
@@ -179,7 +180,7 @@ fn files_under(root: &Path) -> Vec<(PathBuf, String)> {
 
 /// Whether a file name looks like a log (`.log`, or `.txt` named after a log or a crash).
 fn generic_log(relative: &str) -> bool {
-    let name = relative.rsplit('\\').next().unwrap_or(relative);
+    let name = base_name(relative);
     name.ends_with(".log")
         || (name.ends_with(".txt")
             && ["log", "crash", "error", "output"]
@@ -360,11 +361,7 @@ fn read_end(path: &Path, budget: usize, user: Option<&str>) -> Option<(String, u
 
 /// The logs written by the game, best first, within the limits.
 pub fn collect(search: &LogSearch) -> Vec<LogExtract> {
-    let user = search
-        .mapping
-        .user_profile
-        .as_deref()
-        .and_then(|profile| profile.trim_end_matches('\\').rsplit('\\').next());
+    let user = search.mapping.user_profile.as_deref().map(base_name);
     let mut extracts = Vec::new();
     let mut total = 0usize;
     for candidate in candidates(search) {

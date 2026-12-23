@@ -6,8 +6,8 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::SystemTime;
 
+use gd_common::time::now_ms;
 use serde::Serialize;
 
 /// Pause after each failure in a row, in seconds.
@@ -29,13 +29,6 @@ impl Status {
     pub fn paused_at(&self, now_ms: i64) -> bool {
         self.paused_until.is_some_and(|until| now_ms < until)
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
 }
 
 /// Status of the indexers by id.

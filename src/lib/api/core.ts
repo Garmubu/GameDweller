@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 /** Error returned by a backend command. */
-export class ApiError extends Error {
+class ApiError extends Error {
   readonly code: string;
   /** Variable part of the message (host, status...), inserted into the translation. */
   readonly detail: string | null;

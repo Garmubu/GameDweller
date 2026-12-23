@@ -228,21 +228,10 @@ pub async fn forget(db: &Database, game_id: i64) -> CoreResult<GameStatus> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::NewGame;
+    use crate::test_support::{database_with_game, game, release_and_client};
 
     async fn setup() -> (Database, i64) {
-        let db = Database::in_memory().await.unwrap();
-        let game = games::insert(
-            &db,
-            &NewGame {
-                steam_appid: Some(1145360),
-                title: "Hades".into(),
-                ..NewGame::default()
-            },
-        )
-        .await
-        .unwrap();
-        (db, game.id)
+        database_with_game(&game(1_145_360, "Hades")).await
     }
 
     #[tokio::test]
@@ -369,28 +358,8 @@ mod tests {
         assert_eq!(forget(&db, game_id).await.unwrap(), GameStatus::Wanted);
         assert!(get_for_game(&db, game_id).await.unwrap().is_none());
 
-        let release = crate::releases::save_search_results(
-            &db,
-            game_id,
-            &[crate::releases::NewRelease {
-                guid: "g".into(),
-                title: "Hades-GRP".into(),
-                ..Default::default()
-            }],
-        )
-        .await
-        .unwrap();
-        let client = crate::download_clients::save_default(
-            &db,
-            &crate::download_clients::ClientInput {
-                kind: "qbittorrent".into(),
-                url: "http://localhost:8080".into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-        let download = downloads::insert(&db, release[0].id, game_id, client.id, "abc")
+        let (release_id, client_id) = release_and_client(&db, game_id, "Hades-GRP").await;
+        let download = downloads::insert(&db, release_id, game_id, client_id, "abc")
             .await
             .unwrap();
         downloads::set_state(&db, download.id, downloads::state::COMPLETED, None)

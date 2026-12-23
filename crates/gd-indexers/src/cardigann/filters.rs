@@ -1,7 +1,9 @@
 //! Cardigann filters (`CardigannBase.ApplyFilters`) and the number helpers of Prowlarr's
 //! `ParseUtil`.
 
+use gd_common::html::unescape;
 use gd_common::text::strip_diacritic;
+use gd_common::time::now_secs;
 
 use super::dates;
 use super::definition::Filter;
@@ -11,7 +13,7 @@ use super::template::{Vars, apply_template, cached_regex, regex_replace_all};
 
 /// Applies the filters in order.
 pub fn apply_filters(data: &str, filters: &[Filter], vars: &Vars) -> Result<String, String> {
-    apply_filters_at(data, filters, vars, dates::now())
+    apply_filters_at(data, filters, vars, now_secs())
 }
 
 /// [`apply_filters`] with an explicit current time (tests).
@@ -107,7 +109,7 @@ pub fn apply_filters_at(
             "base64encode" => base64_encode_url(data.as_bytes()),
             "urldecode" => query_unescape(&data).unwrap_or(data),
             "urlencode" => query_escape(&data),
-            "htmldecode" => dom::unescape(&data),
+            "htmldecode" => unescape(&data),
             "htmlencode" => dom::escape(&data),
             "timeago" | "reltime" => dates::format_rfc1123z(
                 dates::from_time_ago(&data, now)
@@ -191,17 +193,7 @@ fn argument_from_query_string(url: &str, argument: &str) -> String {
 
 /// URL query encoding (`url.QueryEscape` of Go): spaces become `+`.
 pub fn query_escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() * 3);
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            b' ' => out.push('+'),
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
+    query_escape_bytes(text.as_bytes())
 }
 
 /// Percent-encodes bytes already encoded in the site's character set.

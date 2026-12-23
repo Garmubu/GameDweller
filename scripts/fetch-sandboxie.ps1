@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Downloads the official Sandboxie Classic installer pinned in scripts/sandboxie.json
-  and verifies its SHA-256 checksum. Used by the release pipeline.
+  and verifies its SHA-256 checksum. Used by the release pipeline and the sandbox
+  workflows: on GitHub Actions, the next steps find the installer in $env:SANDBOXIE_SETUP.
 .PARAMETER Destination
   Folder that receives the installer and a copy of the pin file.
 #>
@@ -30,4 +31,5 @@ if ($actual -ne $expected) {
 }
 
 Copy-Item -Path $pinFile -Destination (Join-Path $Destination 'sandboxie.json') -Force
+if ($env:GITHUB_ENV) { "SANDBOXIE_SETUP=$target" | Add-Content -Path $env:GITHUB_ENV }
 Write-Host "Sandboxie Classic $($pin.version) verified (SHA-256 $actual)"

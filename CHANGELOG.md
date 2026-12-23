@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-23
+
+### Changed
+
+- Internal clean-up of the whole application, with no change of behaviour apart from the two
+  fixes below: code written several times is now shared (dates and text helpers, HTML
+  references, magnet links, Windows handles and console programs, the following of
+  application events, dialogs, result lines and screenshot galleries) and unused code is
+  removed.
+
+### Fixed
+
+- A zoomed screenshot: Escape closes the picture only, no longer the game window behind it.
+- Catalog sites: the info hash read from a magnet link is now written like the other ones
+  (40 lower case hexadecimal characters), also when the link uses the base32 form, so that
+  the same release is recognised.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
@@ -372,7 +389,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Garmubu/GameDweller/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Garmubu/GameDweller/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/Garmubu/GameDweller/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Garmubu/GameDweller/compare/v0.2.4...v0.2.5

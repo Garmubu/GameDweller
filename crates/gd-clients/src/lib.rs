@@ -245,22 +245,6 @@ pub enum TransferState {
     Unknown,
 }
 
-impl TransferState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            TransferState::Metadata => "metadata",
-            TransferState::Queued => "queued",
-            TransferState::Checking => "checking",
-            TransferState::Downloading => "downloading",
-            TransferState::Stalled => "stalled",
-            TransferState::Paused => "paused",
-            TransferState::Completed => "completed",
-            TransferState::Error => "error",
-            TransferState::Unknown => "unknown",
-        }
-    }
-}
-
 /// State of a torrent in the client.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

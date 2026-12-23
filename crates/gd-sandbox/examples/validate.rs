@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use gd_common::text::decode_log;
 use gd_sandbox::api::{MonitorRead, SbieApi, monitor};
 use gd_sandbox::control::TERMINATED_AT_START;
 use gd_sandbox::install::{self, InstallerPin};
@@ -104,22 +105,6 @@ fn run_host(program: &str, arguments: &[&str]) -> i32 {
         .output()
         .map(|output| output.status.code().unwrap_or(-1))
         .unwrap_or(-1)
-}
-
-/// The service writes its log in UTF-16 (little endian) or in UTF-8.
-fn decode_log(bytes: &[u8]) -> String {
-    let utf16 = bytes.starts_with(&[0xFF, 0xFE])
-        || bytes.iter().skip(1).step_by(2).take(64).all(|b| *b == 0);
-    if utf16 && bytes.len() >= 2 {
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .filter(|unit| *unit != 0xFEFF)
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        String::from_utf8_lossy(bytes).into_owned()
-    }
 }
 
 fn system_root() -> PathBuf {

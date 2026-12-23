@@ -12,6 +12,7 @@
     clientApi,
   } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
+  import ResultLine from '$lib/components/ResultLine.svelte';
   import BuiltinClientFields from '$lib/components/settings/BuiltinClientFields.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -302,10 +303,7 @@
 
     {#if result}
       <div class="space-y-1">
-        <p class={['flex items-center gap-2 text-sm', result.ok ? 'text-success' : 'text-danger']}>
-          <Icon name={result.ok ? 'check' : 'alert'} size={15} />
-          {result.text}
-        </p>
+        <ResultLine ok={result.ok} message={result.text} />
         {#each result.warnings as warning (warning)}
           <p class="flex items-center gap-2 text-sm text-warning">
             <Icon name="alert" size={15} />

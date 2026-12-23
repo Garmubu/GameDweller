@@ -58,36 +58,31 @@ jobs:
         if: ${{ inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/quiet_game.exe --baseline
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/quiet_game.exe --baseline
 
       - name: Run the isolated test
         if: ${{ !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe
 
       - name: Test a game that freezes
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario hung
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario hung
 
       - name: Test a game that crashes at startup
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario crash
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario crash
 
       - name: Test a game that runs normally
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal
 
       - name: Start the Bluetooth service of the runner
         if: ${{ !cancelled() && !inputs.baseline }}
@@ -107,12 +102,10 @@ jobs:
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth
 
       - name: Test the Bluetooth query without the template OpenBluetooth
         if: ${{ !cancelled() && !inputs.baseline }}
         shell: pwsh
         run: |
-          $pin = Get-Content -Raw scripts/sandboxie.json | ConvertFrom-Json
-          ./target/debug/examples/e2e.exe "$env:RUNNER_TEMP\sandboxie\$($pin.fileName)" scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth-closed
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario bluetooth-closed

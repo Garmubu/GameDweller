@@ -1,4 +1,4 @@
-//! File names valid on Windows.
+//! File names: safe ones for Windows, and the last part of a path.
 
 /// Names Windows reserves for devices.
 const RESERVED_NAMES: [&str; 22] = [
@@ -8,6 +8,12 @@ const RESERVED_NAMES: [&str; 22] = [
 
 /// Longest name kept, in bytes.
 const MAX_NAME_BYTES: usize = 240;
+
+/// Last part of a path written with `/` or `\\`, ignoring final separators.
+pub fn base_name(path: &str) -> &str {
+    let path = path.trim_end_matches(['/', '\\']);
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
 
 /// Whether a file or folder name designates a device (`CON`, `nul.txt`).
 pub fn is_reserved_name(name: &str) -> bool {
@@ -61,6 +67,15 @@ fn trim_name(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_part_of_a_path() {
+        assert_eq!(base_name("D:\\Downloads\\Game\\"), "Game");
+        assert_eq!(base_name("/data/Game"), "Game");
+        assert_eq!(base_name("a\\b/c.exe"), "c.exe");
+        assert_eq!(base_name("alone"), "alone");
+        assert_eq!(base_name(""), "");
+    }
 
     #[test]
     fn names_are_made_safe() {

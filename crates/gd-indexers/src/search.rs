@@ -34,17 +34,6 @@ pub struct SearchTarget {
     pub source: Source,
 }
 
-impl SearchTarget {
-    /// Torznab target (convenience for tests and callers).
-    pub fn torznab(indexer_id: i64, name: &str, config: TorznabConfig) -> Self {
-        Self {
-            indexer_id,
-            name: name.to_owned(),
-            source: Source::Torznab(config),
-        }
-    }
-}
-
 /// Converts a result of a catalog site to the common result type.
 pub fn release_item(release: cardigann::Release) -> TorznabItem {
     let leechers = release.leechers();
@@ -299,6 +288,14 @@ mod tests {
         search_queries(title).concat()
     }
 
+    fn torznab_target(indexer_id: i64, name: &str, config: TorznabConfig) -> SearchTarget {
+        SearchTarget {
+            indexer_id,
+            name: name.to_owned(),
+            source: Source::Torznab(config),
+        }
+    }
+
     #[test]
     fn queries_from_titles() {
         assert_eq!(flat("Portal 2"), ["Portal 2"]);
@@ -352,7 +349,7 @@ mod tests {
                 socket.write_all(answer.as_bytes()).await.ok();
             }
         });
-        let targets = vec![SearchTarget::torznab(
+        let targets = vec![torznab_target(
             1,
             "Fake",
             TorznabConfig {
@@ -381,7 +378,7 @@ mod tests {
     #[tokio::test]
     async fn unreachable_indexers_are_reported_without_failing() {
         let http = reqwest::Client::new();
-        let targets = vec![SearchTarget::torznab(
+        let targets = vec![torznab_target(
             1,
             "Offline",
             TorznabConfig {

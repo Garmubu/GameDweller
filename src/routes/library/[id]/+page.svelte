@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { goto } from '$app/navigation';
@@ -11,7 +10,6 @@
     type Game,
     type InstallationView,
     installApi,
-    type InstallFinished,
     libraryApi,
     type Release,
     securityApi,
@@ -19,6 +17,7 @@
     testsApi,
     toApiError,
   } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Cover from '$lib/components/Cover.svelte';
   import DownloadItem from '$lib/components/DownloadItem.svelte';
@@ -32,6 +31,7 @@
   import RemoveGameDialog from '$lib/components/games/RemoveGameDialog.svelte';
   import ManualSearch from '$lib/components/ManualSearch.svelte';
   import RiskBadges from '$lib/components/RiskBadges.svelte';
+  import ScreenshotStrip from '$lib/components/ScreenshotStrip.svelte';
   import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import TestProgress from '$lib/components/security/TestProgress.svelte';
@@ -44,7 +44,8 @@
   import { testsOf } from '$lib/stores/tests.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
-  import { formatDateTime, formatReleaseDate } from '$lib/utils/format';
+  import { formatDateTime, releaseLabel } from '$lib/utils/format';
+  import { isPartialRelease } from '$lib/utils/releases';
   import { isCompleteTest } from '$lib/utils/testing';
 
   const gameId = $derived(Number(page.params.id));
@@ -185,7 +186,7 @@
   }
 
   function requestDownload(release: Release) {
-    if (release.riskFlags.length > 0 || release.releaseType === 'update_only' || release.releaseType === 'dlc_only') {
+    if (release.riskFlags.length > 0 || isPartialRelease(release)) {
       riskyRelease = release;
     } else {
       void sendRelease(release);
@@ -209,29 +210,28 @@
   }
 
   onMount(() => {
-    const unlisten = listen('downloads-changed', () => {
-      if (game) void loadDownloads(game.id);
-    });
-    const unlistenLibrary = listen<number>('library-changed', (event) => {
-      if (game && event.payload === game.id) {
-        void load(game.id);
-        void loadInstallation(game.id);
-      }
-    });
-    const unlistenSecurity = listen<number>('security-changed', (event) => {
-      if (game && event.payload === game.id) void loadReports(game.id);
-    });
-    const unlistenInstall = listen<InstallFinished>('install-finished', (event) => {
-      if (game && event.payload.gameId === game.id) {
-        void loadInstallation(game.id);
-        if (event.payload.ok && event.payload.needsExecutable) chooseExecutable = true;
-      }
-    });
+    const subscriptions = [
+      onEvent('downloads-changed', () => {
+        if (game) void loadDownloads(game.id);
+      }),
+      onEvent('library-changed', (gameId) => {
+        if (game && gameId === game.id) {
+          void load(game.id);
+          void loadInstallation(game.id);
+        }
+      }),
+      onEvent('security-changed', (gameId) => {
+        if (game && gameId === game.id) void loadReports(game.id);
+      }),
+      onEvent('install-finished', (finished) => {
+        if (game && finished.gameId === game.id) {
+          void loadInstallation(game.id);
+          if (finished.ok && finished.needsExecutable) chooseExecutable = true;
+        }
+      }),
+    ];
     return () => {
-      void unlisten.then((stop) => stop());
-      void unlistenLibrary.then((stop) => stop());
-      void unlistenSecurity.then((stop) => stop());
-      void unlistenInstall.then((stop) => stop());
+      for (const stop of subscriptions) stop();
     };
   });
 
@@ -270,13 +270,9 @@
     }
   }
 
-  const releaseLabel = $derived.by(() => {
-    if (!game) return '';
-    if (game.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(game.releaseDate)) {
-      return formatReleaseDate(game.releaseDate, getLocale());
-    }
-    return game.releaseDateLabel ?? t('common.unknown');
-  });
+  const released = $derived(
+    game ? releaseLabel(game.releaseDate, game.releaseDateLabel, getLocale(), t('common.unknown')) : '',
+  );
 </script>
 
 {#if error}
@@ -345,7 +341,7 @@
           </div>
         {/if}
         <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
-          <span class="inline-flex items-center gap-1.5"><Icon name="clock" size={14} />{releaseLabel}</span>
+          <span class="inline-flex items-center gap-1.5"><Icon name="clock" size={14} />{released}</span>
           <span>{t('game.addedOn', { date: formatDateTime(game.addedAt, getLocale()) })}</span>
           {#if game.steamAppid}
             <span class="chip">Steam {game.steamAppid}</span>
@@ -431,16 +427,7 @@
       {#if game.images.screenshots.length > 0}
         <section>
           <h2 class="label">{t('discover.screenshots')}</h2>
-          <div class="flex gap-3 overflow-x-auto pb-2">
-            {#each game.images.screenshots as shot (shot.full)}
-              <button
-                class="shrink-0 overflow-hidden rounded-lg border border-line hover:border-accent"
-                onclick={() => (zoomed = shot.full)}
-              >
-                <img src={shot.thumbnail} alt="" loading="lazy" class="h-36 w-auto" />
-              </button>
-            {/each}
-          </div>
+          <ScreenshotStrip screenshots={game.images.screenshots} large onzoom={(url) => (zoomed = url)} />
         </section>
       {/if}
 
@@ -522,7 +509,7 @@
             <p class="mt-2 flex items-center gap-2 text-sm">
               <Icon name="clock" size={15} class="text-info" />
               {t('game.unreleased')}
-              {#if game.releaseDateLabel || game.releaseDate}<span class="text-muted">· {releaseLabel}</span>{/if}
+              {#if game.releaseDateLabel || game.releaseDate}<span class="text-muted">· {released}</span>{/if}
             </p>
             <p class="mt-1 text-xs text-muted">{t('game.unreleasedHint')}</p>
           </section>
@@ -564,7 +551,7 @@
     oncancel={() => (riskyRelease = null)}
   >
     {#if riskyRelease}
-      {#if riskyRelease.releaseType === 'update_only' || riskyRelease.releaseType === 'dlc_only'}
+      {#if isPartialRelease(riskyRelease)}
         <p class="mb-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-sm text-warning">
           {t(`downloads.typeWarning.${riskyRelease.releaseType}`)}
         </p>

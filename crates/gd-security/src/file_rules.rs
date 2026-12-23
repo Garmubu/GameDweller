@@ -1,5 +1,6 @@
 //! Rules applied to the file list of a torrent, before its content is downloaded.
 
+use gd_common::files::base_name;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -61,10 +62,6 @@ impl FileCheck {
     pub fn excludes_everything(&self, file_count: usize) -> bool {
         file_count > 0 && self.excluded.len() >= file_count
     }
-}
-
-fn file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// Lower-case extensions of a file name, last first (`setup.pdf.exe` → `["exe", "pdf"]`).
@@ -137,7 +134,7 @@ pub fn check_files(files: &[FileEntry]) -> FileCheck {
     let mut check = FileCheck::default();
 
     for file in files {
-        let name = file_name(&file.path);
+        let name = base_name(&file.path);
         let exts = extensions(name);
         let Some(last) = exts.first() else {
             continue;
@@ -172,15 +169,15 @@ pub fn check_files(files: &[FileEntry]) -> FileCheck {
     // the release is labelled, not blocked.
     let archives = files
         .iter()
-        .filter(|f| is_archive(file_name(&f.path)))
+        .filter(|f| is_archive(base_name(&f.path)))
         .count();
     let note = files
         .iter()
-        .find(|f| looks_like_password_note(file_name(&f.path)));
+        .find(|f| looks_like_password_note(base_name(&f.path)));
     let others = files
         .iter()
         .filter(|f| {
-            let name = file_name(&f.path);
+            let name = base_name(&f.path);
             !is_archive(name) && !looks_like_password_note(name) && !is_side_file(name)
         })
         .count();
@@ -190,7 +187,7 @@ pub fn check_files(files: &[FileEntry]) -> FileCheck {
 
     // Nothing that can be an installer or game data.
     let has_content = files.iter().any(|file| {
-        let name = file_name(&file.path);
+        let name = base_name(&file.path);
         !check.excluded.contains(&file.index)
             && extensions(name).first().is_some_and(|ext| {
                 GAME_CONTENT_EXTENSIONS.contains(&ext.as_str()) || is_archive(name)

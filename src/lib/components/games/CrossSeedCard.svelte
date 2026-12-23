@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
 
   import { crossSeedApi, type GameCrossSeed } from '$lib/api';
+  import { onEvent } from '$lib/api/events';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
@@ -32,10 +32,7 @@
     void load(gameId);
   });
 
-  onMount(() => {
-    const unlisten = listen('downloads-changed', () => void load(gameId));
-    return () => void unlisten.then((stop) => stop());
-  });
+  onMount(() => onEvent('downloads-changed', () => void load(gameId)));
 
   async function search() {
     searching = true;

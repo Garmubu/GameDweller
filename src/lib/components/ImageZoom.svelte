@@ -17,7 +17,8 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<!-- Captured: Escape closes the picture only, not the window it was opened from. -->
+<svelte:window onkeydowncapture={onkeydown} />
 
 {#if src}
   <button

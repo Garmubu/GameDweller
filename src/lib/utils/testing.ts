@@ -9,7 +9,7 @@ export function isCompleteTest(verdict: Verdict | null | undefined): boolean {
 }
 
 /** What is known about a test during which the game did not run, crashed or hung. */
-export interface IncompleteInfo {
+interface IncompleteInfo {
   reason: IncompleteReason;
   /** Error code of the installation (`install_archive`…). */
   code?: string | null;

@@ -11,7 +11,7 @@ export type ReleaseSortKey =
   | 'risk';
 
 /** Below this relevance a result is considered unrelated to the game (same as the backend). */
-export const LOW_RELEVANCE = 0.6;
+const LOW_RELEVANCE = 0.6;
 
 const SEVERITY_RANK: Record<Severity, number> = { info: 1, medium: 2, high: 3, critical: 4 };
 
@@ -84,4 +84,9 @@ function compareBy(a: Release, b: Release, key: ReleaseSortKey, descending: bool
 /** Whether a release is likely unrelated to the searched game. */
 export function isLowRelevance(release: Release): boolean {
   return release.relevance !== null && release.relevance < LOW_RELEVANCE;
+}
+
+/** An update or a DLC without the game. */
+export function isPartialRelease(release: Release): boolean {
+  return release.releaseType === 'update_only' || release.releaseType === 'dlc_only';
 }

@@ -205,22 +205,6 @@ fn line_time(line: &str, local_offset_ms: i64) -> Option<i64> {
     Some(local - local_offset_ms)
 }
 
-/// The service writes its log in UTF-16 (little endian) or in UTF-8.
-pub fn decode_log(bytes: &[u8]) -> String {
-    let utf16 = bytes.starts_with(&[0xFF, 0xFE])
-        || (bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).take(64).all(|b| *b == 0));
-    if utf16 {
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .filter(|unit| *unit != 0xFEFF)
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        String::from_utf8_lossy(bytes).into_owned()
-    }
-}
-
 /// Messages of a box in the service log
 /// (`2026-12-05 10:00:51 SBIE1307 Program cannot access … - powershell.exe [GD_Test_1]`).
 /// `local_offset_ms` turns the local time of the lines into UTC.
@@ -324,30 +308,5 @@ mod tests {
         assert_eq!(files[0].path, r"C:\Windows\System32\evil.dll");
         assert_eq!(files[0].size, 2);
         std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn parses_the_service_log() {
-        let log = "2026-12-05 10:00:51 SBIE1307 Program cannot access the Internet due to restrictions - powershell.exe [GD_Test_1]\r\n\
-                   2026-12-05 10:00:52 SBIE2103 Program cannot start driver - x.sys [Other]\r\n\
-                   2026-12-05 10:00:53 SBIE2214 Request to start service denied - Evil [GD_Test_1]\r\n";
-        let messages = parse_log(log, "GD_Test_1", 3_600_000);
-        assert_eq!(messages.len(), 2);
-        assert_eq!(messages[0].code, 1307);
-        assert!(messages[1].text.starts_with("SBIE2214"));
-        // Local time one hour east of Greenwich.
-        assert_eq!(
-            messages[0].time,
-            Some(gd_common::time::civil_ms(2026, 12, 5, 9, 0, 51))
-        );
-        assert_eq!(parse_log("SBIE1307 x [B]", "B", 0)[0].time, None);
-
-        let utf16: Vec<u8> = [0xFEFFu16]
-            .into_iter()
-            .chain("SBIE1307 x [B]".encode_utf16())
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        assert_eq!(decode_log(&utf16), "SBIE1307 x [B]");
-        assert_eq!(decode_log(b"plain"), "plain");
     }
 }

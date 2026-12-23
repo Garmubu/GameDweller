@@ -1,6 +1,8 @@
 <script lang="ts">
   import { libraryApi, type RemovalOutcome, type RemovalPreview } from '$lib/api';
+  import OutsideFolderConfirm from '$lib/components/install/OutsideFolderConfirm.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import LoadingState from '$lib/components/LoadingState.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -75,10 +77,8 @@
 
 <Modal {open} title={t('removal.title', { title })} size="max-w-xl" onclose={() => !running && onclose()}>
   <div class="space-y-3 p-5 text-sm">
-    {#if loadError}
-      <p class="rounded-lg bg-danger/10 px-3 py-2 text-danger">{loadError}</p>
-    {:else if !preview}
-      <div class="flex justify-center py-6"><Spinner size={20} /></div>
+    {#if loadError || !preview}
+      <LoadingState error={loadError} />
     {:else}
       <p>{t('removal.intro')}</p>
       <ul class="space-y-2">
@@ -108,13 +108,7 @@
       </ul>
       <p class="text-muted">{t('uninstall.saves')}</p>
       {#if outside}
-        <div class="space-y-2 rounded-lg bg-warning/10 px-3 py-2 text-warning">
-          <p>{t('uninstall.outside')}</p>
-          <label class="flex items-start gap-2">
-            <input type="checkbox" class="mt-0.5" bind:checked={outsideConfirmed} disabled={running} />
-            <span class="break-all">{t('uninstall.confirmOutside', { path: outside.path })}</span>
-          </label>
-        </div>
+        <OutsideFolderConfirm path={outside.path} bind:confirmed={outsideConfirmed} disabled={running} />
       {/if}
       <p class="text-danger">{t('removal.final')}</p>
       {#if running}

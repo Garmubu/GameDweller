@@ -1,4 +1,5 @@
-//! Accented letters, folded the same way everywhere: searches, relevance and identifiers.
+//! Text helpers: accented letters folded the same way everywhere (searches, relevance and
+//! identifiers), compact names and hexadecimal.
 
 /// Base letter of an accented letter (`é` gives `e`); any other character is returned as is.
 /// Ligatures, which stand for two letters, are left alone: see [`fold_letter`].
@@ -69,9 +70,57 @@ pub fn fold_accents(text: &str) -> String {
     text.chars().flat_map(fold_letter).collect()
 }
 
+/// Letters and digits of an ASCII name, lower case: `The_Witness-Win64` gives
+/// `thewitnesswin64`.
+pub fn compact(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Lower case hexadecimal of bytes (checksums, info hashes, registry data).
+pub fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Text of a log written in UTF-16 (little endian) or in UTF-8, as the Sandboxie service
+/// does.
+pub fn decode_log(bytes: &[u8]) -> String {
+    let utf16 = bytes.starts_with(&[0xFF, 0xFE])
+        || (bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).take(64).all(|b| *b == 0));
+    if utf16 {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .filter(|unit| *unit != 0xFEFF)
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logs_in_both_encodings() {
+        let utf16: Vec<u8> = "\u{feff}SBIE1307 x [B]"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(decode_log(&utf16), "SBIE1307 x [B]");
+        assert_eq!(decode_log(b"plain"), "plain");
+    }
+
+    #[test]
+    fn compact_names_and_hexadecimal() {
+        assert_eq!(compact("The_Witness-Win64 (é)"), "thewitnesswin64");
+        assert_eq!(to_hex(&[0, 0x1F, 0xAB]), "001fab");
+        assert_eq!(to_hex(&[]), "");
+    }
 
     #[test]
     fn accents_and_ligatures_are_folded() {

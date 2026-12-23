@@ -4,6 +4,7 @@
 
   import { servicesApi } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
+  import ResultLine from '$lib/components/ResultLine.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -115,10 +116,7 @@
   </div>
 
   {#if testResult}
-    <p class={['flex items-center gap-2 text-sm', testResult.ok ? 'text-success' : 'text-danger']}>
-      <Icon name={testResult.ok ? 'check' : 'alert'} size={15} />
-      {testResult.message}
-    </p>
+    <ResultLine ok={testResult.ok} message={testResult.message} />
   {/if}
 
   <div class="flex flex-wrap items-center gap-2">

@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use gd_common::text::compact;
 use serde::Serialize;
 
 use crate::fsops::list_tree;
@@ -102,7 +103,7 @@ const STOP_WORDS: [&str; 8] = [
     "game",
 ];
 
-/// Largest executable read to look for an icon.
+/// Largest executable read to look into its resources.
 const MAX_ICON_SCAN: u64 = 128 * 1024 * 1024;
 
 /// Number of candidates whose icon is checked.
@@ -133,13 +134,6 @@ pub fn is_excluded(relative: &Path) -> bool {
             _ => false,
         })
     })
-}
-
-fn compact(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
 }
 
 fn title_words(title: &str) -> Vec<String> {
@@ -245,13 +239,17 @@ pub fn score(title: &str, relative: &Path, size: u64, has_icon: Option<bool>) ->
     title_score(title, &stem) + location_score(relative) + size_score(size) + icon_score(has_icon)
 }
 
-/// Whether a program file has an icon, read from its resources (`None` when unknown).
-pub fn has_icon(path: &Path) -> Option<bool> {
-    let size = std::fs::metadata(path).ok()?.len();
-    if size > MAX_ICON_SCAN {
+/// Content of a program file whose resources are to be read (`None` when too large).
+fn read_program(path: &Path) -> Option<Vec<u8>> {
+    if std::fs::metadata(path).ok()?.len() > MAX_ICON_SCAN {
         return None;
     }
-    let data = std::fs::read(path).ok()?;
+    std::fs::read(path).ok()
+}
+
+/// Whether a program file has an icon, read from its resources (`None` when unknown).
+pub fn has_icon(path: &Path) -> Option<bool> {
+    let data = read_program(path)?;
     let pe = goblin::pe::PE::parse(&data).ok()?;
     let Some(resources) = pe.resource_data else {
         return Some(false);
@@ -266,11 +264,7 @@ pub fn has_icon(path: &Path) -> Option<bool> {
 /// Whether a program asks for administrator rights in its manifest (`None` when it
 /// has no manifest or cannot be read).
 pub fn requires_administrator(path: &Path) -> Option<bool> {
-    let size = std::fs::metadata(path).ok()?.len();
-    if size > MAX_ICON_SCAN {
-        return None;
-    }
-    let data = std::fs::read(path).ok()?;
+    let data = read_program(path)?;
     let pe = goblin::pe::PE::parse(&data).ok()?;
     let manifest = pe.resource_data?.manifest_data?;
     let text = String::from_utf8_lossy(manifest.data);
@@ -278,7 +272,7 @@ pub fn requires_administrator(path: &Path) -> Option<bool> {
 }
 
 /// Normalised program name, used to tell apart really different candidates.
-fn base_name(relative: &str) -> String {
+fn program_name(relative: &str) -> String {
     let stem = Path::new(relative)
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -350,8 +344,8 @@ pub fn find_executables_with(
         [] | [_] => false,
         [best, second, ..] => {
             let close = second.score >= best.score - 10;
-            let different = base_name(&best.relative) != base_name(&second.relative);
-            let unrelated = title_score(title, &base_name(&best.relative)) == 0;
+            let different = program_name(&best.relative) != program_name(&second.relative);
+            let unrelated = title_score(title, &program_name(&best.relative)) == 0;
             (close && different) || unrelated || in_separate_folders(&candidates)
         }
     };

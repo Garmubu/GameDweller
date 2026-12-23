@@ -4,13 +4,14 @@
   import { type DlcInfo, discoverApi, type GameDetails, type GameSource, libraryApi } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
-  import { formatReleaseDate } from '$lib/utils/format';
+  import { releaseLabel } from '$lib/utils/format';
   import { errorMessage } from '$lib/utils/errors';
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
   import ImageZoom from './ImageZoom.svelte';
   import Modal from './Modal.svelte';
+  import ScreenshotStrip from './ScreenshotStrip.svelte';
   import Spinner from './Spinner.svelte';
 
   interface Props {
@@ -108,9 +109,7 @@
         <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
           <span class="inline-flex items-center gap-1.5">
             <Icon name="clock" size={14} />
-            {details.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(details.releaseDate)
-              ? formatReleaseDate(details.releaseDate, getLocale())
-              : (details.releaseDateLabel ?? t('common.unknown'))}
+            {releaseLabel(details.releaseDate, details.releaseDateLabel, getLocale(), t('common.unknown'))}
           </span>
           {#if details.developers.length > 0}
             <span>{details.developers.join(', ')}</span>
@@ -162,16 +161,7 @@
         {#if details.images.screenshots.length > 0}
           <section>
             <h3 class="label">{t('discover.screenshots')}</h3>
-            <div class="flex gap-2 overflow-x-auto pb-2">
-              {#each details.images.screenshots as shot (shot.full)}
-                <button
-                  class="shrink-0 overflow-hidden rounded-lg border border-line hover:border-accent"
-                  onclick={() => (zoomed = shot.full)}
-                >
-                  <img src={shot.thumbnail} alt="" loading="lazy" class="h-28 w-auto" />
-                </button>
-              {/each}
-            </div>
+            <ScreenshotStrip screenshots={details.images.screenshots} onzoom={(url) => (zoomed = url)} />
           </section>
         {/if}
 

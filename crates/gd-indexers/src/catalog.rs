@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use futures::StreamExt;
+use gd_common::time::now_secs;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
@@ -117,13 +118,6 @@ pub struct Repository {
     server: String,
     client: reqwest::Client,
     memory: Arc<Mutex<Memory>>,
-}
-
-fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default()
 }
 
 /// Identifiers are file names: refuse anything that could leave the folder.
@@ -474,11 +468,6 @@ impl Repository {
             let _ = tokio::fs::write(self.dir.join("games-index.json"), json).await;
         }
         memory.indexing = false;
-    }
-
-    /// Whether the games index is being built.
-    pub async fn indexing(&self) -> bool {
-        self.memory.lock().await.indexing
     }
 
     /// Whether some definitions of the list in memory still have to be read for the games

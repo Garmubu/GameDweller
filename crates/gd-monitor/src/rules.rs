@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use gd_common::files::base_name;
 use gd_security::severity::Severity;
 use gd_security::verdict::Detection;
 use serde::{Deserialize, Serialize};
@@ -182,7 +183,7 @@ impl Observation {
 
     pub fn process(image_path: &str, command_line: &str, evidence: Value) -> Self {
         let path = image_path.to_lowercase();
-        let image = file_name(&path);
+        let image = base_name(&path).to_owned();
         Observation {
             extension: extension(&image),
             image,
@@ -196,7 +197,7 @@ impl Observation {
         let path = path.to_lowercase();
         Observation {
             extension: extension(&path),
-            image: file_name(&path),
+            image: base_name(&path).to_owned(),
             path,
             ..Observation::new(Source::File, evidence)
         }
@@ -212,12 +213,8 @@ impl Observation {
     }
 }
 
-fn file_name(path: &str) -> String {
-    path.rsplit(['\\', '/']).next().unwrap_or(path).to_owned()
-}
-
 fn extension(path: &str) -> String {
-    let name = file_name(path);
+    let name = base_name(path);
     match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => ext.to_owned(),
         _ => String::new(),

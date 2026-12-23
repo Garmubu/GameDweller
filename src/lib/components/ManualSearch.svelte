@@ -8,7 +8,13 @@
   import { notifyError } from '$lib/stores/toasts.svelte';
   import { formatAge, formatBytes } from '$lib/utils/format';
   import { translateError } from '$lib/utils/errors';
-  import { isLowRelevance, isProtected, type ReleaseSortKey, sortReleases } from '$lib/utils/releases';
+  import {
+    isLowRelevance,
+    isPartialRelease,
+    isProtected,
+    type ReleaseSortKey,
+    sortReleases,
+  } from '$lib/utils/releases';
 
   import Icon from './Icon.svelte';
   import ProtectionChip from './ProtectionChip.svelte';
@@ -220,8 +226,7 @@
                       <span
                         class={[
                           'chip',
-                          (release.releaseType === 'update_only' || release.releaseType === 'dlc_only') &&
-                            'border-warning/40 text-warning',
+                          isPartialRelease(release) && 'border-warning/40 text-warning',
                         ]}
                       >
                         {t(`releaseType.${release.releaseType}`)}

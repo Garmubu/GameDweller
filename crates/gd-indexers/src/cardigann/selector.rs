@@ -457,15 +457,23 @@ impl SelParser<'_> {
         }
     }
 
+    /// Takes the character following a backslash as it is, if one starts here.
+    fn escaped(&mut self, out: &mut Vec<u8>) -> bool {
+        let escape = self.s[self.i] == b'\\' && self.i + 1 < self.s.len();
+        if escape {
+            out.push(self.s[self.i + 1]);
+            self.i += 2;
+        }
+        escape
+    }
+
     fn ident(&mut self) -> String {
         let mut out = Vec::new();
         while self.i < self.s.len() {
-            let c = self.s[self.i];
-            if c == b'\\' && self.i + 1 < self.s.len() {
-                out.push(self.s[self.i + 1]);
-                self.i += 2;
+            if self.escaped(&mut out) {
                 continue;
             }
+            let c = self.s[self.i];
             if !is_ident_char(c) {
                 break;
             }
@@ -480,12 +488,10 @@ impl SelParser<'_> {
         self.i += 1;
         let mut out = Vec::new();
         while self.i < self.s.len() {
-            let c = self.s[self.i];
-            if c == b'\\' && self.i + 1 < self.s.len() {
-                out.push(self.s[self.i + 1]);
-                self.i += 2;
+            if self.escaped(&mut out) {
                 continue;
             }
+            let c = self.s[self.i];
             if c == quote {
                 self.i += 1;
                 return Ok(String::from_utf8_lossy(&out).into_owned());
