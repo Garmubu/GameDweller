@@ -102,7 +102,8 @@
       "whitelist": "Transmission rechaza la conexión: añade la dirección de este equipo a la lista blanca («rpc-whitelist») o desactívala.",
       "no_daemon": "Deluge: la interfaz web no está conectada a ningún demonio; ábrela en un navegador y conéctala en el gestor de conexiones.",
       "incomplete": "Los archivos no corresponden al torrent.",
-      "already_there": "Este torrent ya está en el cliente torrent."
+      "already_there": "Este torrent ya está en el cliente torrent.",
+      "missing": "Este torrent ya no está en el cliente torrent."
     },
     "download": {
       "invalid_magnet": "Enlace magnet no válido.",
@@ -564,8 +565,6 @@
     "subtitle": "Releases enviadas por GameDweller a tu cliente torrent.",
     "empty": "Ninguna descarga",
     "emptyHint": "Abre un juego de la biblioteca, inicia una búsqueda manual y elige una release.",
-    "active": "En curso ({count})",
-    "finished": "Terminadas",
     "forGame": "Descargas",
     "excluded": "{count, plural, =0 {Avisos de seguridad} one {# archivo excluido} other {# archivos excluidos}}",
     "remove": "Quitar",
@@ -573,7 +572,7 @@
     "removeMessage": "GameDweller dejará de seguir {title}.",
     "removeFromClient": "Quitar también el torrent del cliente torrent",
     "deleteFiles": "Eliminar los archivos descargados",
-    "sent": "{title} se ha enviado al cliente torrent.",
+    "sent": "Enviado",
     "riskyTitle": "¿Descargar a pesar de los avisos?",
     "riskyMessage": "{title} presenta indicadores de riesgo. Los archivos peligrosos, si los hay, se excluirán automáticamente.",
     "downloadAnyway": "Descargar de todos modos",
@@ -582,9 +581,6 @@
       "dlc_only": "Esta release solo contiene un DLC: hace falta el juego base."
     },
     "rank": "puesto {rank}",
-    "sentAmount": "{size} enviados",
-    "ratio": "Ratio {ratio}",
-    "peers": "Pares: {connected} / {known}",
     "details": "Detalles",
     "added": "Añadido",
     "completedAt": "Descargado",
@@ -603,7 +599,56 @@
     "deleteShared": "Eliminar archivos compartidos",
     "deleteSharedTitle": "¿Eliminar los archivos compartidos?",
     "deleteSharedMessage": "Se eliminan los archivos descargados de {title} y se liberan {size}. El juego instalado no se toca.",
-    "privateReminder": "Tracker privado: tu ratio dejará de aumentar."
+    "privateReminder": "Tracker privado: tu ratio dejará de aumentar.",
+    "columns": {
+      "name": "Nombre",
+      "size": "Tamaño",
+      "progress": "Progreso",
+      "state": "Estado",
+      "seeds": "Semillas",
+      "peers": "Pares",
+      "downloadSpeed": "Recepción",
+      "uploadSpeed": "Envío",
+      "timeLeft": "Restante",
+      "ratio": "Ratio"
+    },
+    "seedsHint": "Pares que tienen el torrent completo: conectados y, entre paréntesis, anunciados por los trackers",
+    "peersHint": "Pares que aún descargan el torrent: conectados y, entre paréntesis, anunciados por los trackers",
+    "filter": {
+      "all": "Todas",
+      "downloading": "En descarga",
+      "seeding": "Compartidas",
+      "paused": "En pausa",
+      "completed": "Terminadas",
+      "error": "Errores"
+    },
+    "tabs": {
+      "general": "General",
+      "files": "Archivos",
+      "trackers": "Trackers"
+    },
+    "trackerState": {
+      "working": "Funciona",
+      "waiting": "Aún no contactado",
+      "error": "Error"
+    },
+    "seedsCount": "Semillas: {count}",
+    "peersCount": "Pares: {count}",
+    "release": "Release",
+    "received": "Recibido",
+    "amountOf": "{done} de {size}",
+    "ratioLabel": "Ratio",
+    "timeLeft": "Tiempo restante",
+    "address": "Dirección",
+    "leftOut": "excluido",
+    "filesUnknown": "La lista de archivos aún no se conoce.",
+    "noTracker": "Ningún tracker",
+    "noneHere": "Ninguna descarga en esta categoría.",
+    "throughProxy": "Cliente integrado: a través del proxy (VPN)",
+    "listening": "Cliente integrado: escuchando en el puerto {port}",
+    "notListening": "Cliente integrado: ningún puerto de escucha",
+    "freeable": "{size} liberables",
+    "nobodyFound": "Aún no se ha encontrado ningún par. Error de un tracker: {error}"
   },
   "verdict": {
     "static": {
