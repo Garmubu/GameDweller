@@ -9,6 +9,7 @@ pub mod qbittorrent;
 mod seed;
 #[cfg(test)]
 mod test_server;
+mod tracker;
 pub mod transmission;
 pub mod utorrent;
 
@@ -22,6 +23,7 @@ pub use error::{ClientError, ClientResult};
 pub use http::join_remote;
 pub use qbittorrent::{QBittorrent, QBittorrentConfig};
 pub use seed::{SEED_CATEGORY, SeedRequest};
+pub use tracker::{Tracker, TrackerState, redact_links};
 pub use transmission::Transmission;
 pub use utorrent::UTorrent;
 
@@ -264,8 +266,16 @@ pub struct TorrentStatus {
     pub save_path: String,
     pub content_path: Option<String>,
     pub category: String,
-    /// Uploaded / downloaded, when the client tells it.
+    /// Uploaded / downloaded, when the client tells it (as all that follows).
     pub ratio: Option<f64>,
+    /// Bytes per second.
+    pub upload_speed: Option<i64>,
+    /// Connected peers that have the whole torrent, and the others.
+    pub seeds: Option<i64>,
+    pub peers: Option<i64>,
+    /// The same ones, as announced by the trackers.
+    pub swarm_seeds: Option<i64>,
+    pub swarm_peers: Option<i64>,
     /// Stopped or paused: it neither downloads nor shares.
     pub stopped: bool,
 }
@@ -299,6 +309,7 @@ pub trait TorrentClient: Send + Sync {
     async fn ensure_category(&self, category: &str) -> ClientResult<()>;
     async fn add(&self, source: TorrentSource, options: &AddOptions) -> ClientResult<()>;
     async fn files(&self, hash: &str) -> ClientResult<Vec<TorrentFile>>;
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>>;
     /// Sets the priority of files; 0 means "do not download".
     async fn set_file_priority(
         &self,

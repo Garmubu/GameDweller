@@ -53,6 +53,9 @@ pub enum ClientError {
     #[error("this torrent is already in the torrent client")]
     AlreadyThere,
 
+    #[error("this torrent is no longer in the torrent client")]
+    Missing,
+
     /// The integrated client failed, with its own code.
     #[error("{message}")]
     Builtin {
@@ -81,6 +84,7 @@ impl ClientError {
             ClientError::Builtin { code, .. } => code,
             ClientError::Incomplete => "client.incomplete",
             ClientError::AlreadyThere => "client.already_there",
+            ClientError::Missing => "client.missing",
         }
     }
 

@@ -36,6 +36,22 @@ pub mod state {
     ];
 }
 
+/// What the torrent client tells of a running download; `None` for what it does not tell.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Swarm {
+    /// Bytes per second.
+    pub upload_speed: Option<i64>,
+    /// Uploaded / downloaded.
+    pub ratio: Option<f64>,
+    /// Connected peers that have the whole torrent, and the others.
+    pub seeds: Option<i64>,
+    pub peers: Option<i64>,
+    /// The same ones, as announced by the trackers.
+    pub swarm_seeds: Option<i64>,
+    pub swarm_peers: Option<i64>,
+}
+
 /// A download, with the titles shown in the Downloads tab.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +87,8 @@ pub struct Download {
     pub installed: bool,
     /// Given to the integrated client.
     pub integrated: bool,
+    #[serde(flatten)]
+    pub swarm: Swarm,
 }
 
 #[derive(sqlx::FromRow)]
@@ -101,6 +119,8 @@ struct Row {
     indexer: Option<String>,
     installed: bool,
     integrated: bool,
+    #[sqlx(flatten)]
+    swarm: Swarm,
 }
 
 impl From<Row> for Download {
@@ -138,6 +158,7 @@ impl From<Row> for Download {
             indexer: row.indexer,
             installed: row.installed,
             integrated: row.integrated,
+            swarm: row.swarm,
         }
     }
 }
@@ -146,7 +167,8 @@ const SELECT: &str = "SELECT d.id, d.release_id, r.title AS release_title, d.gam
      g.title AS game_title, g.images AS game_images, d.client_id, d.client_hash, d.save_path, \
      d.content_path, d.state, d.progress, d.download_speed, d.eta_seconds, d.total_size, \
      d.excluded_files, d.file_findings, d.error, d.protection, d.password_note, d.created_at, \
-     d.updated_at, d.completed_at, \
+     d.updated_at, d.completed_at, d.upload_speed, d.ratio, d.seeds, d.peers, d.swarm_seeds, \
+     d.swarm_peers, \
      i.name AS indexer, \
      EXISTS (SELECT 1 FROM installations n WHERE n.game_id = d.game_id) AS installed, \
      COALESCE(c.kind = 'builtin', 0) AS integrated \
@@ -223,15 +245,25 @@ pub struct Progress<'a> {
     pub total_size: Option<i64>,
     pub save_path: Option<&'a str>,
     pub content_path: Option<&'a str>,
+    pub swarm: Swarm,
 }
 
+/// Records the progress. A finished download is no longer followed: what changes while it
+/// runs is not kept, rather than shown as it was at the end.
 pub async fn update_progress(db: &Database, id: i64, progress: &Progress<'_>) -> CoreResult<()> {
+    let finished = Swarm::default();
+    let swarm = if progress.state == state::COMPLETED {
+        &finished
+    } else {
+        &progress.swarm
+    };
     sqlx::query(
         "UPDATE downloads SET state = ?1, progress = ?2, download_speed = ?3, eta_seconds = ?4, \
          total_size = COALESCE(?5, total_size), save_path = COALESCE(?6, save_path), \
          content_path = COALESCE(?7, content_path), updated_at = ?8, \
-         completed_at = CASE WHEN ?1 = 'completed' AND completed_at IS NULL THEN ?8 ELSE completed_at END \
-         WHERE id = ?9",
+         completed_at = CASE WHEN ?1 = 'completed' AND completed_at IS NULL THEN ?8 ELSE completed_at END, \
+         upload_speed = ?10, ratio = ?11, seeds = ?12, peers = ?13, swarm_seeds = ?14, \
+         swarm_peers = ?15 WHERE id = ?9",
     )
     .bind(progress.state)
     .bind(progress.progress)
@@ -242,6 +274,12 @@ pub async fn update_progress(db: &Database, id: i64, progress: &Progress<'_>) ->
     .bind(progress.content_path)
     .bind(now_ms())
     .bind(id)
+    .bind(swarm.upload_speed)
+    .bind(swarm.ratio)
+    .bind(swarm.seeds)
+    .bind(swarm.peers)
+    .bind(swarm.swarm_seeds)
+    .bind(swarm.swarm_peers)
     .execute(db.pool())
     .await?;
     Ok(())
@@ -253,13 +291,17 @@ pub async fn set_state(
     new_state: &str,
     error: Option<&str>,
 ) -> CoreResult<()> {
-    sqlx::query("UPDATE downloads SET state = ?1, error = ?2, download_speed = 0, updated_at = ?3 WHERE id = ?4")
-        .bind(new_state)
-        .bind(error)
-        .bind(now_ms())
-        .bind(id)
-        .execute(db.pool())
-        .await?;
+    sqlx::query(
+        "UPDATE downloads SET state = ?1, error = ?2, download_speed = 0, upload_speed = NULL, \
+         ratio = NULL, seeds = NULL, peers = NULL, swarm_seeds = NULL, swarm_peers = NULL, \
+         updated_at = ?3 WHERE id = ?4",
+    )
+    .bind(new_state)
+    .bind(error)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
     Ok(())
 }
 
@@ -348,6 +390,15 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(download.swarm, Swarm::default());
+        let swarm = Swarm {
+            upload_speed: Some(700),
+            ratio: Some(0.25),
+            seeds: Some(3),
+            peers: Some(0),
+            swarm_seeds: Some(120),
+            swarm_peers: None,
+        };
         update_progress(
             &db,
             download.id,
@@ -359,12 +410,17 @@ mod tests {
                 total_size: Some(10),
                 save_path: Some("D:\\dl"),
                 content_path: None,
+                swarm: swarm.clone(),
             },
         )
         .await
         .unwrap();
         let current = get(&db, download.id).await.unwrap();
         assert_eq!(current.progress, 0.5);
+        assert_eq!(current.swarm, swarm);
+        let shown = serde_json::to_value(&current).unwrap();
+        assert_eq!(shown["swarmSeeds"], 120);
+        assert_eq!(shown["swarmPeers"], Value::Null);
         assert_eq!(current.excluded_files, ["Game/x.lnk"]);
         assert_eq!(current.file_findings[0]["code"], "dangerous_extension");
         assert_eq!(current.completed_at, None);
@@ -380,11 +436,14 @@ mod tests {
                 total_size: None,
                 save_path: None,
                 content_path: Some("D:\\dl\\Game"),
+                swarm,
             },
         )
         .await
         .unwrap();
         let done = get(&db, download.id).await.unwrap();
+        // no longer followed: nothing is shown as it was at the end
+        assert_eq!(done.swarm, Swarm::default());
         assert!(done.completed_at.is_some());
         assert_eq!(done.total_size, Some(10));
         assert_eq!(done.save_path.as_deref(), Some("D:\\dl"));

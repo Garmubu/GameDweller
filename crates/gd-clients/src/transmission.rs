@@ -20,9 +20,10 @@ use url::Url;
 use crate::error::{ClientError, ClientResult};
 use crate::http::{self, base64, join_remote};
 use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
+use crate::tracker::{known, known_ratio};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
-    TorrentStatus, TransferState,
+    TorrentStatus, Tracker, TrackerState, TransferState,
 };
 
 const SESSION_HEADER: &str = "X-Transmission-Session-Id";
@@ -209,7 +210,22 @@ struct RawTorrent {
     labels: Vec<String>,
     files: Vec<RawFile>,
     upload_ratio: Option<f64>,
+    rate_upload: Option<i64>,
+    peers_getting_from_us: Option<i64>,
+    tracker_stats: Vec<RawTracker>,
     file_stats: Vec<RawFileStat>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RawTracker {
+    announce: String,
+    has_announced: bool,
+    last_announce_succeeded: bool,
+    last_announce_result: String,
+    /// -1 when unknown.
+    seeder_count: Option<i64>,
+    leecher_count: Option<i64>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -241,6 +257,9 @@ const STATUS_FIELDS: &[&str] = &[
     "metadataPercentComplete",
     "labels",
     "uploadRatio",
+    "rateUpload",
+    "peersGettingFromUs",
+    "trackerStats",
 ];
 
 // Transmission status values.
@@ -275,6 +294,11 @@ fn map_state(torrent: &RawTorrent) -> TransferState {
     }
 }
 
+/// The largest count announced by a tracker: they count the same peers.
+fn most(trackers: &[RawTracker], count: impl Fn(&RawTracker) -> Option<i64>) -> Option<i64> {
+    trackers.iter().filter_map(|t| known(count(t))).max()
+}
+
 fn status_of(torrent: RawTorrent) -> TorrentStatus {
     let state = map_state(&torrent);
     // Transmission replaces ':' in the names written on disk.
@@ -292,8 +316,13 @@ fn status_of(torrent: RawTorrent) -> TorrentStatus {
         save_path: torrent.download_dir,
         content_path,
         category: torrent.labels.join(", "),
-        // -1 and -2: not known yet
-        ratio: torrent.upload_ratio.filter(|ratio| *ratio >= 0.0),
+        // -1: not known yet, -2: infinite
+        ratio: known_ratio(torrent.upload_ratio),
+        upload_speed: known(torrent.rate_upload),
+        seeds: known(Some(torrent.peers_sending_to_us)),
+        peers: known(torrent.peers_getting_from_us),
+        swarm_seeds: most(&torrent.tracker_stats, |tracker| tracker.seeder_count),
+        swarm_peers: most(&torrent.tracker_stats, |tracker| tracker.leecher_count),
         stopped: torrent.status == STOPPED,
     }
 }
@@ -384,6 +413,29 @@ impl TorrentClient for Transmission {
                     },
                     priority: i64::from(wanted),
                 }
+            })
+            .collect())
+    }
+
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>> {
+        let torrents = self
+            .get(&[hash.to_owned()], &["hashString", "trackerStats"])
+            .await?;
+        Ok(torrents
+            .into_iter()
+            .flat_map(|torrent| torrent.tracker_stats)
+            .map(|raw| {
+                let mut tracker = Tracker::new(&raw.announce);
+                if !raw.has_announced {
+                    tracker.state = Some(TrackerState::Waiting);
+                } else if raw.last_announce_succeeded {
+                    tracker.state = Some(TrackerState::Working);
+                } else {
+                    tracker.failed(&raw.last_announce_result);
+                }
+                tracker.seeds = known(raw.seeder_count);
+                tracker.peers = known(raw.leecher_count);
+                tracker
             })
             .collect())
     }

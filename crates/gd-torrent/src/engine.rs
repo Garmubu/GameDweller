@@ -5,11 +5,12 @@ use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gd_common::sync::lock;
-use librqbit::dht::DhtPersistenceConfig;
+use librqbit::dht::{DhtPersistenceConfig, Id20};
 use librqbit::limits::LimitsConfig;
 use librqbit::storage::StorageFactoryExt;
 use librqbit::{
@@ -17,6 +18,8 @@ use librqbit::{
     ListenerMode, ListenerOptions, Magnet, ManagedTorrent, Session, SessionOptions,
     SessionPersistenceConfig, TorrentStatsState,
 };
+use librqbit_tracker_comms::{TrackerReport, tracker_reports};
+use url::Url;
 
 use crate::error::{TorrentError, TorrentResult};
 use crate::metainfo::{Metainfo, is_http_tracker};
@@ -82,13 +85,15 @@ pub struct EngineStatus {
     /// Bytes per second.
     pub download_speed: u64,
     pub upload_speed: u64,
-    pub peers_connected: u32,
-    pub peers_known: u32,
+    /// Connected peers: those that have the whole torrent, and the others.
+    pub seeds: u32,
+    pub peers: u32,
     pub error: Option<String>,
 }
 
 pub struct Engine {
     session: Arc<Session>,
+    peer_id: Id20,
     config: EngineConfig,
     layouts: Mutex<HashMap<String, Arc<Layout>>>,
 }
@@ -104,6 +109,7 @@ impl Engine {
             std::fs::remove_file(session_dir.join(name)).ok();
         }
         let direct = config.proxy.is_none();
+        let peer_id = peer_id(&config.version);
         let options = SessionOptions {
             dht: (direct && config.discovery).then(|| DhtSessionConfig {
                 bootstrap_addrs: None,
@@ -133,7 +139,7 @@ impl Engine {
                 upload_bps: config.upload_limit.and_then(NonZeroU32::new),
                 download_bps: config.download_limit.and_then(NonZeroU32::new),
             },
-            peer_id: Some(peer_id(&config.version)),
+            peer_id: Some(peer_id),
             client_name_and_version: Some(format!("GameDweller/{}", config.version)),
             ..SessionOptions::default()
         };
@@ -142,14 +148,14 @@ impl Engine {
             .map_err(failed)?;
         Ok(Self {
             session,
+            peer_id,
             config,
             layouts: Mutex::default(),
         })
     }
 
     /// Port of incoming connections, when the engine listens.
-    #[cfg(test)]
-    pub(crate) fn port(&self) -> Option<u16> {
+    pub fn port(&self) -> Option<u16> {
         self.session.listen_addr().map(|address| address.port())
     }
 
@@ -315,10 +321,18 @@ impl Engine {
             uploaded: stats.uploaded_bytes,
             download_speed: live.map_or(0, |live| speed(live.download_speed.mbps)),
             upload_speed: live.map_or(0, |live| speed(live.upload_speed.mbps)),
-            peers_connected: peers.map_or(0, |p| p.live),
-            peers_known: peers.map_or(0, |p| p.seen),
+            seeds: peers.map_or(0, |p| p.live_seeders),
+            peers: peers.map_or(0, |p| p.live.saturating_sub(p.live_seeders)),
             error: stats.error,
         })
+    }
+
+    /// What the trackers of a torrent last answered; nothing while it is not announced. An
+    /// error may hold the address of its tracker, with the passkey of the user.
+    pub fn trackers(&self, info_hash: &str) -> Vec<(Url, TrackerReport)> {
+        Id20::from_str(info_hash)
+            .map(|info_hash| tracker_reports(self.peer_id, info_hash))
+            .unwrap_or_default()
     }
 
     /// Once the files of a torrent have been checked, whether they are all there.
@@ -389,7 +403,7 @@ impl Engine {
 }
 
 /// Peer id in the common form `-GD0300-…`: GameDweller announces itself as itself.
-fn peer_id(version: &str) -> librqbit::dht::Id20 {
+fn peer_id(version: &str) -> Id20 {
     let mut digits = version.split('.').map(|part| {
         part.bytes()
             .next()

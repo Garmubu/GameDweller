@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gd_clients::TransferState;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
-use gd_core::downloads::{self, Download, Progress, state};
+use gd_core::downloads::{self, Download, Progress, Swarm, state};
 use gd_core::games::{self, GameStatus};
 use gd_core::settings::map_local_path;
 use gd_core::time::now_ms;
@@ -133,6 +133,14 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
                         total_size: Some(status.size),
                         save_path: Some(save_path.as_str()),
                         content_path: content_path.as_deref(),
+                        swarm: Swarm {
+                            upload_speed: status.upload_speed,
+                            ratio: status.ratio,
+                            seeds: status.seeds,
+                            peers: status.peers,
+                            swarm_seeds: status.swarm_seeds,
+                            swarm_peers: status.swarm_peers,
+                        },
                     },
                 )
                 .await?;

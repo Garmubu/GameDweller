@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use gd_common::sync::lock;
 
 use super::*;
-use crate::{AddOptions, ClientInfo, TorrentFile, TorrentSource, TransferState};
+use crate::{AddOptions, ClientInfo, TorrentFile, TorrentSource, Tracker, TransferState};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -38,6 +38,9 @@ impl TorrentClient for Fake {
     async fn files(&self, _hash: &str) -> ClientResult<Vec<TorrentFile>> {
         Ok(Vec::new())
     }
+    async fn trackers(&self, _hash: &str) -> ClientResult<Vec<Tracker>> {
+        Ok(Vec::new())
+    }
     async fn set_file_priority(&self, _: &str, _: &[usize], _: u8) -> ClientResult<()> {
         Ok(())
     }
@@ -63,6 +66,11 @@ impl TorrentClient for Fake {
                 content_path: None,
                 category: String::new(),
                 ratio: None,
+                upload_speed: None,
+                seeds: None,
+                peers: None,
+                swarm_seeds: None,
+                swarm_peers: None,
                 stopped: true,
             })
             .into_iter()

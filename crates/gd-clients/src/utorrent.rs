@@ -20,9 +20,10 @@ use url::Url;
 
 use crate::error::{ClientError, ClientResult};
 use crate::http::{self, join_remote};
+use crate::tracker::{known, known_ratio};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
-    TorrentStatus, TransferState,
+    TorrentStatus, Tracker, TransferState,
 };
 
 #[derive(Debug, Default)]
@@ -178,7 +179,14 @@ struct Row {
     download_speed: i64,
     eta: i64,
     label: String,
+    /// Per mille, -1 when infinite.
+    ratio: i64,
+    upload_speed: i64,
+    /// Without the seeds.
+    peers_connected: i64,
+    peers_in_swarm: i64,
     seeds_connected: i64,
+    seeds_in_swarm: i64,
     remaining: i64,
     message: String,
     save_path: String,
@@ -205,7 +213,12 @@ fn parse_row(row: &[Value]) -> Option<Row> {
         download_speed: number(9),
         eta: number(10),
         label: text(11),
+        ratio: number(7),
+        upload_speed: number(8),
+        peers_connected: number(12),
+        peers_in_swarm: number(13),
         seeds_connected: number(14),
+        seeds_in_swarm: number(15),
         remaining: number(18),
         message: text(21),
         save_path: text(26),
@@ -268,7 +281,12 @@ fn status_of(row: Row) -> TorrentStatus {
         save_path: row.save_path,
         content_path,
         category: row.label,
-        ratio: None,
+        ratio: known_ratio(Some(row.ratio as f64 / 1000.0)),
+        upload_speed: known(Some(row.upload_speed)),
+        seeds: known(Some(row.seeds_connected)),
+        peers: known(Some(row.peers_connected)),
+        swarm_seeds: known(Some(row.seeds_in_swarm)),
+        swarm_peers: known(Some(row.peers_in_swarm)),
         stopped: state == TransferState::Paused,
     }
 }
@@ -382,6 +400,25 @@ impl TorrentClient for UTorrent {
                 })
             })
             .collect())
+    }
+
+    /// µTorrent does not tell the state of its trackers.
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>> {
+        let answer = self
+            .request(
+                &[
+                    ("action", "getprops".to_owned()),
+                    ("hash", hash.to_ascii_uppercase()),
+                ],
+                None,
+            )
+            .await?;
+        // one address per line, the groups separated by an empty line
+        let list = answer
+            .pointer("/props/0/trackers")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Ok(list.split_whitespace().map(Tracker::new).collect())
     }
 
     async fn set_file_priority(

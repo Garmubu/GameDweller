@@ -20,9 +20,10 @@ use url::Url;
 use crate::error::{ClientError, ClientResult};
 use crate::http::{self, base64, join_remote};
 use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
+use crate::tracker::{known, known_ratio};
 use crate::{
     AddOptions, Capabilities, ClientConfig, ClientInfo, TorrentClient, TorrentFile, TorrentSource,
-    TorrentStatus, TransferState,
+    TorrentStatus, Tracker, TrackerState, TransferState,
 };
 
 /// Warning code: the Label plugin is disabled.
@@ -194,6 +195,12 @@ struct RawTorrent {
     num_seeds: i64,
     label: String,
     ratio: Option<f64>,
+    upload_payload_rate: Option<f64>,
+    /// Connected, without the seeds.
+    num_peers: Option<i64>,
+    /// Announced by the trackers, -1 when unknown.
+    total_seeds: Option<i64>,
+    total_peers: Option<i64>,
 }
 
 const STATUS_FIELDS: &[&str] = &[
@@ -210,6 +217,10 @@ const STATUS_FIELDS: &[&str] = &[
     "num_seeds",
     "label",
     "ratio",
+    "upload_payload_rate",
+    "num_peers",
+    "total_seeds",
+    "total_peers",
 ];
 
 /// Maps a Deluge torrent to a [`TransferState`].
@@ -242,7 +253,12 @@ fn status_of(hash: &str, torrent: RawTorrent) -> TorrentStatus {
         },
         state,
         stopped: torrent.state == "Paused",
-        ratio: torrent.ratio.filter(|ratio| *ratio >= 0.0),
+        ratio: known_ratio(torrent.ratio),
+        upload_speed: known(torrent.upload_payload_rate.map(|rate| rate as i64)),
+        seeds: known(Some(torrent.num_seeds)),
+        peers: known(torrent.num_peers),
+        swarm_seeds: known(torrent.total_seeds),
+        swarm_peers: known(torrent.total_peers),
         raw_state: torrent.state,
         name: torrent.name,
         progress: (torrent.progress / 100.0).clamp(0.0, 1.0),
@@ -400,6 +416,63 @@ impl TorrentClient for Deluge {
                     progress: progress.get(index).copied().unwrap_or(0.0).clamp(0.0, 1.0),
                     priority: priorities.get(index).copied().unwrap_or(1),
                 }
+            })
+            .collect())
+    }
+
+    /// Deluge only tells the state of the tracker in use.
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Raw {
+            trackers: Vec<RawTracker>,
+            /// `example.org`
+            tracker_host: String,
+            /// `Announce OK`, `Error: …`
+            tracker_status: String,
+            total_seeds: Option<i64>,
+            total_peers: Option<i64>,
+        }
+        #[derive(Deserialize)]
+        struct RawTracker {
+            url: String,
+        }
+        let status = self
+            .status(
+                hash,
+                &[
+                    "trackers",
+                    "tracker_host",
+                    "tracker_status",
+                    "total_seeds",
+                    "total_peers",
+                ],
+            )
+            .await?;
+        let raw: Raw = serde_json::from_value(Value::Object(status))
+            .map_err(|e| ClientError::Parse(e.to_string()))?;
+        Ok(raw
+            .trackers
+            .iter()
+            .map(|RawTracker { url }| {
+                let mut tracker = Tracker::new(url);
+                let in_use = !raw.tracker_host.is_empty()
+                    && Url::parse(url)
+                        .ok()
+                        .and_then(|url| url.host_str().map(|h| h.ends_with(&raw.tracker_host)))
+                        .unwrap_or(false);
+                if in_use {
+                    tracker.seeds = known(raw.total_seeds);
+                    tracker.peers = known(raw.total_peers);
+                    if let Some(error) = raw.tracker_status.strip_prefix("Error: ") {
+                        tracker.failed(error);
+                    } else if raw.tracker_status.contains("OK") {
+                        tracker.state = Some(TrackerState::Working);
+                    } else {
+                        tracker.state = Some(TrackerState::Waiting);
+                    }
+                }
+                tracker
             })
             .collect())
     }
