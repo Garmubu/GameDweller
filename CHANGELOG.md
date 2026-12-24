@@ -29,6 +29,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The test of a game that never opened because of the blocking of Internet said "nothing detected": it
   is now incomplete.
+- The games based on Chromium (RPG Maker MV, NW.js, Electron…) could be "Suspicious": a game that opens
+  the programs it starts was sometimes taken for an injection into a program of the PC.
 - A game that only showed an error message during its test was seen as running normally.
 - The crash reporter of Unreal games is now a sign of a crash, like the one of Windows.
 - The `SETUP.EXE` of a DOS game, which sets its sound, was taken for the installer of the game.

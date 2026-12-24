@@ -14,6 +14,10 @@ pub const MAX_EVENTS: usize = 100_000;
 /// Most resource samples kept.
 pub const MAX_SAMPLES: usize = 100_000;
 
+/// The start of a program may be read this long after what it did, or what was done to it: they
+/// come from two ETW sessions.
+const LATE_START_MS: i64 = 5_000;
+
 /// A process start seen on the machine, kept to rebuild the process tree of the box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartRecord {
@@ -116,10 +120,31 @@ impl Collected {
                 command_line: start.command_line.clone(),
             })
             .collect();
+        // A program opens the children it starts, often before their start is read here. Only a
+        // start in the box counts: Windows uses the id of an ended program again.
+        let is_in_box = |pid: u32, time: i64| {
+            let mut starts = self
+                .starts
+                .iter()
+                .filter(|start| start.pid == pid)
+                .peekable();
+            members.contains(&pid)
+                && (starts.peek().is_none()
+                    || starts.any(|start| {
+                        members.contains(&start.parent_pid) && start.time <= time + LATE_START_MS
+                    }))
+        };
         events.extend(
             self.events
-                .into_iter()
-                .filter(|event| members.contains(&event.pid())),
+                .iter()
+                .filter(|event| members.contains(&event.pid()))
+                .filter(|event| match event {
+                    MonitorEvent::ProcessAccess {
+                        time, target_pid, ..
+                    } => !is_in_box(*target_pid, *time),
+                    _ => true,
+                })
+                .cloned(),
         );
         events.sort_by_key(|event| match event {
             MonitorEvent::ProcessStart { time, .. }
@@ -600,6 +625,48 @@ mod tests {
         assert_eq!(socket_address(&ipv6), Some((google, 53)));
         assert_eq!(socket_address(&[1, 0, 0, 0, 0, 0, 0, 0]), None);
         assert_eq!(socket_address(&[2, 0, 0]), None);
+    }
+
+    #[test]
+    fn only_the_programs_outside_of_the_box_are_opened_from_it() {
+        let access = |time: i64, target_pid: u32| MonitorEvent::ProcessAccess {
+            time,
+            pid: 100,
+            target_pid,
+            target_image: String::new(),
+            access: 0x1F_0FFF,
+        };
+        let mut collected = Collected::default();
+        collected.known.insert(100);
+        collected.starts = vec![
+            start(1_000, 100, 4, "game"),
+            // a child of the game, whose start is read after its parent opened it
+            start(2_500, 200, 100, "game"),
+            start(2_600, 300, 7, "explorer"),
+            // the id of a program of the machine, used again by the box much later
+            start(1_500, 400, 7, "other"),
+            start(60_000, 400, 100, "game"),
+        ];
+        for event in [
+            access(2_000, 200),
+            access(3_000, 300),
+            access(4_000, 400),
+            access(61_000, 400),
+        ] {
+            collected.push_event(event);
+        }
+        let output = collected.into_output("GD_Test_1", 0, 70_000);
+        let opened: Vec<(i64, u32)> = output
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                MonitorEvent::ProcessAccess {
+                    time, target_pid, ..
+                } => Some((*time, *target_pid)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, [(3_000, 300), (4_000, 400)]);
     }
 
     #[test]

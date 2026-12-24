@@ -377,6 +377,9 @@ listed in the job summary.
 |---|---|---|---|
 | `process_injection` | high | process access (ETW) | Process outside of the box opened with write or thread creation rights |
 
+A program opens the children it starts: the accesses between programs of the box are left out,
+also when the start of the child is read just after (5 seconds at most).
+
 ### Resources
 
 | Rule | Severity | Source | Description |
