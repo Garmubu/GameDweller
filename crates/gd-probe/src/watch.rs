@@ -14,6 +14,8 @@ use gd_monitor::model::{
     STARTUP_MS, now_ms,
 };
 
+use crate::own_box::OwnBox;
+
 /// Windows says a window is hung after 5 seconds without processing messages.
 pub const HUNG_DELAY_MS: i64 = 5_000;
 /// A window hung this long is captured.
@@ -210,6 +212,7 @@ fn capture(watcher: &mut Watcher, requests: &[CaptureRequest], folder: &Path) {
 /// `save` writes the result after each new event, so that it survives an interruption.
 pub fn run_phase(
     game_folder: &Path,
+    own_box: &OwnBox,
     launched: Option<u32>,
     finish: &Path,
     duration: Duration,
@@ -221,7 +224,7 @@ pub fn run_phase(
     let mut watcher = Watcher::default();
     let mut programs = os::Programs::new(game_folder, launched);
     let reason = loop {
-        let (requests, changed) = watcher.observe(now_ms(), &programs.observe());
+        let (requests, changed) = watcher.observe(now_ms(), &programs.observe(own_box));
         capture(&mut watcher, &requests, captures);
         if changed {
             save(&watcher.diagnostic);
@@ -286,7 +289,7 @@ mod os {
         PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
     };
 
-    use super::ProcessState;
+    use super::{OwnBox, ProcessState};
 
     struct Program {
         image: String,
@@ -322,13 +325,14 @@ mod os {
             self.known.insert(pid, Program { image, handle });
         }
 
-        pub fn observe(&mut self) -> Vec<ProcessState> {
+        pub fn observe(&mut self, own_box: &OwnBox) -> Vec<ProcessState> {
             for (pid, _) in processes() {
                 if pid == self.own || self.known.contains_key(&pid) {
                     continue;
                 }
                 if let Some(image) = process_image(pid)
                     && path_in_folder(&image, &self.folder)
+                    && own_box.holds(pid)
                 {
                     self.add(pid, image);
                 }
@@ -398,7 +402,7 @@ mod os {
 mod os {
     use std::path::Path;
 
-    use super::ProcessState;
+    use super::{OwnBox, ProcessState};
 
     /// No program can be observed on the other systems.
     pub struct Programs;
@@ -408,7 +412,7 @@ mod os {
             Programs
         }
 
-        pub fn observe(&mut self) -> Vec<ProcessState> {
+        pub fn observe(&mut self, _own_box: &OwnBox) -> Vec<ProcessState> {
             Vec::new()
         }
     }
@@ -581,6 +585,7 @@ mod tests {
         let mut saved = 0;
         let (reason, diagnostic) = run_phase(
             &dir,
+            &OwnBox::unknown(),
             None,
             &finish,
             Duration::from_secs(60),

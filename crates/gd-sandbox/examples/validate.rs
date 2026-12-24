@@ -184,6 +184,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         root: boxes.clone(),
         read_only: vec![download.clone()],
         block_internet: true,
+        copy_limit_kb: None,
     };
     sandboxie.create_box(BOX_NAME, &config)?;
     let box_folder = config.box_folder(BOX_NAME);

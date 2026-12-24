@@ -931,7 +931,9 @@
       "run_failed": "Il gioco non è potuto partire: {message}",
       "not_run": "Il gioco non è stato eseguito durante il test.",
       "game_crashed": "Il gioco si è chiuso con un errore durante il test: non è stato possibile osservarlo normalmente.",
-      "game_hung": "Il gioco si è bloccato durante il test: non è stato possibile osservarlo normalmente."
+      "game_hung": "Il gioco si è bloccato durante il test: non è stato possibile osservarlo normalmente.",
+      "file_too_large": "Un file del gioco è troppo grande per essere copiato nella sandbox: l'aggiornamento non è stato testato completamente.",
+      "game_changed": "La cartella del gioco installato è cambiata durante il test. Ripeti il test senza modificare il gioco."
     },
     "runError": "Errore all'avvio",
     "installedFiles": "{count, plural, one {# file ottenuto dall'installazione} other {# file ottenuti dall'installazione}}",
@@ -1057,7 +1059,14 @@
         "scardsvr": "smart card",
         "ssdpsrv": "rilevamento UPnP"
       }
-    }
+    },
+    "gameChanges": {
+      "title": "Gioco installato",
+      "summary": "{added, plural, one {# file aggiunto} other {# file aggiunti}}, {modified, plural, one {# file modificato} other {# file modificati}}",
+      "programs": "Programmi sostituiti:",
+      "help": "Modifiche viste dalla sandbox: la vera cartella del gioco non viene toccata."
+    },
+    "filesTooLarge": "File troppo grandi per la sandbox"
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",

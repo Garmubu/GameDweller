@@ -403,15 +403,15 @@ async fn after_install(state: &AppState, download: &Download) {
 }
 
 /// The release of a download and the installed game it is for.
-struct Subject {
-    download: Download,
+pub(crate) struct Subject {
+    pub download: Download,
     release: Release,
     /// Installed version, when its folder is there.
-    installed: Option<Installation>,
+    pub installed: Option<Installation>,
 }
 
 impl Subject {
-    async fn read(state: &AppState, download_id: i64) -> CommandResult<Self> {
+    pub async fn read(state: &AppState, download_id: i64) -> CommandResult<Self> {
         let download = downloads::get(&state.db, download_id).await?;
         Ok(Self {
             release: releases::get(&state.db, download.release_id).await?,
@@ -424,7 +424,7 @@ impl Subject {
 
     /// Whether the release goes over the installed game: the choice of the user, or what
     /// the name of the release says.
-    fn over_game(&self, choice: Option<bool>) -> bool {
+    pub fn over_game(&self, choice: Option<bool>) -> bool {
         self.installed.is_some() && choice.unwrap_or_else(|| self.release.is_partial())
     }
 

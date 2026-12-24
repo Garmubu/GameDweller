@@ -5,7 +5,8 @@ name: Isolated test end to end
 # the box and rules. The verdict must be "malicious" with the expected detections.
 # Then fake games with a window check the diagnostic of the report: a game that freezes
 # (outcome "hung" with a summarised capture), one that crashes at startup, one that runs
-# normally, and one that queries the Bluetooth service at startup like a Unity game, with
+# normally, updates applied over a game installed on the runner (whose real folder must stay
+# identical), and a game that queries the Bluetooth service at startup like a Unity game, with
 # the box of GameDweller and without its template OpenBluetooth.
 
 on:
@@ -83,6 +84,24 @@ jobs:
         shell: pwsh
         run: |
           ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario normal
+
+      - name: Test an update that changes a file of 200 MB of the installed game
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario update
+
+      - name: Test an update whose file is too large for the box
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario update-limit
+
+      - name: Test an update imitating malware
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe --scenario update-malware
 
       - name: Start the Bluetooth service of the runner
         if: ${{ !cancelled() && !inputs.baseline }}

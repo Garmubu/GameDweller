@@ -133,6 +133,24 @@ Sandboxie (blocked actions) and from resource samples (processor and memory).
 Programs that always run in a box (`gd-probe.exe`, Sandboxie helpers, `conhost.exe`) are
 ignored.
 
+### Test of an update
+
+An update or a DLC of an installed game is applied over the real folder of the game *as seen from
+the box*: Sandboxie lets the programs of the box read the files of the machine and keeps what they
+write in the box, so no copy of the game is needed. The probe starts the program recorded for the
+game. A complete game, even a newer version of an installed one, is tested in an empty folder.
+
+- To change a file of the machine, Sandboxie copies it into the box first, and refuses beyond
+  `CopyLimitKb`. Without this setting the recent versions copy everything, which could fill the
+  disk, and the old ones refuse the files of most games (48 MB). The box of an update gets the size
+  of the largest file of the game, within the free space of the disk (1 GB is kept).
+- When a file of the game is still too large (`SBIE2102`), the test is "Incomplete": it is never
+  "Nothing suspicious", since the update was not applied entirely.
+- The size and the date of every file of the game are compared before and after the test. A
+  difference makes the test "Incomplete", unless the user played the game meanwhile, which stays
+  possible: the probe only follows the programs of its own box.
+- The report counts the files added and modified in the game and names the programs replaced.
+
 ### Diagnostic of a game that crashes or freezes
 
 The diagnostic explains how the game ended; it adds no detection. A game that crashes or
@@ -206,7 +224,7 @@ processes.
 | `OpenBluetooth` | kept | Lets programs query the Bluetooth service of Windows (`bthserv`) through an RPC binding with a short timeout (`RpcPortBinding=BluetoothApis.dll,…,TimeOut=y`). Unity games enumerate the Bluetooth devices at startup and otherwise wait about 30 seconds for an answer that never comes. Files, registry and network stay isolated and Internet stays blocked. Sandboxie only adds this template to boxes without `DropAdminRights`: it is opened here on purpose, the programs of the box keep the rights of a standard user towards the service. The setting `OpenBluetooth=y` of Sandboxie-Plus 0.6.5 was replaced by this template in 0.7.3. |
 | `qWave` | kept | Opens the device of the network quality driver (`\Device\QWAVEdrv`), used by some games for voice or online play. Nothing can be sent while the network devices are closed. |
 | `SkipHook` | left out | Skips hooks of Sandboxie for a few named programs (two games, media players); those programs could then list the windows and processes outside of the box, which weakens the process isolation. |
-| `FileCopy` | left out | Only changes how existing files of the machine are copied into the box (thumbnail caches, Firefox, media files left read-only); a tested game writes its own files in the box. No gain. |
+| `FileCopy` | left out | Only changes how existing files of the machine are copied into the box (thumbnail caches, Firefox, media files left read-only); a tested game writes its own files in the box. For the test of an update, the size limit is set directly (`CopyLimitKb`). No gain. |
 | `BlockPorts` | left out | Blocks a few network ports; redundant with the blocking of all Internet accesses. |
 | `LingerPrograms` | left out | Stops listed programs (`RunDll32.exe`, `DllHost.exe`…) when the game ends: a program left running would be hidden from the observation at rest, and `RunDll32.exe` is a common way to keep malicious code running. |
 | `AutoRecoverIgnore` | left out | Concerns the recovery of files, disabled in a test box that is deleted. |

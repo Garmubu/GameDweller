@@ -1,8 +1,10 @@
 //! File system helpers: copying and moving folders, safe paths.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 use gd_common::files::is_reserved_name;
 
@@ -352,6 +354,21 @@ pub(crate) fn copy_tree(
     Ok(count)
 }
 
+/// Size and date of each file of a folder, by its path (`/` separated): two equal results
+/// mean that nothing was written in between.
+pub fn fingerprint(root: &Path) -> BTreeMap<String, (u64, Option<SystemTime>)> {
+    let mut files = BTreeMap::new();
+    walk(root, usize::MAX, &[], |entry, path, _| {
+        if let (Ok(relative), Ok(metadata)) = (path.strip_prefix(root), entry.metadata()) {
+            files.insert(
+                relative.to_string_lossy().replace('\\', "/"),
+                (metadata.len(), metadata.modified().ok()),
+            );
+        }
+    });
+    files
+}
+
 /// Total size of a list of files.
 pub fn total_size(files: &[(PathBuf, u64)]) -> u64 {
     files.iter().map(|(_, size)| size).sum()
@@ -447,6 +464,20 @@ mod tests {
         assert_eq!(folder_name("CON"), "CON (game)");
         assert_eq!(folder_name("  "), "Game");
         assert_eq!(folder_name("Ōkami HD"), "Ōkami HD");
+    }
+
+    #[test]
+    fn a_fingerprint_tells_what_was_written() {
+        let dir = temp_dir("fingerprint");
+        fs::create_dir_all(dir.join("data")).unwrap();
+        fs::write(dir.join("data/level.pak"), b"1234").unwrap();
+        let before = fingerprint(&dir);
+        assert_eq!(before.keys().collect::<Vec<_>>(), ["data/level.pak"]);
+        assert_eq!(fingerprint(&dir), before);
+        fs::write(dir.join("data/level.pak"), b"12345").unwrap();
+        assert_ne!(fingerprint(&dir), before);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(fingerprint(&dir).is_empty());
     }
 
     #[test]
