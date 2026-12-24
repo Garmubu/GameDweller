@@ -45,17 +45,21 @@ export function trackInstallations(): () => void {
       const rest = { ...installState.installs };
       delete rest[finished.gameId];
       installState.installs = rest;
-      if (finished.ok) {
+      if (finished.outcome === 'rolled_back') {
+        // a failure is shown where it was asked for
+        if (finished.ok) notify('success', t('update.rolledBack', { title: finished.title }));
+      } else if (finished.ok) {
         notify(
           'success',
           finished.needsExecutable
             ? t('install.finishedChoose', { title: finished.title })
-            : t('install.finished', { title: finished.title }),
+            : t(finished.outcome === 'updated' ? 'update.finished' : 'install.finished', { title: finished.title }),
         );
       } else if (finished.cancelled) {
         notify('info', t('install.cancelled', { title: finished.title }));
       } else {
-        notify('error', t('install.failed', { title: finished.title, error: finishedMessage(finished) }), {
+        const failed = t('install.failed', { title: finished.title, error: finishedMessage(finished) });
+        notify('error', finished.outcome === 'restored' ? `${failed} ${t('update.restored')}` : failed, {
           durationMs: 0,
         });
       }

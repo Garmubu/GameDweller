@@ -181,6 +181,33 @@ most) and their files are not copied; the folder kept must hold a program within
 levels or the marker of a known engine (Unity, Unreal, Mono). The game is launched in a Job object to follow its process tree and
 count the play time.
 
+**Updates of an installed game** (`src-tauri/src/installation.rs`, `backups.rs`,
+`gd-install/src/{overlay,backup}.rs`). `InstallRequest.scope` says what the installation does
+to the target folder: `Complete` (a new game), `Replace` (a complete game takes the place of the
+installed one) or `Overlay` (an update or a DLC, by default when the name of the release says
+so). An overlay may hold no program: its files are placed by comparing their paths with the ones
+of the game (the folder of the release with the most files in common, otherwise with folders of
+the same name, so that `Update\Hades_Data\…` goes into `Hades_Data`). Without any match nothing is
+written and the user chooses the folder. Files beside an installer (`Crack\…`) are only reported.
+
+Before the game changes, a backup is made beside it (`.gamedweller\backups\<game>\<date>`, so that
+files are renamed, not copied; the analysis of the games folder skips the names starting with a
+dot):
+
+| What changes the game | Backup |
+|---|---|
+| Files copied over it | The replaced files are moved there; the added ones are listed |
+| An installer | The whole game is copied first (no hard links: a file changed in place would change in the backup too); after a success only the changed files are kept, found by their size, dates and last change time |
+| A complete game | The old folder is renamed there; the files changed since its installation that the new version does not have are taken over (never a program), except those written by updates |
+
+`backup.json` is written before the game is touched and says what to undo: an error or a
+cancellation restores the game at once, and `backups::recover` finishes or undoes at startup what a
+crash interrupted. An update is recorded in the database (`installed_components.backup`) before its
+backup is marked as done: that is how the two cases are told apart. "Go back to this version"
+restores the files and the recorded installation (`components::Snapshot`); saved games stay as they
+are. One backup is kept per game, for 14 days or until the next update. A game being replaced that
+cannot be restored is shown in error, and its restoration is tried again at each start.
+
 **Uninstallation** (`src-tauri/src/uninstall.rs`, `gd-install/src/uninstall.rs`). The
 folder is first checked (`folders::check_removal`): never a system, user, data, program or
 download folder, nor the games folder or a folder containing it; a folder outside the games
@@ -189,7 +216,7 @@ installer runs silently with a 10-minute limit (Inno Setup `unins000.exe /VERYSI
 NSIS `Uninstall.exe /S _?=<folder>`, MSI `msiexec /x <product code>` found through the
 `InstallLocation` of its uninstall entry); its failure is noted in the Activity and the
 folder is deleted anyway, without following links, with 3 attempts one second apart for
-files in use. The download, the security reports and the game are kept: the game goes back
+files in use, then its backups. The download, the security reports and the game are kept: the game goes back
 to "Tested", "To analyse" or "Wanted" (`installations::forget`).
 
 **Removal from the library** (`src-tauri/src/removal.rs`) deletes the game from the
@@ -242,3 +269,4 @@ searched is not asked again for 30 days. Removing a download removes its cross-s
 | Sandbox boxes (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\sandbox\` |
 | Test working files (during a test) | `%APPDATA%\io.github.garmubu.gamedweller\tests\<report id>\` |
 | Games | Library folder chosen in Settings (default `%USERPROFILE%\Games\GameDweller`) |
+| Previous versions of the games (14 days) | `.gamedweller\backups\<game>\` beside each game |

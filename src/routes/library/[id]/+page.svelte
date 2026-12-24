@@ -45,6 +45,7 @@
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, releaseLabel } from '$lib/utils/format';
+  import { installLabel } from '$lib/utils/installs';
   import { isPartialRelease } from '$lib/utils/releases';
   import { isCompleteTest } from '$lib/utils/testing';
 
@@ -76,11 +77,20 @@
     }
   });
 
-  const completedDownload = $derived(downloads.find((download) => download.state === 'completed') ?? null);
-  const gameTests = $derived(testsOf(gameId));
-  const testInProgress = $derived(
-    completedDownload !== null && gameTests.some((test) => test.downloadId === completedDownload?.id),
+  const completedDownloads = $derived(downloads.filter((download) => download.state === 'completed'));
+  const isApplied = (download: Download) =>
+    installation?.components.some((component) => component.downloadId === download.id) ?? false;
+  /** The download the page is about: the last one not installed yet, otherwise the game itself. */
+  const completedDownload = $derived(
+    completedDownloads.find((download) => !isApplied(download)) ??
+      completedDownloads.find((download) => download.id === installation?.downloadId) ??
+      completedDownloads[0] ??
+      null,
   );
+  /** The next step is about this download, not about the installed game. */
+  const waiting = $derived(completedDownload !== null && !isApplied(completedDownload));
+  const gameTests = $derived(testsOf(gameId));
+  const isTesting = (download: Download) => gameTests.some((test) => test.downloadId === download.id);
   const latestTest = $derived(
     reports.find((report) => report.kind === 'sandbox' && report.downloadId === completedDownload?.id) ?? null,
   );
@@ -89,18 +99,18 @@
   let confirmDeleteDownload = $state(false);
   let deletingDownload = $state(false);
 
-  let askingPassword = $state(false);
+  /** Download whose password is asked. */
+  let askingPassword = $state<number | null>(null);
 
-  async function startTest() {
-    if (!completedDownload) return;
+  async function startTest(downloadId: number) {
     startingTest = true;
     try {
-      await testsApi.start(completedDownload.id);
+      await testsApi.start(downloadId);
       notify('info', t('test.queued'));
     } catch (err) {
       // A protected archive: the password is asked, then the test starts.
       if (toApiError(err).code === 'install_password') {
-        askingPassword = true;
+        askingPassword = downloadId;
       } else {
         notifyError(err);
       }
@@ -275,6 +285,21 @@
   );
 </script>
 
+{#snippet downloadActions(download: Download, highlighted: boolean)}
+  <button
+    class={['btn', highlighted && !tested ? 'btn-primary' : '']}
+    onclick={() => startTest(download.id)}
+    disabled={startingTest || isTesting(download)}
+  >
+    {#if startingTest}<Spinner size={15} />{:else}<Icon name="flask" size={16} />{/if}
+    {isTesting(download) ? t('test.inProgress') : t('test.start')}
+  </button>
+  <button class={['btn', highlighted && tested ? 'btn-primary' : '']} onclick={() => (installDownloadId = download.id)}>
+    <Icon name="package" size={16} />
+    {t(installLabel(download, installation))}
+  </button>
+{/snippet}
+
 {#if error}
   <div class="mx-auto max-w-6xl px-8 py-7">
     <EmptyState icon="alert" title={t('errors.generic')} description={error}>
@@ -376,21 +401,7 @@
             </button>
           {/if}
           {#if completedDownload && !installing}
-            <button
-              class={['btn', !installation && !tested ? 'btn-primary' : '']}
-              onclick={startTest}
-              disabled={startingTest || testInProgress}
-            >
-              {#if startingTest}<Spinner size={15} />{:else}<Icon name="flask" size={16} />{/if}
-              {testInProgress ? t('test.inProgress') : t('test.start')}
-            </button>
-            <button
-              class={['btn', !installation && tested ? 'btn-primary' : '']}
-              onclick={() => (installDownloadId = completedDownload?.id ?? null)}
-            >
-              <Icon name="package" size={16} />
-              {installation ? t('install.reinstall') : t('install.install')}
-            </button>
+            {@render downloadActions(completedDownload, waiting && !installation)}
           {/if}
           <button class="btn" onclick={refresh} disabled={refreshing}>
             {#if refreshing}<Spinner size={15} />{:else}<Icon name="refresh" size={16} />{/if}
@@ -452,7 +463,11 @@
           <h2 class="label">{t('downloads.forGame')}</h2>
           <div class="space-y-3">
             {#each downloads as download (download.id)}
-              <DownloadItem {download} />
+              <DownloadItem {download}>
+                {#if completedDownloads.length > 1 && download.state === 'completed' && !installing}
+                  {@render downloadActions(download, false)}
+                {/if}
+              </DownloadItem>
             {/each}
           </div>
         </section>
@@ -479,10 +494,10 @@
               {#if report.verdict !== 'running' || report.kind === 'static'}
                 <SecurityReportCard {report}>
                   {#snippet actions()}
-                    {#if report.id === latestTest?.id && tested && completedDownload && !installation}
+                    {#if report.id === latestTest?.id && tested && completedDownload && waiting}
                       <button class="btn btn-sm btn-primary" onclick={() => (installDownloadId = completedDownload?.id ?? null)}>
                         <Icon name="package" size={14} />
-                        {t('install.install')}
+                        {t(installLabel(completedDownload, installation))}
                       </button>
                       <button class="btn btn-sm" onclick={() => (confirmDeleteDownload = true)}>
                         <Icon name="trash" size={14} />
@@ -589,12 +604,12 @@
     onclose={() => (installDownloadId = null)}
   />
 
-  {#if completedDownload}
+  {#if askingPassword !== null}
     <PasswordDialog
-      open={askingPassword}
-      downloadId={completedDownload.id}
-      onclose={() => (askingPassword = false)}
-      onunlocked={startTest}
+      open
+      downloadId={askingPassword}
+      onclose={() => (askingPassword = null)}
+      onunlocked={() => askingPassword !== null && startTest(askingPassword)}
     />
   {/if}
 

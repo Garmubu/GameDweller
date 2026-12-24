@@ -22,6 +22,7 @@ function download(values: Partial<Download> = {}): Download {
     id: 1,
     releaseId: 1,
     releaseTitle: 'Game-GRP',
+    releaseType: 'full',
     gameId: 1,
     gameTitle: 'Game',
     gameCover: null,

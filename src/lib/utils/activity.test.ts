@@ -46,6 +46,22 @@ describe('describeActivity', () => {
     ).toBe('activity.message.sandbox_test_incomplete {"release":"Hades-GRP","reason":"test.incomplete.no_executable"}');
   });
 
+  it('describes the updates of an installed game', () => {
+    const update = { title: 'Hades', release: 'Hades.Update-GRP', action: 'updated', carriedOver: [], notApplied: [] };
+    expect(describeActivity(event('installation', update), t, tOr)).toBe(
+      'activity.message.installation_updated {"title":"Hades","release":"Hades.Update-GRP"}',
+    );
+    const replaced = { ...update, action: 'replaced', carriedOver: ['slot1.sav'], notApplied: ['Crack/a.dll'] };
+    expect(describeActivity(event('installation', replaced), t, tOr)).toBe(
+      'activity.message.installation_replaced {"title":"Hades","release":"Hades.Update-GRP"} ' +
+        'activity.message.installation_carriedOver {"count":1,"files":"slot1.sav"} ' +
+        'activity.message.installation_notApplied {"count":1,"files":"Crack/a.dll"}',
+    );
+    expect(describeActivity(event('installation', { title: 'Hades', action: 'rolled_back', version: '1.2' }), t, tOr)).toBe(
+      'activity.message.installation_rolled_back {"title":"Hades","version":"1.2"}',
+    );
+  });
+
   it('describes indexer changes, excluded files and errors', () => {
     expect(describeActivity(event('indexer_changed', { action: 'added', name: 'Local' }), t, tOr)).toBe(
       'activity.message.indexer_added {"name":"Local"}',

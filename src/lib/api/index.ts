@@ -4,6 +4,7 @@ import type {
   ActivityFilter,
   AppInfo,
   AppSettings,
+  BackupsOverview,
   CatalogForm,
   ClientDescription,
   ClientForm,
@@ -29,7 +30,7 @@ import type {
   IndexerTestResult,
   Installation,
   InstallationView,
-  InstallMode,
+  InstallOptions,
   InstallPreview,
   InstallStatus,
   LibraryQuery,
@@ -173,9 +174,11 @@ export const securityApi = {
 };
 
 export const installApi = {
-  preview: (downloadId: number) => call<InstallPreview>('install_preview', { downloadId }),
-  start: (downloadId: number, mode: InstallMode, confirmRisk: boolean) =>
-    call<void>('install_start', { downloadId, mode, confirmRisk }),
+  /** `overGame` and `destination`: see `InstallOptions`. */
+  preview: (downloadId: number, overGame: boolean | null, destination: string | null) =>
+    call<InstallPreview>('install_preview', { downloadId, overGame, destination }),
+  start: (downloadId: number, options: InstallOptions) =>
+    call<void>('install_start', { downloadId, options }),
   cancel: (gameId: number) => call<boolean>('install_cancel', { gameId }),
   status: () => call<InstallStatus[]>('install_status'),
   get: (gameId: number) => call<InstallationView | null>('installation_get', { gameId }),
@@ -191,6 +194,11 @@ export const installApi = {
   /** `confirmedPath` repeats the folder when it is outside the games folder. */
   uninstall: (gameId: number, confirmedPath: string | null) =>
     call<UninstallOutcome>('installation_uninstall', { gameId, confirmedPath }),
+  /** Goes back to the version installed before the last update. */
+  rollBack: (gameId: number) => call<void>('installation_roll_back', { gameId }),
+  backups: () => call<BackupsOverview>('backups_overview'),
+  /** Returns the bytes freed. */
+  deleteBackups: () => call<number>('backups_delete'),
   launch: (gameId: number) => call<void>('game_launch', { gameId }),
   running: () => call<number[]>('games_running'),
 };

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import type { Download, DownloadState } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { downloadRow, formatProgress, formatRate, formatSwarm, formatTimeLeft } from '$lib/utils/downloads';
@@ -10,9 +12,11 @@
 
   interface Props {
     download: Download;
+    /** Actions on the download. */
+    children?: Snippet;
   }
 
-  let { download }: Props = $props();
+  let { download, children }: Props = $props();
 
   let expanded = $state(false);
 
@@ -89,4 +93,5 @@
       <RiskBadges flags={download.fileFindings} detailed />
     </div>
   {/if}
+  <div class="mt-3 flex flex-wrap gap-2 empty:hidden">{@render children?.()}</div>
 </div>

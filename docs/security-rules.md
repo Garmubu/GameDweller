@@ -107,6 +107,19 @@ tells the user that a password will be asked and to check where it comes from.
   the download or the game; it is never written in a log, a report or a command line
   (`gd-probe` reads it from a file of the work folder and deletes the file at once).
 
+## Updates of an installed game
+
+- Nothing is downloaded or installed without an action of the user, and an update goes through
+  the same steps as a game: file rules, static analysis, isolated test.
+- No file of the game is replaced without a backup. The user may only refuse the copy of the whole
+  game made before an installer, after a warning; a failure then leaves the game in error.
+- Files stay inside the folder of the game: their paths come from the download and are checked, and
+  the folder chosen by the user must be in the game.
+- An update made for another version, or not newer than the installed one, asks for a confirmation.
+  Versions of different natures are never compared.
+- What an installer writes outside the folder of the game (registry, `ProgramData`) is not undone
+  by the return to the previous version: the interface says so.
+
 ## Isolated test (Sandboxie)
 
 The rules of the test are defined in

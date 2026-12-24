@@ -208,7 +208,7 @@ const NOT_CANDIDATE_FOLDERS: [&str; 14] = [
 ];
 
 /// Whether `path` is inside one of the [`NOT_CANDIDATE_FOLDERS`] of `root`.
-fn in_not_candidate_folder(root: &Path, path: &Path) -> bool {
+pub(crate) fn in_not_candidate_folder(root: &Path, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
         return false;
     };
@@ -296,6 +296,16 @@ pub fn detect(content: &Path, excluded: &[PathBuf]) -> Option<Detected> {
 /// redistributables and bonus content. An archive next to a program of the game is a
 /// file of the game (cache, mod data, bonus), never the release.
 pub fn candidates(content: &Path, excluded: &[PathBuf]) -> Vec<Detected> {
+    candidates_named(content, excluded, &["setup", "install"])
+}
+
+/// The [`candidates`], where a setup program of an unknown engine is recognised by the
+/// start of its name.
+pub(crate) fn candidates_named(
+    content: &Path,
+    excluded: &[PathBuf],
+    setup_names: &[&str],
+) -> Vec<Detected> {
     if content.is_file() {
         return file_kind(content)
             .map(|kind| Detected {
@@ -325,7 +335,7 @@ pub fn candidates(content: &Path, excluded: &[PathBuf]) -> Vec<Detected> {
         .filter_map(|(path, depth)| {
             let kind = file_kind(path)?;
             let name = path.file_name()?.to_string_lossy().to_lowercase();
-            let named_setup = name.starts_with("setup") || name.starts_with("install");
+            let named_setup = setup_names.iter().any(|start| name.starts_with(start));
             match kind {
                 InstallerKind::InnoSetup | InstallerKind::Nsis | InstallerKind::Msi => {
                     Some((kind, path, *depth))

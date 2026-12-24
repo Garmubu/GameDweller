@@ -5,11 +5,14 @@
   import {
     type AfterInstall,
     type AppSettings,
+    type BackupsOverview,
+    installApi,
     libraryApi,
     type ScanReport,
     type UnknownFolder,
   } from '$lib/api';
   import { onEvent } from '$lib/api/events';
+  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import AssociateFolderDialog from '$lib/components/games/AssociateFolderDialog.svelte';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -18,7 +21,7 @@
   import { appState, saveSettingsWithNotice } from '$lib/stores/settings.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { translateError } from '$lib/utils/errors';
-  import { formatDateTime } from '$lib/utils/format';
+  import { formatBytes, formatDateTime } from '$lib/utils/format';
 
   let folder = $state(appState.settings.libraryDir ?? '');
   let freeSpace = $state(appState.settings.minFreeSpaceMb);
@@ -26,6 +29,31 @@
   let report = $state<ScanReport | null>(null);
   let associating = $state<UnknownFolder | null>(null);
   let saving = $state(false);
+  let backups = $state<BackupsOverview | null>(null);
+  let confirmDelete = $state(false);
+  let deleting = $state(false);
+
+  async function loadBackups() {
+    try {
+      backups = await installApi.backups();
+    } catch {
+      backups = null;
+    }
+  }
+
+  async function deleteBackups() {
+    deleting = true;
+    try {
+      const freed = await installApi.deleteBackups();
+      notify('success', t('update.backupsDeleted', { size: formatBytes(freed, getLocale()) }));
+      await loadBackups();
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      deleting = false;
+      confirmDelete = false;
+    }
+  }
 
   async function save(patch: Partial<AppSettings>) {
     saving = true;
@@ -62,6 +90,7 @@
   }
 
   onMount(() => {
+    void loadBackups();
     void libraryApi.scanReport().then((value) => (report = value)).catch(() => {});
     return onEvent('scan-changed', (value) => (report = value));
   });
@@ -160,6 +189,24 @@
   </div>
 
   <div>
+    <h3 class="label">{t('update.backups')}</h3>
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      <span>
+        {backups && backups.games > 0
+          ? t('update.backupsSize', { count: backups.games, size: formatBytes(backups.size, getLocale()) })
+          : t('update.noBackups')}
+      </span>
+      {#if backups && backups.games > 0}
+        <button class="btn btn-sm" onclick={() => (confirmDelete = true)}>
+          <Icon name="trash" size={14} />
+          {t('update.deleteBackups')}
+        </button>
+      {/if}
+    </div>
+    <p class="mt-1.5 text-xs text-subtle">{t('update.backupsHelp', { days: backups?.retentionDays ?? 14 })}</p>
+  </div>
+
+  <div>
     <label class="label" for="path-mappings">{t('games.pathMappings')}</label>
     <textarea
       id="path-mappings"
@@ -172,6 +219,17 @@
     <p class="mt-1.5 text-xs text-subtle">{t('games.pathMappingsHelp')}</p>
   </div>
 </section>
+
+<ConfirmDialog
+  open={confirmDelete}
+  title={t('update.deleteBackupsTitle')}
+  message={t('update.deleteBackupsMessage')}
+  confirmLabel={t('update.deleteBackups')}
+  danger
+  busy={deleting}
+  onconfirm={deleteBackups}
+  oncancel={() => (confirmDelete = false)}
+/>
 
 <AssociateFolderDialog
   folder={associating}

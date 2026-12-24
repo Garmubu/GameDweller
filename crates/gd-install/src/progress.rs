@@ -19,6 +19,10 @@ pub enum Phase {
     WaitingElevation,
     Copying,
     Detecting,
+    /// The game is copied before an installer changes it.
+    BackingUp,
+    /// The previous version of the game is put back.
+    Restoring,
 }
 
 /// Progress of an installation. `total` is 0 when the amount of work is unknown.

@@ -164,12 +164,12 @@ pub struct GameRoot {
     pub kept: bool,
 }
 
-/// The folder holding the game: wrapping folders, which hold one subfolder and only side
-/// files (links and notes of a download site), are skipped, 4 levels at most
-/// (`Game-GROUP/Game/…` gives `Game-GROUP/Game`). A folder with a program, a library or
-/// several subfolders is never skipped; `excluded` files are ignored. The result must hold
-/// a program within 2 levels or the marker of a known engine; otherwise `root` is kept.
-pub fn effective_root(root: &Path, excluded: &[PathBuf]) -> GameRoot {
+/// The content of a release: wrapping folders, which hold one subfolder and only side files
+/// (links and notes of a download site), are skipped, 4 levels at most (`Game-GROUP/Game/…`
+/// gives `Game-GROUP/Game`). A folder with a program, a library or several subfolders is
+/// never skipped; `excluded` files are ignored. Returns the folder and the side files
+/// skipped.
+pub(crate) fn unwrapped(root: &Path, excluded: &[PathBuf]) -> (PathBuf, Vec<PathBuf>) {
     let mut current = root.to_path_buf();
     let mut dropped = Vec::new();
     for _ in 0..MAX_WRAPPERS {
@@ -198,6 +198,13 @@ pub fn effective_root(root: &Path, excluded: &[PathBuf]) -> GameRoot {
             _ => break,
         }
     }
+    (current, dropped)
+}
+
+/// The folder holding the game, inside the wrapping folders of the release. It must hold a
+/// program within 2 levels or the marker of a known engine; otherwise `root` is kept.
+pub fn effective_root(root: &Path, excluded: &[PathBuf]) -> GameRoot {
+    let (current, dropped) = unwrapped(root, excluded);
     if current != root && !holds_a_game(&current) {
         return GameRoot {
             path: root.to_path_buf(),
@@ -282,7 +289,11 @@ pub fn is_empty_dir(path: &Path) -> bool {
     fs::read_dir(path).map_or(true, |mut entries| entries.next().is_none())
 }
 
-fn copy_file(source: &Path, target: &Path, progress: &mut ByteProgress<'_>) -> Result<()> {
+pub(crate) fn copy_file(
+    source: &Path,
+    target: &Path,
+    progress: &mut ByteProgress<'_>,
+) -> Result<()> {
     let mut input = fs::File::open(source).map_err(|error| InstallError::io(source, error))?;
     write_stream(&mut input, target, progress, |error| {
         InstallError::io(source, error)
@@ -346,6 +357,21 @@ pub fn total_size(files: &[(PathBuf, u64)]) -> u64 {
     files.iter().map(|(_, size)| size).sum()
 }
 
+/// Moves a file that the caller owns to `target` (renamed when possible, copied otherwise).
+pub(crate) fn move_file(
+    source: &Path,
+    target: &Path,
+    progress: &mut ByteProgress<'_>,
+) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| InstallError::io(parent, error))?;
+    }
+    if fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    copy_file(source, target, progress)
+}
+
 /// Moves the content of `source` into `target` (renaming when possible, copying
 /// otherwise).
 pub(crate) fn move_tree(
@@ -362,13 +388,10 @@ pub(crate) fn move_tree(
         let from = entry.path();
         let to = target.join(entry.file_name());
         let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        if fs::rename(&from, &to).is_ok() {
-            continue;
-        }
-        if is_dir {
+        if !is_dir {
+            move_file(&from, &to, progress)?;
+        } else if fs::rename(&from, &to).is_err() {
             copy_tree(&from, &to, &[], progress)?;
-        } else {
-            copy_file(&from, &to, progress)?;
         }
     }
     progress.finish();

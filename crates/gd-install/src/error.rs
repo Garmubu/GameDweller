@@ -41,6 +41,12 @@ pub enum InstallError {
     DiscImageInSandbox,
     #[error("the password of the archive {0} is wrong")]
     WrongPassword(PathBuf),
+    #[error("the files of {0} do not match the installed game")]
+    NoMatch(PathBuf),
+    #[error("a file of {0} is used by another program")]
+    InUse(PathBuf),
+    #[error("the previous version could not be restored: {0}")]
+    RestoreFailed(String),
     #[error("this operation is only available on Windows")]
     Unsupported,
 }
@@ -65,6 +71,9 @@ impl InstallError {
             InstallError::Mount(_) => "install_mount",
             InstallError::DiscImageInSandbox => "install_iso_sandbox",
             InstallError::WrongPassword(_) => "install_wrong_password",
+            InstallError::NoMatch(_) => "install_no_match",
+            InstallError::InUse(_) => "install_in_use",
+            InstallError::RestoreFailed(_) => "install_restore_failed",
             InstallError::Unsupported => "install_unsupported",
         }
     }
@@ -76,6 +85,8 @@ impl InstallError {
             | InstallError::Archive { path, .. }
             | InstallError::PasswordProtected(path)
             | InstallError::WrongPassword(path)
+            | InstallError::NoMatch(path)
+            | InstallError::InUse(path)
             | InstallError::NothingToInstall(path) => Some(path),
             _ => None,
         }
@@ -87,6 +98,7 @@ impl InstallError {
             InstallError::Io { source, .. } => Some(source.to_string()),
             InstallError::Archive { message, .. }
             | InstallError::Launch(message)
+            | InstallError::RestoreFailed(message)
             | InstallError::Mount(message) => Some(message.clone()),
             InstallError::InstallerFailed(code) => Some(code.to_string()),
             _ => None,

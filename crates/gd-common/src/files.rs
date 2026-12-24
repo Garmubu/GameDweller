@@ -9,6 +9,22 @@ const RESERVED_NAMES: [&str; 22] = [
 /// Longest name kept, in bytes.
 const MAX_NAME_BYTES: usize = 240;
 
+/// Extensions of the files that run code: programs, libraries, drivers, scripts, shortcuts.
+const PROGRAM_EXTENSIONS: [&str; 27] = [
+    "exe", "dll", "com", "scr", "pif", "sys", "drv", "ocx", "cpl", "asi", "msi", "msp", "bat",
+    "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "jar", "py", "lnk",
+    "reg",
+];
+
+/// Whether a file name is the one of a program, a library or a script.
+pub fn is_program_file(name: &str) -> bool {
+    base_name(name).rsplit_once('.').is_some_and(|(_, ext)| {
+        PROGRAM_EXTENSIONS
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(ext))
+    })
+}
+
 /// Last part of a path written with `/` or `\\`, ignoring final separators.
 pub fn base_name(path: &str) -> &str {
     let path = path.trim_end_matches(['/', '\\']);
@@ -75,6 +91,27 @@ mod tests {
         assert_eq!(base_name("a\\b/c.exe"), "c.exe");
         assert_eq!(base_name("alone"), "alone");
         assert_eq!(base_name(""), "");
+    }
+
+    #[test]
+    fn programs_are_known_by_their_extension() {
+        for name in [
+            "game.exe",
+            "bin\\Steam_API64.DLL",
+            "a/b/run.bat",
+            "x.sav.ps1",
+        ] {
+            assert!(is_program_file(name), "{name}");
+        }
+        for name in [
+            "slot1.sav",
+            "exe",
+            "game.exe.txt",
+            "folder.dll/save.dat",
+            "",
+        ] {
+            assert!(!is_program_file(name), "{name}");
+        }
     }
 
     #[test]

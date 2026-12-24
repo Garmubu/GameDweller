@@ -58,7 +58,8 @@
       "already_running": "This game is already running.",
       "no_executable": "Choose the program that starts the game.",
       "missing_executable": "The game program cannot be found.",
-      "failed": "The game could not be started. Check the program chosen on the game page."
+      "failed": "The game could not be started. Check the program chosen on the game page.",
+      "installing": "An installation is running on this game: wait for the end."
     },
     "sandbox_not_installed": "Sandboxie is not installed.",
     "sandbox_service_stopped": "The Sandboxie service is not running.",
@@ -220,6 +221,15 @@
       "malicious": "Malicious behaviour was reported: this download is not shared.",
       "client": "This torrent client cannot share the files of another torrent.",
       "no_indexers": "No indexer is ticked for cross-seed (Settings → Torrent client)."
+    },
+    "install_no_match": "The files of this release do not match the installed game.",
+    "install_in_use": "Another program is using the folder of the game. Close it, then try again.",
+    "install_restore_failed": "The previous version could not be put back. GameDweller will try again at its next start.",
+    "update": {
+      "no_backup": "The previous version of this game is not kept any more.",
+      "no_backup_folder": "The previous version cannot be kept beside this game.",
+      "outside_game": "Choose a folder inside the folder of the game.",
+      "confirm_version": "This update does not suit the installed version: confirm it."
     }
   },
   "settings": {
@@ -766,7 +776,9 @@
       "installing_interactive": "Installation in progress in the installer window…",
       "waiting_elevation": "Waiting for the administrator authorisation…",
       "copying": "Copying the game files…",
-      "detecting": "Looking for the main executable…"
+      "detecting": "Looking for the main executable…",
+      "backing_up": "Copying the game before the installation…",
+      "restoring": "Putting the previous version back…"
     },
     "phaseHelp": {
       "installing": "If Windows asks for administrator rights, the request comes from the installer.",
@@ -1121,7 +1133,14 @@
       "game_removed_deleted": "{title} removed and deleted from the computer ({size} freed)",
       "cross_seed_added": "{title} also shared on {indexer}",
       "cross_seed_removed": "Cross-seed of {title} on {indexer} removed",
-      "cross_seed_abandoned": "Cross-seed abandoned on {indexer}: different data ({title})"
+      "cross_seed_abandoned": "Cross-seed abandoned on {indexer}: different data ({title})",
+      "installation_updated": "{title} updated with {release}.",
+      "installation_dlc": "DLC of {title} installed: {release}.",
+      "installation_replaced": "{title} replaced by {release}.",
+      "installation_rolled_back": "{title} back to its previous version {version}",
+      "installation_interrupted": "Update of {title} interrupted: previous version put back",
+      "installation_carriedOver": "{count, plural, one {# saved game taken over} other {# saved games taken over}} ({files}).",
+      "installation_notApplied": "{count, plural, one {# file not applied} other {# files not applied}} ({files}): the decision is yours."
     }
   },
   "catalog": {
@@ -1343,5 +1362,50 @@
       "missing": "Not found in the client"
     },
     "remove": "Remove"
+  },
+  "update": {
+    "title": "Update the game",
+    "start": "Update",
+    "install": "Install the update",
+    "installDlc": "Install the DLC",
+    "installVersion": "Install this version",
+    "filesKind": "Files to copy into the game",
+    "scope": "What this release contains",
+    "over": "An update or a DLC",
+    "overHelp": "Applied in the folder of the installed game.",
+    "replace": "The complete game",
+    "replaceHelp": "It takes the place of the installed version. The saved games kept in the folder of the game are taken over.",
+    "versions": "Installed version: {installed}. Version of the release: {release}.",
+    "wrongBase": "This update needs version {needed}, you have {installed}.",
+    "notNewer": "This release is not newer than the installed version.",
+    "confirmVersion": "Install it anyway",
+    "unknownVersion": "The two versions cannot be compared: check that this update suits your game.",
+    "files": "{count, plural, one {# file copied into the game} other {# files copied into the game}}, {replaced} of them in place of an existing file.",
+    "destination": "Destination folder: {path}",
+    "destinationFound": "Destination folder: found from the files",
+    "chooseDestination": "Choose…",
+    "copy": "An installer may change the whole game: its folder is copied first ({size}).",
+    "noRoomForCopy": "An installer may change the whole game, but there is no room to copy it first ({size}).",
+    "withoutCopy": "Do not copy the game. After a failure, it will have to be installed again.",
+    "needsGame": "According to its name, this release is an update or a DLC. The game is not installed: it is not enough to play.",
+    "then": "Then apply",
+    "previous": "Previous version",
+    "keptUntil": "kept until {date} ({size})",
+    "rollBack": "Go back to this version",
+    "rollBackTitle": "Go back to the previous version?",
+    "rollBackFiles": "The replaced files are put back and those of the update are deleted. Your saved games stay as they are.\n\nWhat an installer wrote outside the folder of the game (registry, ProgramData) is not undone.",
+    "rollBackFolder": "The old folder of the game takes its place back. The games saved since in the folder of the game are taken over.\n\nWhat an installer wrote outside the folder of the game (registry, ProgramData) is not undone.",
+    "rolledBack": "{title} is back to its previous version.",
+    "finished": "{title}: installation finished. The previous version is kept for 14 days.",
+    "restored": "The previous version is still installed.",
+    "backups": "Previous versions",
+    "backupsSize": "{count, plural, one {# game} other {# games}}, {size}",
+    "noBackups": "No previous version is kept.",
+    "backupsHelp": "Before an update, the installed version is kept beside the game. It is deleted after {days} days or at the next update.",
+    "deleteBackups": "Delete all",
+    "deleteBackupsTitle": "Delete the previous versions?",
+    "deleteBackupsMessage": "You will not be able to go back any more. The installed games do not change.",
+    "backupsDeleted": "{size} freed.",
+    "destinationNone": "Destination folder: to choose in the game"
   }
 }

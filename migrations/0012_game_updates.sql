@@ -18,8 +18,9 @@ CREATE TABLE installed_components (
     build            TEXT,
     dlc_appid        INTEGER,
     download_id      INTEGER REFERENCES downloads (id) ON DELETE SET NULL,
-    backup           TEXT,              -- folder that brings back what was there before
-    previous         TEXT,              -- JSON of the installation before this component
+    files            TEXT    NOT NULL DEFAULT '[]',  -- files it added to the game (JSON)
+    backup           TEXT,              -- name of the backup folder made before it
+    previous         TEXT,              -- installation and contents before it (JSON)
     installed_at     INTEGER NOT NULL
 );
 

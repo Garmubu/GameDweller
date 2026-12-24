@@ -247,15 +247,25 @@ fn remove_tree(path: &Path) {
         let _ = fs::remove_dir(path);
         return;
     }
-    if fs::remove_file(path).is_err() && clear_read_only(path, metadata) {
-        let _ = fs::remove_file(path);
+    let _ = remove_file(path);
+}
+
+/// Deletes a file, even a read-only one; a missing file is not an error.
+pub(crate) fn remove_file(path: &Path) -> std::io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => match fs::symlink_metadata(path) {
+            Ok(metadata) if clear_read_only(path, &metadata) => fs::remove_file(path),
+            _ => Err(error),
+        },
+        Ok(()) => Ok(()),
     }
 }
 
 /// Windows refuses to delete a read-only file: the attribute is cleared first.
 #[cfg(windows)]
 #[allow(clippy::permissions_set_readonly_false)] // Windows attribute, not Unix modes.
-fn clear_read_only(path: &Path, metadata: fs::Metadata) -> bool {
+fn clear_read_only(path: &Path, metadata: &fs::Metadata) -> bool {
     let mut permissions = metadata.permissions();
     if !permissions.readonly() {
         return false;
@@ -265,7 +275,7 @@ fn clear_read_only(path: &Path, metadata: fs::Metadata) -> bool {
 }
 
 #[cfg(not(windows))]
-fn clear_read_only(_path: &Path, _metadata: fs::Metadata) -> bool {
+fn clear_read_only(_path: &Path, _metadata: &fs::Metadata) -> bool {
     false
 }
 
