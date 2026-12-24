@@ -4,6 +4,7 @@
   import { type NetworkMode, type SandboxReportDetails, type SecurityReport, type StaticReportDetails, testsApi } from '$lib/api';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import ExecutableDialog from '$lib/components/install/ExecutableDialog.svelte';
+  import PrerequisiteButton from '$lib/components/prerequisites/PrerequisiteButton.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { formatBytes, formatDateTime, formatDuration } from '$lib/utils/format';
@@ -27,6 +28,8 @@
   let choosing = $state(false);
   let askingPassword = $state(false);
   let askingFilter = $state(false);
+  /** The missing component was installed since the test. */
+  let installed = $state(false);
 
   const staticDetails = $derived(
     report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
@@ -61,6 +64,12 @@
   const installedFiles = $derived(sandboxDetails?.probe?.installError?.files ?? []);
   /** The test stopped on a password-protected archive. */
   const passwordAsked = $derived(sandboxDetails?.probe?.installError?.code === 'install_password');
+
+  /** Component of Windows that kept the game from starting. */
+  const missing = $derived.by(() => {
+    const cause = sandboxDetails?.diagnostic?.synthesis.cause;
+    return sandboxDetails?.incomplete === 'not_started' && cause?.kind === 'prerequisite' ? cause.prerequisite : null;
+  });
 
   async function rerun(executable: string | null = null, network: NetworkMode = 'strict') {
     try {
@@ -116,6 +125,12 @@
             <button class="btn btn-sm" onclick={() => (choosing = true)}>{t('install.chooseExecutable')}</button>
           {:else if passwordAsked}
             <button class="btn btn-sm" onclick={() => (askingPassword = true)}>{t('protection.enter')}</button>
+          {:else if missing && installed}
+            <button class="btn btn-sm" onclick={() => rerun(sandboxDetails?.chosenExecutable, sandboxDetails?.networkMode)}>
+              {t('test.rerun')}
+            </button>
+          {:else if missing}
+            <PrerequisiteButton prerequisite={missing} oninstalled={() => (installed = true)} />
           {/if}
         </div>
       {/if}

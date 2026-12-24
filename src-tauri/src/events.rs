@@ -42,3 +42,7 @@ pub const TESTS_CHANGED: &str = "tests-changed";
 
 /// The Sandboxie status may have changed.
 pub const SANDBOXIE_CHANGED: &str = "sandboxie-changed";
+
+/// The installation of a component of Windows started, progressed or ended. Payload:
+/// [`crate::prerequisites::PrerequisiteProgress`], or nothing at the end.
+pub const PREREQUISITES_CHANGED: &str = "prerequisites-changed";

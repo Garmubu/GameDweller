@@ -5,9 +5,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::executables::{is_dos_program, is_excluded, title_score};
+use crate::executables::{is_excluded, title_score};
 use crate::fsops::list_files;
 use crate::gog;
+use crate::program::is_dos_program;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

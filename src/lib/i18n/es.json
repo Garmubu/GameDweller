@@ -234,7 +234,15 @@
       "no_version": "No se conoce la versión instalada: indícala en la página del juego.",
       "no_answer": "Ningún indexador respondió: no se pudieron buscar las actualizaciones."
     },
-    "sandbox_filter": "No se pudo activar el filtro de red de Sandboxie."
+    "sandbox_filter": "No se pudo activar el filtro de red de Sandboxie.",
+    "prerequisite": {
+      "download": "La descarga desde el sitio de Microsoft ha fallado: {detail}",
+      "signature": "El archivo descargado no está firmado por Microsoft: no se ha ejecutado.",
+      "refused": "Se ha rechazado la solicitud de permisos de administrador: no se ha instalado nada.",
+      "failed": "La instalación del componente ha fallado: {detail}",
+      "timeout": "La instalación del componente no ha terminado después de 20 minutos.",
+      "busy": "Se está instalando otro componente."
+    }
   },
   "settings": {
     "title": "Ajustes",
@@ -1025,7 +1033,7 @@
       "sentence": {
         "crashed": "El juego se detuvo en {at} con el error {code}.",
         "crashedAtStartup": "Fallo al iniciar: el juego se detuvo en {at} con el error {code}.",
-        "crashReport": "El juego falló en {at} (informe de errores de Windows).",
+        "crashReport": "El juego ha fallado en {at} (se ha abierto un programa de informe de errores).",
         "hung": "El juego no responde desde {at}.",
         "noWindow": "El juego no mostró ninguna ventana (comprobado en {at}).",
         "closed": "El juego se cerró en {at} sin error, por el usuario o por sí mismo.",
@@ -1055,8 +1063,9 @@
         "no_window": "{program} no mostró ninguna ventana",
         "network_blocked": "intento de acceso a Internet bloqueado",
         "networkTarget": "intento de acceso a Internet bloqueado: {target}",
-        "crash_report": "informe de errores de Windows (WerFault)",
-        "capture": "captura de {program}"
+        "crash_report": "informe de errores abierto ({program})",
+        "capture": "captura de {program}",
+        "message": "{program} ha mostrado un mensaje: «{message}»"
       },
       "services": {
         "bthserv": "Bluetooth",
@@ -1092,6 +1101,14 @@
       "suggestion": "Es posible que el bloqueo de Internet haya impedido que el juego funcione. Algunos juegos, sobre todo los hechos con RPG Maker MV, no lo soportan.",
       "retry": "Repetir la prueba en modo compatible",
       "explanation": "Internet sigue bloqueado, pero de otra manera: el juego ve una red que no responde.\n\nPara ello, GameDweller activa el filtro de red de Sandboxie durante la prueba. Este ajuste afecta a todas tus cajas de arena: al final vuelve a quedar como estaba.\n\nSi el filtro no funciona, el juego no se inicia. Si se detiene durante la prueba, el juego se cierra de inmediato."
+    },
+    "cause": {
+      "missing": "El juego no ha podido iniciarse: falta {name} en este PC.",
+      "outdated": "El juego no ha podido iniciarse: {name} es demasiado antiguo en este PC (versión {installed}, el juego necesita al menos la {required}).",
+      "library": "El juego no ha podido iniciarse: no se encuentra el archivo {name}.",
+      "unknownLibrary": "El juego no ha podido iniciarse: falta un archivo que necesita.",
+      "antiCheat": "El juego no se ha abierto. Usa el antitrampas {name}, que normalmente no funciona en un entorno aislado: no se ha podido observar.",
+      "message": "El juego solo ha mostrado este mensaje: «{message}»"
     }
   },
   "activity": {
@@ -1177,7 +1194,8 @@
       "installation_interrupted": "Actualización de {title} interrumpida: versión anterior restablecida",
       "installation_carriedOver": "{count, plural, one {# partida guardada recuperada} other {# partidas guardadas recuperadas}} ({files}).",
       "installation_notApplied": "{count, plural, one {# archivo no aplicado} other {# archivos no aplicados}} ({files}): tú decides.",
-      "update_found": "{title}: versión {version} encontrada"
+      "update_found": "{title}: versión {version} encontrada",
+      "prerequisite_installed": "{name} instalado"
     }
   },
   "catalog": {
@@ -1494,5 +1512,21 @@
     "unsureHelp": "Ni el nombre ni el tamaño indican si el juego está incluido.",
     "withGame": "Juego con DLC",
     "undecided": "Esta release lleva el nombre de un DLC, pero quizá contenga también el juego. Indica qué contiene."
+  },
+  "prerequisites": {
+    "names": {
+      "visual_cpp_x64": "Visual C++ (64 bits)",
+      "visual_cpp_x86": "Visual C++ (32 bits)",
+      "directx": "DirectX (componentes de junio de 2010)"
+    },
+    "missing": "Falta {name} en este PC: el juego no podrá iniciarse.",
+    "outdated": "{name} es antiguo en este PC: versión {installed}, mientras que el juego se creó con la {required}. Puede fallar.",
+    "usual": "{name} no está instalado en este PC. La mayoría de los juegos lo necesitan.",
+    "antiCheat": "Este juego usa el antitrampas {name}: probablemente no se iniciará en el entorno aislado.",
+    "install": "Instalar desde el sitio de Microsoft",
+    "downloading": "Descargando… {percent} %",
+    "installing": "Instalando…",
+    "installed": "{name} está instalado.",
+    "restartNeeded": "{name} está instalado. Reinicia Windows antes de iniciar el juego."
   }
 }

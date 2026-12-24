@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::boxfs::{self, GameChanges, InstalledGame, LoggedMessage, PathMapping};
-use crate::diagnostic::{self, Diagnostic, DiagnosticInput, NetworkLink, Outcome};
+use crate::diagnostic::{self, Cause, Diagnostic, DiagnosticInput, NetworkLink, Outcome};
 use crate::dump;
 use crate::hive::RegistryEntry;
 use crate::model::{
@@ -142,6 +142,8 @@ pub enum IncompleteReason {
     /// The game never started for good, probably because its engine does not bear the strict
     /// blocking of the network.
     NetworkBlocked,
+    /// The game did not open, for a known cause (see the synthesis of the diagnostic).
+    NotStarted,
 }
 
 /// Engines based on Chromium: some of their versions wait for ever for the network settings,
@@ -157,6 +159,9 @@ fn is_chromium(diagnostic: &Diagnostic) -> bool {
 /// the test is then worth doing again with the network filter.
 fn is_network_suspected(diagnostic: &Diagnostic) -> bool {
     let synthesis = &diagnostic.synthesis;
+    if !matches!(synthesis.cause, None | Some(Cause::Message(_))) {
+        return false;
+    }
     let is_chromium = is_chromium(diagnostic);
     match diagnostic.outcome {
         Outcome::RanNormally => false,
@@ -513,6 +518,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
                     .as_ref()
                     .is_some_and(|probe| probe.diagnostic.window_seen);
                 match diagnostic.outcome {
+                    _ if diagnostic.synthesis.cause.is_some() => Some(IncompleteReason::NotStarted),
                     // Another process of the game may have crashed while the main one waited.
                     _ if network_suspected && never_opened && is_chromium(diagnostic) => {
                         Some(IncompleteReason::NetworkBlocked)

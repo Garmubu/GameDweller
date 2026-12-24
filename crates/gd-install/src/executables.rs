@@ -1,7 +1,5 @@
 //! Detection of the main executable of an installed game.
 
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use gd_common::text::compact;
@@ -9,6 +7,7 @@ use serde::Serialize;
 
 use crate::emulator;
 use crate::fsops::list_tree;
+use crate::program::is_dos_program;
 
 /// An executable that may start the game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,32 +125,6 @@ const MAX_ICON_SCAN: u64 = 128 * 1024 * 1024;
 
 /// Number of candidates whose icon is checked.
 const ICON_CHECKS: usize = 12;
-
-/// Offset, in a program, of the position of its Windows header.
-const WINDOWS_HEADER: u64 = 0x3C;
-
-/// Whether a program only runs on DOS: it has no Windows part, or one of 16 bits. Windows
-/// cannot start it.
-pub fn is_dos_program(path: &Path) -> bool {
-    let read = || -> std::io::Result<bool> {
-        let mut file = File::open(path)?;
-        let mut start = [0u8; WINDOWS_HEADER as usize + 4];
-        file.read_exact(&mut start)?;
-        if !start.starts_with(b"MZ") {
-            return Ok(false);
-        }
-        let position = start[WINDOWS_HEADER as usize..]
-            .try_into()
-            .map(u32::from_le_bytes);
-        let mut signature = [0u8; 4];
-        let is_read = position.is_ok_and(|position| {
-            file.seek(SeekFrom::Start(position.into())).is_ok()
-                && file.read_exact(&mut signature).is_ok()
-        });
-        Ok(!is_read || signature != *b"PE\0\0")
-    };
-    read().unwrap_or(false)
-}
 
 /// Whether an executable is a known helper (uninstaller, redistributable, crash
 /// reporter…).

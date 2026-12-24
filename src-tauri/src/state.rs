@@ -56,6 +56,8 @@ pub struct AppState {
     pub tests: crate::testing::TestQueue,
     /// Analysis of the games folder.
     pub scanner: crate::scan::Scanner,
+    /// Component of Windows being installed.
+    pub prerequisites: crate::prerequisites::PrerequisiteInstall,
     /// The bundled Sandboxie installer is running.
     pub sandboxie_installing: std::sync::atomic::AtomicBool,
     pub data_dir: PathBuf,
@@ -143,6 +145,7 @@ impl AppState {
             installs: crate::installation::InstallJobs::default(),
             install_lock: tokio::sync::Mutex::new(()),
             running: crate::launcher::RunningGames::default(),
+            prerequisites: crate::prerequisites::PrerequisiteInstall::default(),
             sandboxie_installing: std::sync::atomic::AtomicBool::new(false),
             tests: crate::testing::TestQueue::default(),
             scanner: crate::scan::Scanner::default(),

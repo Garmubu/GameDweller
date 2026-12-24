@@ -1,7 +1,7 @@
 import type { DiagnosticSynthesis, IncompleteReason, Verdict } from '$lib/api';
 
 import type { Translate, TranslateOr } from './activity';
-import { synthesisSentence } from './diagnostic';
+import { causeSentence, synthesisSentence } from './diagnostic';
 
 /** Whether a sandbox test ran the game: only then does the game count as tested. */
 export function isCompleteTest(verdict: Verdict | null | undefined): boolean {
@@ -49,6 +49,8 @@ export function incompleteSentence(info: IncompleteInfo, t: Translate, tOr: Tran
     case 'game_crashed':
     case 'game_hung':
       return info.synthesis ? synthesisSentence(info.synthesis, t, tOr) : t(`test.incomplete.${info.reason}`);
+    case 'not_started':
+      return info.synthesis?.cause ? causeSentence(info.synthesis.cause, t) : t('test.incomplete.not_run');
     case 'install_failed': {
       const message = info.detail ?? info.message ?? '';
       if (info.code === 'install_archive' && info.path) {

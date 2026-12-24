@@ -23,6 +23,7 @@ import type {
   GameCrossSeed,
   GameDetails,
   GameDlcs,
+  GameRequirements,
   GameUpdates,
   GameSource,
   IgdbStatus,
@@ -37,6 +38,8 @@ import type {
   InstallStatus,
   LibraryQuery,
   NetworkMode,
+  Prerequisite,
+  PrerequisiteProgress,
   Release,
   ReleaseSearchResponse,
   RemovalOutcome,
@@ -233,6 +236,13 @@ export const updatesApi = {
 export const sandboxApi = {
   status: () => call<SandboxieView>('sandboxie_status'),
   install: () => call<SandboxieView>('sandboxie_install'),
+};
+
+export const prerequisitesApi = {
+  forGame: (gameId: number) => call<GameRequirements>('prerequisites_for_game', { gameId }),
+  progress: () => call<PrerequisiteProgress | null>('prerequisites_progress'),
+  /** Installs a component from the site of Microsoft. */
+  install: (prerequisite: Prerequisite) => call<'done' | 'restart_needed'>('prerequisite_install', { prerequisite }),
 };
 
 export const testsApi = {

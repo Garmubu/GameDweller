@@ -162,8 +162,19 @@ normally.
   translated), the windows that stop responding (`IsHungAppWindow`, after 5 seconds
   without messages) and the programs without a visible window 20 seconds after their
   start. A crash is an exit with an error code (`0x8000_0000` and above) or the start of
-  `WerFault.exe`; within 10 seconds of the start it is a crash at startup. A game is frozen
-  when a window does not respond for 15 seconds, or still does not respond at the end.
+  `WerFault.exe` or `CrashReportClient.exe` (Unreal); within 10 seconds of the start it is a
+  crash at startup. A game is frozen when a window does not respond for 15 seconds, or still
+  does not respond at the end. The text of the message boxes is recorded (5 at most): such a
+  box is not the window of the game.
+- **Game that never opened**: when no window of the game was seen and the reason is known, the
+  test is incomplete and says it. In this order: a component of Windows that the program of the
+  game needs and that is missing (see "Components of Windows" in
+  [architecture.md](architecture.md)), or that the game names in its own message (Unreal);
+  another missing library (`0xC0000135`); an older Visual C++, only for a missing function
+  (`0xC0000139`) or a crash in its libraries; an anti-cheat program (`EasyAntiCheat` or
+  `BattlEye` folder), which rarely works in a sandbox; the message of the game. The probe
+  starts the game with `SEM_FAILCRITICALERRORS`: a missing library ends it at once instead of
+  leaving a message of Windows that nobody closes.
 - **Captures**: a minidump without the memory of the process (threads, stacks, modules) of
   a window frozen for 15 seconds, or of a game still frozen when the test stops it,
   2 per test at most; a minidump written by Windows Error Reporting in the box is read
@@ -177,8 +188,9 @@ normally.
   Unity, Unreal, Godot, GameMaker, RPG Maker, NW.js, Electron, Ren'Py, Java, DOSBox and
   ScummVM (the engine is found from the files of the game, its log first), then any `.log`
   file, or `.txt` file whose name holds `log`, `crash`, `error`, `output` or `traceback`,
-  written under the user profile of the box or the game folder. At most 5 files, the last 400 lines or 64 KiB of each, 256 KiB in all; lines cut at
-  1,000 characters; the Windows user name is replaced by `%USERNAME%`. Lines holding
+  written under the user profile of the box or the game folder. At most 5 files, the last
+  400 lines or 64 KiB of each, 256 KiB in all; lines cut at 1,000 characters; the Windows
+  user name is replaced by `%USERNAME%`. Lines holding
   `Exception`, `Error`, `Failed`, `Crash`, `Fatal`, `Assert`, `NullReference`,
   `Could not`, `Unable to`, `SteamAPI`, `timeout`, `socket`, `D3D` or `Vulkan` are shown
   first.
