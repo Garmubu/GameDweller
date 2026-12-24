@@ -9,7 +9,7 @@ name: Isolated test end to end
 # identical), and a game that queries the Bluetooth service at startup like a Unity game, with
 # the box of GameDweller and without its template OpenBluetooth. The network filter used by the
 # compatible mode must let nothing out, stop the box when it is turned off, and let a game like
-# those of RPG Maker MV run.
+# those of RPG Maker MV run. A component of Windows that keeps a game from starting is named.
 
 on:
   workflow_dispatch:
@@ -122,6 +122,18 @@ jobs:
         shell: pwsh
         run: |
           ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario network-lost
+
+      - name: Test a game that needs a missing DirectX library
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/directx_game.exe --scenario directx
+
+      - name: Test a game that only shows a message
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario message
 
       # The version of NW.js delivered by RPG Maker MV 1.6, with a small application laid out
       # like its games.

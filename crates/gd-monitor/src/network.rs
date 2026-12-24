@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::boxfs::{BoxFile, LoggedMessage};
-use crate::model::{MonitorEvent, MonitorOutput};
+use crate::model::{BLOCK_CHECK, MonitorEvent, MonitorOutput};
 use crate::rules::{Observation, Source};
 
 /// Embedded indicator list.
@@ -64,7 +64,7 @@ const REDISTRIBUTABLES: [&str; 13] = [
 
 /// Address to which the programs based on Chromium open a socket, without sending anything, to
 /// know whether IPv6 works: it says nothing about the game.
-const CONNECTIVITY_CHECK: &str = "2001:4860:4860::8888";
+const CONNECTIVITY_CHECK: (&str, u16) = ("2001:4860:4860::8888", 53);
 
 /// Distinct destinations within [`BURST_WINDOW_MS`] above which the activity is reported.
 const BURST_DESTINATIONS: usize = 20;
@@ -393,11 +393,13 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
                 address,
                 port,
             } => {
-                let path = programs.by_pid.get(pid).cloned().unwrap_or_default();
-                // the check made by the probe before the installation
-                if crate::report::is_helper(&path) || address == CONNECTIVITY_CHECK {
+                // Recognised by their destination: the name of a program proves nothing.
+                let is_block_check =
+                    *address == BLOCK_CHECK.ip().to_string() && *port == BLOCK_CHECK.port();
+                if is_block_check || (address.as_str(), *port) == CONNECTIVITY_CHECK {
                     continue;
                 }
+                let path = programs.by_pid.get(pid).cloned().unwrap_or_default();
                 let resolved_before = first_dns.get(pid).is_some_and(|first| first <= time);
                 record(Seen {
                     path,
@@ -733,6 +735,38 @@ mod tests {
             Some("powershell.exe")
         );
         assert_eq!(message_program("SBIE1307 nothing"), None);
+    }
+
+    #[test]
+    fn only_the_checks_of_the_network_are_left_out() {
+        let connect = |pid: u32, address: &str, port: u16| MonitorEvent::NetworkConnect {
+            time: 20,
+            pid,
+            address: address.to_owned(),
+            port,
+        };
+        let events = monitor(vec![
+            start(10, 4, r"C:\gd-probe-1\gd-probe.exe"),
+            start(10, 5, r"D:\Games\Undertale\UNDERTALE.exe"),
+            start(10, 6, r"C:\Users\A\AppData\Local\Temp\WerFault.exe"),
+            connect(4, "192.0.2.1", 443),
+            connect(5, "2001:4860:4860::8888", 53),
+            connect(6, "203.0.113.7", 443),
+        ]);
+        let analysis = analyze_network(&NetworkInput {
+            monitor: Some(&events),
+            messages: &[],
+            files: &[],
+            game_folders: &folders(),
+        });
+        let seen: Vec<(&str, &str)> = analysis
+            .attempts
+            .iter()
+            .map(|attempt| (attempt.process.as_str(), attempt.target.as_str()))
+            .collect();
+        // a program that takes the name of a helper of Windows is still seen
+        assert_eq!(seen, [("WerFault.exe", "203.0.113.7")]);
+        assert_eq!(analysis.attempts[0].role, NetworkRole::TempProgram);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import type {
   GameRunning,
   InstallFinished,
   InstallStatus,
+  PrerequisiteProgress,
   ScanReport,
   TestStatus,
   UpdateStatus,
@@ -26,6 +27,7 @@ interface AppEvents {
   'scan-changed': ScanReport;
   'tests-changed': TestStatus[];
   'sandboxie-changed': null;
+  'prerequisites-changed': PrerequisiteProgress | null;
 }
 
 /** Follows an event of the application. Returns the function that stops following it. */

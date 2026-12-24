@@ -151,7 +151,10 @@ export function describeActivity(
         indexer: text(data, 'indexer') ?? '',
       });
     case 'settings_changed':
-      return data && 'sandboxie' in data ? t('activity.message.sandboxie_installed') : t('activity.message.settings_changed');
+      if (data && 'sandboxie' in data) return t('activity.message.sandboxie_installed');
+      return text(data, 'prerequisite')
+        ? t('activity.message.prerequisite_installed', { name: t(`prerequisites.names.${text(data, 'prerequisite')}`) })
+        : t('activity.message.settings_changed');
     case 'indexer_changed': {
       if (action === 'prowlarr_sync') {
         return t('activity.message.prowlarr_sync', {
@@ -167,7 +170,7 @@ export function describeActivity(
       return event.message;
     }
     case 'error':
-      return code ? tOr(`errors.${code}`, event.message) : event.message;
+      return code ? tOr(`errors.${code}`, event.message, { detail: text(data, 'detail') ?? '' }) : event.message;
     default:
       return event.message;
   }

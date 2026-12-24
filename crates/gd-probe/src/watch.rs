@@ -24,6 +24,8 @@ pub const CAPTURE_AFTER_MS: i64 = gd_monitor::model::HANG_CAPTURE_MS;
 pub const NO_WINDOW_AFTER_MS: i64 = 20_000;
 /// Captures written at most during a test.
 pub const MAX_CAPTURES: usize = 2;
+/// Message boxes recorded at most during a test.
+pub const MAX_MESSAGES: usize = 5;
 /// Interval between two observations.
 const INTERVAL: Duration = Duration::from_secs(1);
 
@@ -34,10 +36,12 @@ pub struct ProcessState {
     pub image: String,
     /// Exit code, once the program has ended.
     pub exit_code: Option<u32>,
-    /// It shows a visible window.
+    /// It shows a visible window, other than a message box.
     pub window: bool,
     /// One of its visible windows does not respond.
     pub hung: bool,
+    /// Title and text of the message box it shows.
+    pub message: Option<(String, String)>,
 }
 
 /// A capture to write.
@@ -59,6 +63,8 @@ struct Seen {
     hung_since: Option<i64>,
     /// The current hang was captured.
     captured: bool,
+    /// The last message box recorded.
+    message: Option<(String, String)>,
 }
 
 /// Decides the events and the captures from the observations of the game.
@@ -66,6 +72,7 @@ struct Seen {
 pub struct Watcher {
     seen: HashMap<u32, Seen>,
     captures: usize,
+    messages: usize,
     pub diagnostic: ProbeDiagnostic,
 }
 
@@ -99,6 +106,21 @@ impl Watcher {
                     code,
                 });
                 continue;
+            }
+            if let Some(message) = &state.message
+                && seen.message.as_ref() != Some(message)
+                && self.messages < MAX_MESSAGES
+            {
+                self.messages += 1;
+                seen.message = Some(message.clone());
+                let (title, text) = message.clone();
+                self.diagnostic.events.push(GameEvent::Message {
+                    time: now,
+                    pid: state.pid,
+                    image: seen.image.clone(),
+                    title,
+                    text,
+                });
             }
             if state.window {
                 seen.window_seen = true;
@@ -278,7 +300,9 @@ mod os {
     use std::collections::HashMap;
     use std::path::Path;
 
-    use gd_common::win::{OwnedHandle, path_in_folder, process_image, processes, visible_windows};
+    use gd_common::win::{
+        OwnedHandle, message_of, path_in_folder, process_image, processes, visible_windows,
+    };
     use windows::Win32::Foundation::{HANDLE, STILL_ACTIVE};
     use windows::Win32::System::Diagnostics::Debug::{
         MINIDUMP_TYPE, MiniDumpNormal, MiniDumpWithThreadInfo, MiniDumpWithUnloadedModules,
@@ -352,12 +376,14 @@ mod os {
                     program.handle = None;
                 }
                 let own: Vec<_> = windows.iter().filter(|window| window.pid == *pid).collect();
+                let mut messages: Vec<_> = own.iter().filter_map(|own| message_of(own)).collect();
                 states.push(ProcessState {
                     pid: *pid,
                     image: program.image.clone(),
                     exit_code,
-                    window: !own.is_empty(),
+                    window: own.len() > messages.len(),
                     hung: own.iter().any(|window| window.hung),
+                    message: messages.pop().map(|message| (message.title, message.text)),
                 });
             }
             states
@@ -433,7 +459,36 @@ mod tests {
             exit_code: None,
             window,
             hung,
+            message: None,
         }
+    }
+
+    #[test]
+    fn message_boxes_are_recorded_once_and_are_not_the_game() {
+        let message = |text: &str| Some(("Error".to_owned(), text.to_owned()));
+        let shown = |text: &str| ProcessState {
+            message: message(text),
+            ..state(4, false, false)
+        };
+        let mut watcher = Watcher::default();
+        for time in 0..3 {
+            watcher.observe(time * 1_000, &[shown("Missing component")]);
+        }
+        assert_eq!(watcher.diagnostic.events.len(), 1);
+        assert!(!watcher.diagnostic.window_seen);
+        for number in 0..10 {
+            watcher.observe(5_000 + number, &[shown(&format!("Error {number}"))]);
+        }
+        assert_eq!(watcher.diagnostic.events.len(), MAX_MESSAGES);
+        assert!(matches!(
+            &watcher.diagnostic.events[1],
+            GameEvent::Message { pid: 4, title, text, .. } if title == "Error" && text == "Error 0"
+        ));
+        watcher.observe(NO_WINDOW_AFTER_MS, &[shown("Error 9")]);
+        assert!(matches!(
+            watcher.diagnostic.events.last(),
+            Some(GameEvent::NoWindow { .. })
+        ));
     }
 
     #[test]

@@ -16,6 +16,8 @@ pub mod install;
 pub mod installer;
 pub mod overlay;
 pub mod platform;
+pub mod prerequisites;
+mod program;
 pub mod progress;
 #[cfg(test)]
 mod testing;

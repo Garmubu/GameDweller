@@ -119,7 +119,7 @@ pub fn file_kind(path: &Path) -> Option<InstallerKind> {
     }
     if name.ends_with(".exe") {
         // the settings program of a DOS game is also called `SETUP.EXE`
-        if crate::executables::is_dos_program(path) {
+        if crate::program::is_dos_program(path) {
             return None;
         }
         let data = read_prefix(path, SNIFF_BYTES);

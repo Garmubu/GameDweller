@@ -30,6 +30,10 @@
 //! application made like an RPG Maker MV game: its version does not start with the strict
 //! blocking, which the report must say, and runs with the filter.
 //!
+//! With `directx`, the program needs a library of the old DirectX package, which the machine
+//! does not have; with `message`, it only shows the message of an Unreal game that lacks
+//! Visual C++. The report must name what is missing.
+//!
 //! With `--baseline`, a program that only waits is tested instead and the registry changes
 //! of the box are listed: they are the background noise of every test, used to update
 //! `crates/gd-monitor/registry-baseline.toml`.
@@ -42,8 +46,9 @@ use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use gd_common::text::decode_log;
+use gd_install::prerequisites::{Lacking, Prerequisite};
 use gd_monitor::boxfs::{self, InstalledGame, PathMapping};
-use gd_monitor::diagnostic::{NetworkLink, Outcome};
+use gd_monitor::diagnostic::{Cause, NetworkLink, Outcome};
 use gd_monitor::model::{FilterState, MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
 use gd_monitor::report::IncompleteReason;
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
@@ -71,6 +76,8 @@ enum Scenario {
     NetworkLost,
     NwjsStrict,
     NwjsFilter,
+    DirectX,
+    Message,
 }
 
 /// A Bluetooth query that took this long froze the game.
@@ -104,6 +111,8 @@ impl Scenario {
             "network-lost" => Some(Self::NetworkLost),
             "nwjs-strict" => Some(Self::NwjsStrict),
             "nwjs-filter" => Some(Self::NwjsFilter),
+            "directx" => Some(Self::DirectX),
+            "message" => Some(Self::Message),
             _ => None,
         }
     }
@@ -114,6 +123,9 @@ impl Scenario {
             Self::Malware | Self::UpdateMalware | Self::MalwareFilter => "FakeGame.exe",
             Self::Network | Self::NetworkLost => "NetworkGame.exe",
             Self::NwjsStrict | Self::NwjsFilter => "Game.exe",
+            // `directx` in its name would mark an installer
+            Self::DirectX => "OldGame.exe",
+            Self::Message => "MessageGame.exe",
             Self::Hung => "HungGame.exe",
             Self::Crash => "FaultyGame.exe",
             Self::Normal | Self::Update | Self::UpdateLimit => "NormalGame.exe",
@@ -145,7 +157,7 @@ impl Scenario {
     /// Duration of the execution phase: long enough for the capture of a frozen window.
     fn run_secs(self) -> u64 {
         match self {
-            Self::Hung | Self::NwjsStrict => 35,
+            Self::Hung | Self::NwjsStrict | Self::Message => 35,
             Self::Bluetooth | Self::BluetoothClosed => 45,
             _ => 20,
         }
@@ -418,6 +430,26 @@ fn check_diagnostic(
             check(
                 "verdict is nothing detected",
                 report.verdict.as_str() == "nothing_detected",
+            );
+        }
+        Scenario::DirectX | Scenario::Message => {
+            let missing = match scenario {
+                Scenario::DirectX => Prerequisite::DirectX,
+                _ => Prerequisite::VisualCppX64,
+            };
+            check(
+                "the missing component is named",
+                diagnostic.synthesis.cause == Some(Cause::Prerequisite(Lacking::missing(missing))),
+            );
+            check(
+                "verdict is incomplete (game not started)",
+                report.verdict.as_str() == "incomplete"
+                    && report.incomplete == Some(IncompleteReason::NotStarted),
+            );
+            // no message of Windows waits for an answer that nobody gives
+            check(
+                "a missing library ends the game at once",
+                scenario != Scenario::DirectX || synthesis.code == Some(0xC000_0135),
             );
         }
         Scenario::Malware | Scenario::UpdateMalware | Scenario::MalwareFilter => {}

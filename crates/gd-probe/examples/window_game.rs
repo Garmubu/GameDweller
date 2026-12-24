@@ -12,7 +12,8 @@
 //!   processing its messages meanwhile, writes how long it took in its log, then processes
 //!   its messages for 60 seconds;
 //! - `NetworkGame.exe` shows a window and tries twice a second to reach the Internet in three
-//!   ways (connection, datagram, name resolution), writing each result in its log.
+//!   ways (connection, datagram, name resolution), writing each result in its log;
+//! - `MessageGame.exe` only shows the message of an Unreal game that lacks Visual C++.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -191,6 +192,25 @@ fn try_network() {
     }
 }
 
+/// The message of an Unreal game that lacks a component of Windows, until it is closed.
+#[cfg(windows)]
+fn show_message() {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_OK, MessageBoxW};
+    use windows::core::w;
+
+    // SAFETY: constant strings, no owner window.
+    unsafe {
+        MessageBoxW(
+            None,
+            w!(
+                "The following component(s) are required to run this program:\n\nMicrosoft Visual C++ Runtime"
+            ),
+            w!("Error"),
+            MB_OK,
+        )
+    };
+}
+
 #[cfg(windows)]
 fn main() {
     use std::time::Duration;
@@ -202,6 +222,10 @@ fn main() {
                 .map(|stem| stem.to_string_lossy().to_lowercase())
         })
         .unwrap_or_default();
+    if name == "messagegame" {
+        show_message();
+        return;
+    }
     if window::open(&name).is_err() {
         std::process::exit(2);
     }

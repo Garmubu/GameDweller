@@ -161,10 +161,8 @@ pub fn read_pin(path: &Path) -> Result<InstallerPin> {
 
 #[cfg(windows)]
 mod imp {
-    use std::time::Instant;
-
-    use gd_common::win::{OwnedHandle, start_elevated, wide};
-    use windows::Win32::Foundation::{ERROR_SUCCESS, WAIT_OBJECT_0};
+    use gd_common::win::{run_elevated, wide};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::Storage::FileSystem::{
         GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
     };
@@ -176,7 +174,6 @@ mod imp {
         SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START_PENDING, SERVICE_STATUS,
         SERVICE_STOPPED,
     };
-    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows::core::PCWSTR;
 
     use super::*;
@@ -318,27 +315,13 @@ mod imp {
     }
 
     pub fn run_installer(path: &Path, timeout: Duration) -> Result<()> {
-        let process = start_elevated(path, "/S", None, false)
-            .map(OwnedHandle)
-            .map_err(|error| SandboxError::InstallFailed(error.to_string()))?;
-        let started = Instant::now();
-        loop {
-            // SAFETY: valid process handle.
-            if unsafe { WaitForSingleObject(process.0, 500) } == WAIT_OBJECT_0 {
-                let mut code = 0u32;
-                // SAFETY: valid process handle and output pointer.
-                let _ = unsafe { GetExitCodeProcess(process.0, &mut code) };
-                break if code == 0 {
-                    Ok(())
-                } else {
-                    Err(SandboxError::InstallFailed(format!(
-                        "the installer exited with code {code}"
-                    )))
-                };
-            }
-            if started.elapsed() > timeout {
-                break Err(SandboxError::Timeout);
-            }
+        match run_elevated(path, "/S", timeout) {
+            Ok(Some(0)) => Ok(()),
+            Ok(Some(code)) => Err(SandboxError::InstallFailed(format!(
+                "the installer exited with code {code}"
+            ))),
+            Ok(None) => Err(SandboxError::Timeout),
+            Err(error) => Err(SandboxError::InstallFailed(error.to_string())),
         }
     }
 }
