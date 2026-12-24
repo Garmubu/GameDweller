@@ -5,13 +5,13 @@
 //!   turns it off, the programs of the box are stopped at once: their network would be open.
 //! * [`check_blocked`] runs in the box, before anything of the download.
 
-use std::net::{SocketAddr, TcpStream};
+use std::net::TcpStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use gd_common::win::{process_image, terminate_process};
-use gd_monitor::model::FilterState;
+use gd_monitor::model::{BLOCK_CHECK, FilterState};
 use gd_sandbox::api::SbieApi;
 use gd_sandbox::{Sandboxie, filter};
 
@@ -21,8 +21,6 @@ use crate::{Options, write_json};
 const CHECK_INTERVAL: Duration = Duration::from_millis(50);
 /// Longest wait for the end of the programs of the box.
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
-/// An address of the documentation range (RFC 5737): it belongs to nobody.
-const TEST_ADDRESS: ([u8; 4], u16) = ([192, 0, 2, 1], 443);
 /// Longest wait for the refusal, which is immediate.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// `WSAEACCES`: the connection is refused by the filter, or the socket by the box.
@@ -108,7 +106,7 @@ pub fn check_blocked(sandboxie: Option<&Path>) -> Result<(), String> {
     if !is_active {
         return Err("the network filter is off".to_owned());
     }
-    match TcpStream::connect_timeout(&SocketAddr::from(TEST_ADDRESS), CONNECT_TIMEOUT) {
+    match TcpStream::connect_timeout(&BLOCK_CHECK.into(), CONNECT_TIMEOUT) {
         Err(error) if error.raw_os_error() == Some(ACCESS_DENIED) => Ok(()),
         Err(error) => Err(format!("a connection was not refused: {error}")),
         Ok(_) => Err("a connection was accepted".to_owned()),
