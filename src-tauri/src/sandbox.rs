@@ -33,6 +33,8 @@ pub struct BundledInstaller {
 pub struct SandboxieView {
     pub status: SandboxieStatus,
     pub bundled: Option<BundledInstaller>,
+    /// The bundled installer updates the installed version.
+    pub outdated: bool,
     pub installing: bool,
 }
 
@@ -69,9 +71,12 @@ async fn detect() -> CommandResult<SandboxieStatus> {
 
 pub async fn view(app: &AppHandle) -> CommandResult<SandboxieView> {
     let state = app.state::<AppState>();
+    let status = detect().await?;
+    let pin = bundled(app).map(|(pin, _)| pin);
     Ok(SandboxieView {
-        status: detect().await?,
-        bundled: bundled(app).map(|(pin, _)| BundledInstaller {
+        outdated: pin.as_ref().is_some_and(|pin| status.is_older_than(pin)),
+        status,
+        bundled: pin.map(|pin| BundledInstaller {
             edition: pin.edition,
             version: pin.version,
             file_name: pin.file_name,
@@ -81,13 +86,22 @@ pub async fn view(app: &AppHandle) -> CommandResult<SandboxieView> {
     })
 }
 
-/// Installs the bundled Sandboxie Classic (UAC prompt), unless Sandboxie is present.
+/// Installs the bundled Sandboxie Classic (UAC prompt), or updates an older one.
 pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
     let state = app.state::<AppState>();
-    if detect().await?.installed {
+    let status = detect().await?;
+    let bundled = bundled(app);
+    let is_older = |(pin, _): &(InstallerPin, PathBuf)| status.is_older_than(pin);
+    if status.installed && !bundled.as_ref().is_some_and(is_older) {
         return view(app).await;
     }
-    let (pin, installer) = bundled(app).ok_or_else(|| {
+    if !state.tests.snapshot().is_empty() {
+        return Err(CommandError::new(
+            "sandbox.busy",
+            "An isolated test is running: Sandboxie can be updated once it is finished.",
+        ));
+    }
+    let (pin, installer) = bundled.ok_or_else(|| {
         CommandError::new(
             "sandbox_installer_missing",
             "The Sandboxie installer is not bundled with this build.",

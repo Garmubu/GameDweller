@@ -21,7 +21,9 @@ analysed. Only features of the free Sandboxie core are used.
 - When the user clicks *Install Sandboxie Classic* (Settings → Security), the checksum is
   verified again, then the installer runs with `/S` through the UAC prompt (a kernel
   driver is installed).
-- An existing Sandboxie Classic or Sandboxie-Plus installation is used as is.
+- An existing Sandboxie Classic or Sandboxie-Plus installation is used as is. When the bundled
+  version is more recent than an installed Sandboxie Classic, the settings propose to update it:
+  the same installer replaces the programs and keeps the boxes and their settings.
 
 Detection reads the `ImagePath` of the `SbieDrv` driver and `SbieSvc` service
 (`HKLM\SYSTEM\CurrentControlSet\Services`), checks that `Start.exe` and `SbieIni.exe`
@@ -84,7 +86,7 @@ The simulated administrator rights, the integrity level and the messages are rep
 information. The workflow runs on every change of `gd-sandbox` or of the pinned release
 and can be started manually.
 
-Results with Sandboxie Classic 5.74.1 on `windows-latest` (all required checks pass):
+Results with Sandboxie Classic 5.74.2 on `windows-latest` (all required checks pass):
 
 - file and `HKLM` writes are redirected into the box, Internet access is blocked
   (`SBIE1307` logged), the download is readable and cannot be modified, programs see

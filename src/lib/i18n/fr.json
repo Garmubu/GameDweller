@@ -73,7 +73,8 @@
     "sandbox_api": "L'interface de Sandboxie n'a pas pu être chargée.",
     "sandbox_unsupported": "Opération disponible uniquement sous Windows.",
     "sandbox": {
-      "installing": "Sandboxie est déjà en cours d'installation."
+      "installing": "Sandboxie est déjà en cours d'installation.",
+      "busy": "Un test isolé est en cours : Sandboxie pourra être mis à jour une fois le test terminé."
     },
     "test": {
       "not_completed": "Le téléchargement n'est pas terminé.",
@@ -304,7 +305,10 @@
         "bundledMissing": "L'installeur de Sandboxie n'est pas inclus dans cette version de GameDweller (version de développement). Installez Sandboxie Classic ou Sandboxie-Plus manuellement.",
         "limitsTitle": "Limites",
         "limitVm": "Sandboxie n'est pas une machine virtuelle : il s'appuie sur un pilote et des interceptions sur la vraie machine. Une faille de Sandboxie ou de Windows permettrait d'en sortir.",
-        "limitDetection": "Sandboxie est détectable : un logiciel malveillant évolué peut rester inactif pendant le test."
+        "limitDetection": "Sandboxie est détectable : un logiciel malveillant évolué peut rester inactif pendant le test.",
+        "update": "Mettre à jour vers la version {version}",
+        "updateHelp": "GameDweller inclut une version plus récente de Sandboxie Classic ({version}). Elle remplace celle installée après autorisation administrateur. Vos bacs à sable et leurs réglages sont conservés.",
+        "updated": "Sandboxie est à jour."
       }
     }
   },

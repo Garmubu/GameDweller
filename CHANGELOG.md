@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Bundled Sandboxie Classic 5.74.2 instead of 5.74.1: programs based on Chromium are better
+  recognised, and a program started right after another one in the box is no longer stopped by
+  mistake. When an older Sandboxie Classic is installed, Settings › Security proposes to update it.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
