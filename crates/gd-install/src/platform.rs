@@ -40,7 +40,10 @@ mod imp {
     use windows::Win32::Foundation::{
         CloseHandle, ERROR_ELEVATION_REQUIRED, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
     };
-    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, QueryDosDeviceW};
+    use windows::Win32::Storage::FileSystem::{
+        FILE_BASIC_INFO, FILE_READ_ATTRIBUTES, FileBasicInfo, GetDiskFreeSpaceExW,
+        GetFileInformationByHandleEx, QueryDosDeviceW,
+    };
     use windows::Win32::Storage::Vhd::{
         ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY, AttachVirtualDisk, DETACH_VIRTUAL_DISK_FLAG_NONE,
         DetachVirtualDisk, GetVirtualDiskPhysicalPath, OPEN_VIRTUAL_DISK_FLAG_NONE,
@@ -165,6 +168,30 @@ mod imp {
         }
         .ok()?;
         Some(available)
+    }
+
+    /// Time of the last change of a file or of its attributes, which programs do not set
+    /// back, unlike the modification time. `None` when the disk does not tell it (FAT).
+    pub fn change_time(path: &Path) -> Option<i64> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+
+        let file = std::fs::File::options()
+            .access_mode(FILE_READ_ATTRIBUTES.0)
+            .open(path)
+            .ok()?;
+        let mut info = FILE_BASIC_INFO::default();
+        // SAFETY: valid handle and correctly sized output structure.
+        unsafe {
+            GetFileInformationByHandleEx(
+                HANDLE(file.as_raw_handle()),
+                FileBasicInfo,
+                (&raw mut info).cast(),
+                std::mem::size_of::<FILE_BASIC_INFO>() as u32,
+            )
+        }
+        .ok()?;
+        (info.ChangeTime != 0).then_some(info.ChangeTime)
     }
 
     /// A disc image attached read-only; detached on drop.
@@ -318,6 +345,13 @@ mod imp {
         None
     }
 
+    pub fn change_time(path: &Path) -> Option<i64> {
+        use std::os::unix::fs::MetadataExt;
+
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+        Some(metadata.ctime() * 1_000_000_000 + metadata.ctime_nsec())
+    }
+
     pub struct MountedImage {
         root: PathBuf,
     }
@@ -333,7 +367,7 @@ mod imp {
     }
 }
 
-pub use imp::{MountedImage, free_space, mount_iso};
+pub use imp::{MountedImage, change_time, free_space, mount_iso};
 
 /// Starts a program and waits for it. When Windows reports that the program requires
 /// administrator rights, it is started again through the UAC prompt (if allowed).

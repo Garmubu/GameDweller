@@ -4,7 +4,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
-  import { formatDateTime, formatPlaytime } from '$lib/utils/format';
+  import { formatBytes, formatDateTime, formatPlaytime } from '$lib/utils/format';
 
   import { versionLabel } from '$lib/utils/releases';
 
@@ -25,6 +25,21 @@
   let forgetting = $state(false);
   let menuOpen = $state(false);
   let editingVersion = $state(false);
+  let confirmRollBack = $state(false);
+  let rollingBack = $state(false);
+
+  async function rollBack() {
+    rollingBack = true;
+    try {
+      await installApi.rollBack(installation.gameId);
+      onchanged();
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      rollingBack = false;
+      confirmRollBack = false;
+    }
+  }
   let menu = $state<HTMLDivElement | null>(null);
 
   /** Closes the menu on a click outside it or on Escape. */
@@ -138,6 +153,23 @@
       {/if}
     </dd>
 
+    {#if installation.backup}
+      <dt class="text-muted">{t('update.previous')}</dt>
+      <dd class="flex min-w-0 flex-wrap items-center gap-2">
+        <span>{versionLabel(installation.backup) ?? t('install.versionUnknown')}</span>
+        <span class="text-xs text-muted">
+          {t('update.keptUntil', {
+            date: formatDateTime(installation.backup.expiresAt, getLocale()),
+            size: formatBytes(installation.backup.size, getLocale()),
+          })}
+        </span>
+        <button class="btn btn-sm btn-ghost shrink-0" onclick={() => (confirmRollBack = true)} disabled={running}>
+          <Icon name="undo" size={14} />
+          {t('update.rollBack')}
+        </button>
+      </dd>
+    {/if}
+
     {#if installation.components.length > 1}
       <dt class="text-muted">{t('install.contents')}</dt>
       <dd class="space-y-1">
@@ -193,6 +225,16 @@
   {installation}
   onclose={() => (editingVersion = false)}
   onsaved={onchanged}
+/>
+
+<ConfirmDialog
+  open={confirmRollBack}
+  title={t('update.rollBackTitle')}
+  message={t(installation.backup?.wholeFolder ? 'update.rollBackFolder' : 'update.rollBackFiles')}
+  confirmLabel={t('update.rollBack')}
+  busy={rollingBack}
+  onconfirm={rollBack}
+  oncancel={() => (confirmRollBack = false)}
 />
 
 <ConfirmDialog

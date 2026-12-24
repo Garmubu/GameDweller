@@ -7,17 +7,56 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::backup::Backup;
 use crate::detect::{self, Detected, InstallerKind};
 use crate::error::{InstallError, Result};
 use crate::executables::{self, ExeSelection};
 use crate::extract;
 use crate::fsops;
 use crate::installer::{self, InstallMode, InstallerOptions};
+use crate::overlay::{self, Plan, Way};
 use crate::platform;
 use crate::progress::{ByteProgress, Observer, Phase, Progress};
 
 /// Archives inside archives (or images) processed at most.
 const MAX_DEPTH: usize = 3;
+
+/// What the installation does to the target folder.
+#[derive(Debug, Clone, Default)]
+pub enum InstallScope {
+    /// A game, in its own folder.
+    #[default]
+    Complete,
+    /// A complete game that takes the place of the installed version.
+    Replace(Replacement),
+    /// An update or a DLC, over the installed game.
+    Overlay(Overlay),
+}
+
+/// Replacement of an installed game by a complete one. The old version comes back when the
+/// installation fails.
+#[derive(Debug, Clone)]
+pub struct Replacement {
+    /// Folder of the backup, on the disk of the game.
+    pub backup: PathBuf,
+    /// Installation of the old version: the files changed later are saved games.
+    pub installed_at: i64,
+    /// Files added since by updates, with the time of each update: not saved games.
+    pub written: Vec<(String, i64)>,
+}
+
+/// Application of an update or a DLC over an installed game. The game comes back as it was
+/// when the installation fails.
+#[derive(Debug, Clone, Default)]
+pub struct Overlay {
+    /// Folder of the game chosen by the user to receive the files; found otherwise.
+    pub destination: Option<PathBuf>,
+    /// Folder of the backup, on the disk of the game. None in the isolated test, which
+    /// writes in the box.
+    pub backup: Option<PathBuf>,
+    /// The user refused the copy of the whole game made before an installer.
+    pub without_copy: bool,
+}
 
 /// What to install and how.
 #[derive(Debug, Clone)]
@@ -42,6 +81,7 @@ pub struct InstallRequest {
     pub mount_images: bool,
     /// Password of the protected archives of the release.
     pub password: Option<ArchivePassword>,
+    pub scope: InstallScope,
 }
 
 /// Password of an archive: never printed (`Debug` shows `***`).
@@ -80,6 +120,13 @@ pub struct InstallOutcome {
     /// Wrapping folders were found but the folder inside held no program: the whole
     /// download was installed.
     pub root_kept: bool,
+    /// Files of the release that were not applied (`Crack/…` beside an installer): the user
+    /// decides what to do with them.
+    pub not_applied: Vec<String>,
+    /// Saved games taken from the replaced version.
+    pub carried_over: Vec<String>,
+    /// The backup folder holds what is needed to go back.
+    pub backed_up: bool,
 }
 
 impl InstallOutcome {
@@ -113,19 +160,63 @@ pub struct InstallPreview {
 
 /// Detects how a download would be installed.
 pub fn preview(source: &Path, excluded: &[PathBuf]) -> Option<InstallPreview> {
-    let detected = detect::detect(source, excluded)?;
+    detect::detect(source, excluded).map(preview_of)
+}
+
+fn preview_of(detected: Detected) -> InstallPreview {
     let requires_administrator = match detected.kind {
         InstallerKind::InnoSetup | InstallerKind::Nsis | InstallerKind::OtherInstaller => {
             executables::requires_administrator(&detected.entry)
         }
         _ => None,
     };
-    Some(InstallPreview {
+    InstallPreview {
         silent: detected.kind != InstallerKind::OtherInstaller,
         kind: detected.kind,
         entry: detected.entry,
         requires_administrator,
-    })
+    }
+}
+
+/// How a release would be applied over the installed game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayPreview {
+    pub preview: InstallPreview,
+    /// Files copied into the game, when the release holds them directly.
+    pub files: Option<usize>,
+    /// Those that replace a file of the game.
+    pub replaced: usize,
+}
+
+/// Detects how an update or a DLC would be applied over the game installed in `game`.
+/// `None`: nothing in the release matches the game.
+pub fn preview_overlay(
+    source: &Path,
+    excluded: &[PathBuf],
+    game: &Path,
+    destination: Option<&Path>,
+) -> Option<OverlayPreview> {
+    match overlay::ways(source, excluded, game, destination)
+        .into_iter()
+        .next()?
+    {
+        Way::Files(plan) => Some(OverlayPreview {
+            files: Some(plan.files.len()),
+            replaced: plan.files.iter().filter(|file| file.replaces).count(),
+            preview: InstallPreview {
+                kind: InstallerKind::Portable,
+                entry: plan.root,
+                silent: true,
+                requires_administrator: None,
+            },
+        }),
+        Way::Entry(detected) => Some(OverlayPreview {
+            preview: preview_of(detected),
+            files: None,
+            replaced: 0,
+        }),
+    }
 }
 
 #[derive(Default)]
@@ -136,20 +227,36 @@ struct State {
     skipped: Vec<String>,
     dropped: Vec<String>,
     root_kept: bool,
+    not_applied: Vec<String>,
+    backup: Option<Backup>,
 }
 
 /// Ways tried at most at one level when archives give nothing to install.
 const MAX_ATTEMPTS: usize = 3;
 
-/// Installs a release and ranks the executables of the result.
+/// Installs a release and ranks the executables of the result. An installed game that the
+/// installation failed to change is put back as it was.
 pub fn install(request: &InstallRequest, observer: &dyn Observer) -> Result<InstallOutcome> {
     observer.progress(Progress::new(Phase::Preparing));
-    fs::create_dir_all(&request.target)
-        .map_err(|error| InstallError::io(&request.target, error))?;
     let mut state = State::default();
-    let result = process(request, &request.source, false, 0, observer, &mut state);
+    let result = install_into(request, observer, &mut state);
     fsops::remove_dir(&request.work_dir);
-    result?;
+    let carried_over = match result {
+        Ok(carried_over) => carried_over,
+        Err(error) => {
+            if let Some(backup) = &state.backup {
+                tracing::info!(target = %request.target.display(), "restoring the previous version");
+                backup
+                    .restore(&request.target, observer)
+                    .map_err(|failure| {
+                        tracing::error!(%error, %failure, "the previous version is not restored");
+                        InstallError::RestoreFailed(failure.to_string())
+                    })?;
+                backup.delete();
+            }
+            return Err(error);
+        }
+    };
     observer.progress(Progress::new(Phase::Detecting));
     let executables = executables::find_executables(&request.target, &request.title);
     Ok(InstallOutcome {
@@ -160,7 +267,51 @@ pub fn install(request: &InstallRequest, observer: &dyn Observer) -> Result<Inst
         skipped: state.skipped,
         dropped: state.dropped,
         root_kept: state.root_kept,
+        not_applied: state.not_applied,
+        carried_over,
+        backed_up: state.backup.is_some(),
     })
+}
+
+/// Prepares the target folder, installs the release into it and returns the saved games
+/// taken from the replaced version.
+fn install_into(
+    request: &InstallRequest,
+    observer: &dyn Observer,
+    state: &mut State,
+) -> Result<Vec<String>> {
+    if let InstallScope::Replace(replacement) = &request.scope
+        && request.target.is_dir()
+    {
+        state.backup = Some(Backup::of_folder(&replacement.backup, &request.target)?);
+    }
+    fs::create_dir_all(&request.target)
+        .map_err(|error| InstallError::io(&request.target, error))?;
+    process(request, &request.source, false, 0, observer, state)?;
+    match (&request.scope, &mut state.backup) {
+        (InstallScope::Replace(replacement), Some(backup)) => backup.carry_over(
+            &request.target,
+            replacement.installed_at,
+            &replacement.written,
+        ),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// The ways to install a content, best first.
+fn ways(request: &InstallRequest, source: &Path, excluded: &[PathBuf]) -> Vec<Way> {
+    match &request.scope {
+        InstallScope::Overlay(overlay) => overlay::ways(
+            source,
+            excluded,
+            &request.target,
+            overlay.destination.as_deref(),
+        ),
+        _ => detect::candidates(source, excluded)
+            .into_iter()
+            .map(Way::Entry)
+            .collect(),
+    }
 }
 
 fn process(
@@ -178,16 +329,26 @@ fn process(
         return Err(InstallError::Cancelled);
     }
     let excluded: &[PathBuf] = if depth == 0 { &request.excluded } else { &[] };
-    let mut last = InstallError::NothingToInstall(source.to_path_buf());
-    for detected in detect::candidates(source, excluded)
+    let nothing = |path: &Path| match request.scope {
+        InstallScope::Overlay(_) => InstallError::NoMatch(path.to_path_buf()),
+        _ => InstallError::NothingToInstall(path.to_path_buf()),
+    };
+    let mut last = nothing(source);
+    for way in ways(request, source, excluded)
         .into_iter()
         .take(MAX_ATTEMPTS)
     {
+        let detected = match way {
+            Way::Files(plan) => return apply(request, &plan, owned, observer, state),
+            Way::Entry(detected) => detected,
+        };
         let steps = state.kinds.len();
-        match step(request, &detected, owned, depth, observer, state) {
+        match step(request, source, &detected, owned, depth, observer, state) {
             // An archive of the game folder (cache, bonus…) taken for the release: the
             // next way is tried.
-            Err(InstallError::NothingToInstall(path)) if detected.kind.is_archive() => {
+            Err(InstallError::NothingToInstall(path) | InstallError::NoMatch(path))
+                if detected.kind.is_archive() =>
+            {
                 tracing::info!(entry = %detected.entry.display(), "archive without installable content, next candidate");
                 state.kinds.truncate(steps);
                 state.skipped.push(
@@ -197,7 +358,7 @@ fn process(
                         .map(|name| name.to_string_lossy().into_owned())
                         .unwrap_or_default(),
                 );
-                last = InstallError::NothingToInstall(path);
+                last = nothing(&path);
             }
             result => return result,
         }
@@ -205,10 +366,59 @@ fn process(
     Err(last)
 }
 
+/// Copies the files of an update over the game, after setting aside those they replace.
+fn apply(
+    request: &InstallRequest,
+    plan: &Plan,
+    owned: bool,
+    observer: &dyn Observer,
+    state: &mut State,
+) -> Result<()> {
+    tracing::info!(root = %plan.root.display(), files = plan.files.len(), "files applied over the game");
+    state.kinds.push(InstallerKind::Portable);
+    state.not_applied.extend(plan.left_out.iter().cloned());
+    let size: u64 = plan.files.iter().map(|file| file.size).sum();
+    if !owned
+        && let Some(available) = platform::free_space(&request.target)
+        && available < size
+    {
+        return Err(InstallError::NotEnoughSpace {
+            needed: size,
+            available,
+        });
+    }
+    if let InstallScope::Overlay(Overlay {
+        backup: Some(folder),
+        ..
+    }) = &request.scope
+    {
+        state.backup = Some(Backup::of_files(folder, &request.target, &plan.files)?);
+    }
+    let mut progress = ByteProgress::new(observer, Phase::Copying, size);
+    for file in &plan.files {
+        if observer.cancelled() {
+            return Err(InstallError::Cancelled);
+        }
+        progress.set_detail(file.relative.to_string_lossy());
+        if let Some(backup) = &state.backup {
+            backup.set_aside(&request.target, &file.relative)?;
+        }
+        let target = request.target.join(&file.relative);
+        if owned {
+            fsops::move_file(&file.source, &target, &mut progress)?;
+        } else {
+            fsops::copy_file(&file.source, &target, &mut progress)?;
+        }
+    }
+    progress.finish();
+    Ok(())
+}
+
 /// Installs one detected release: extracts an archive and continues with its content,
 /// mounts a disc image, runs an installer or copies a portable game.
 fn step(
     request: &InstallRequest,
+    source: &Path,
     detected: &Detected,
     owned: bool,
     depth: usize,
@@ -241,6 +451,17 @@ fn step(
         | InstallerKind::Nsis
         | InstallerKind::Msi
         | InstallerKind::OtherInstaller => {
+            state
+                .not_applied
+                .extend(overlay::beside_installer(source, &detected.entry, excluded));
+            if let InstallScope::Overlay(Overlay {
+                backup: Some(folder),
+                without_copy: false,
+                ..
+            }) = &request.scope
+            {
+                state.backup = Some(Backup::of_game(folder, &request.target, observer)?);
+            }
             let options = InstallerOptions {
                 mode: request.mode,
                 interactive_fallback: request.interactive_fallback,
@@ -325,6 +546,7 @@ mod tests {
             excluded,
             mount_images: true,
             password: None,
+            scope: InstallScope::Complete,
         }
     }
 
@@ -397,6 +619,160 @@ mod tests {
             writer.write_all(content).unwrap();
         }
         writer.finish().unwrap();
+    }
+
+    /// Files of a folder, with their content.
+    fn files_of(root: &Path) -> Vec<(String, String)> {
+        fsops::list_tree(root, &[])
+            .into_iter()
+            .map(|(path, _)| {
+                let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+                let content = fs::read(&path).unwrap();
+                (
+                    relative.replace('\\', "/"),
+                    String::from_utf8_lossy(&content).into_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// An installed game and the request of an update of it.
+    fn installed_game(name: &str, scope: fn(PathBuf) -> InstallScope) -> (PathBuf, InstallRequest) {
+        let root = temp_dir(name);
+        let mut request = request(&root, root.join("download"), vec![]);
+        fs::create_dir_all(&request.source).unwrap();
+        fs::create_dir_all(request.target.join("Hades_Data")).unwrap();
+        fs::write(request.target.join("Hades.exe"), b"MZ 1").unwrap();
+        fs::write(request.target.join("Hades_Data/level0"), b"level 1").unwrap();
+        request.scope = scope(root.join("library/.gamedweller/backups/Hades/1"));
+        (root, request)
+    }
+
+    fn overlay(backup: PathBuf) -> InstallScope {
+        InstallScope::Overlay(Overlay {
+            backup: Some(backup),
+            ..Overlay::default()
+        })
+    }
+
+    fn replacement(backup: PathBuf) -> InstallScope {
+        InstallScope::Replace(Replacement {
+            backup,
+            installed_at: 0,
+            written: vec![],
+        })
+    }
+
+    #[test]
+    fn an_update_without_program_is_applied_then_undone() {
+        let (root, request) = installed_game("overlay", overlay);
+        let before = files_of(&request.target);
+        write_zip(
+            &request.source.join("update.zip"),
+            &[
+                ("Update/Hades_Data/level0", b"level 2".as_slice()),
+                ("Update/Hades_Data/level1", b"new"),
+                ("Update/readme.txt", b"notes"),
+            ],
+        );
+        let outcome = install(&request, &crate::progress::Silent).unwrap();
+        assert_eq!(outcome.kinds_label(), "zip+portable");
+        assert!(outcome.backed_up);
+        assert_eq!(outcome.executables.best().unwrap().relative, "Hades.exe");
+        let after = files_of(&request.target);
+        assert_eq!(after.len(), 3);
+        assert_eq!(after[1], ("Hades_Data/level0".into(), "level 2".into()));
+
+        let mut backup = Backup::open(&root.join("library/.gamedweller/backups/Hades/1")).unwrap();
+        backup.finish(&request.target).unwrap();
+        backup
+            .roll_back(&request.target, &crate::progress::Silent)
+            .unwrap();
+        assert_eq!(files_of(&request.target), before);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_update_of_another_game_changes_nothing() {
+        let (root, request) = installed_game("overlay-other", overlay);
+        let before = files_of(&request.target);
+        fs::create_dir_all(request.source.join("Other")).unwrap();
+        fs::write(request.source.join("Other/data.pak"), b"x").unwrap();
+        let error = install(&request, &crate::progress::Silent).unwrap_err();
+        assert_eq!(error.code(), "install_no_match");
+        assert_eq!(files_of(&request.target), before);
+        assert!(!root.join("library/.gamedweller").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Cancels as soon as a phase begins.
+    struct CancelAt(Phase, std::sync::atomic::AtomicBool);
+
+    impl Observer for CancelAt {
+        fn progress(&self, progress: Progress) {
+            if progress.phase == self.0 {
+                self.1.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+
+        fn cancelled(&self) -> bool {
+            self.1.load(std::sync::atomic::Ordering::Relaxed)
+        }
+    }
+
+    #[test]
+    fn a_cancelled_update_gives_the_game_back() {
+        for scope in [overlay as fn(PathBuf) -> InstallScope, replacement] {
+            let (root, request) = installed_game("cancelled", scope);
+            let before = files_of(&request.target);
+            fs::write(request.source.join("Hades.exe"), b"MZ 2").unwrap();
+            let observer = CancelAt(Phase::Copying, false.into());
+            let error = install(&request, &observer).unwrap_err();
+            assert!(matches!(error, InstallError::Cancelled));
+            assert_eq!(files_of(&request.target), before);
+            assert!(fsops::list_tree(&root.join("library/.gamedweller"), &[]).is_empty());
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_complete_game_takes_the_place_of_the_old_one() {
+        let (root, request) = installed_game("replace", replacement);
+        fs::write(request.target.join("slot1.sav"), b"progress").unwrap();
+        fs::write(request.target.join("old.dll"), b"MZ").unwrap();
+        // Nothing to install: the old version comes back.
+        let before = files_of(&request.target);
+        fs::write(request.source.join("notes.txt"), b"x").unwrap();
+        let error = install(&request, &crate::progress::Silent).unwrap_err();
+        assert_eq!(error.code(), "install_nothing");
+        assert_eq!(files_of(&request.target), before);
+
+        fs::write(request.source.join("Hades.exe"), b"MZ 2").unwrap();
+        let outcome = install(&request, &crate::progress::Silent).unwrap();
+        // With no known installation date, every file but the programs is a saved game.
+        assert_eq!(outcome.carried_over, ["Hades_Data/level0", "slot1.sav"]);
+        let names: Vec<String> = files_of(&request.target).into_iter().map(|f| f.0).collect();
+        assert_eq!(
+            names,
+            ["Hades.exe", "Hades_Data/level0", "notes.txt", "slot1.sav"]
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_update_is_previewed_before_anything_is_written() {
+        let (root, request) = installed_game("overlay-preview", overlay);
+        assert_eq!(
+            preview_overlay(&request.source, &[], &request.target, None),
+            None
+        );
+        fs::create_dir_all(request.source.join("Hades_Data")).unwrap();
+        fs::write(request.source.join("Hades_Data/level0"), b"2").unwrap();
+        fs::write(request.source.join("Hades_Data/level1"), b"2").unwrap();
+        let found = preview_overlay(&request.source, &[], &request.target, None).unwrap();
+        assert_eq!((found.files, found.replaced), (Some(2), 1));
+        assert_eq!(found.preview.kind, InstallerKind::Portable);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

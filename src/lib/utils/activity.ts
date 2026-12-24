@@ -38,6 +38,7 @@ export function describeActivity(
   const error = text(data, 'error');
   const code = text(data, 'code');
   const verdict = text(data, 'verdict');
+  const action = text(data, 'action');
   switch (event.kind) {
     case 'game_removed':
       if (data?.deleted === true) {
@@ -121,6 +122,20 @@ export function describeActivity(
         const reason = code ? tOr(`errors.${code}`, error) : error;
         return t('activity.message.installation_failed', { title, error: reason });
       }
+      if (action === 'rolled_back' || action === 'interrupted') {
+        return t(`activity.message.installation_${action}`, { title, version: text(data, 'version') ?? '' });
+      }
+      if (action === 'updated' || action === 'dlc' || action === 'replaced') {
+        return [
+          t(`activity.message.installation_${action}`, { title, release }),
+          ...(['carriedOver', 'notApplied'] as const).flatMap((key) => {
+            const files = data?.[key];
+            return Array.isArray(files) && files.length > 0
+              ? [t(`activity.message.installation_${key}`, { count: files.length, files: files.slice(0, 5).join(', ') })]
+              : [];
+          }),
+        ].join(' ');
+      }
       if (Array.isArray(data?.dropped) && data.dropped.length > 0) {
         const files = data.dropped.map((path) => String(path).split(/[\\/]/).pop()).join(', ');
         return t('activity.message.installation_dropped', { title, files });
@@ -129,14 +144,13 @@ export function describeActivity(
     case 'app_started':
       return t('activity.message.app_started', { version: text(data, 'version') ?? '' });
     case 'cross_seed':
-      return t(`activity.message.cross_seed_${text(data, 'action') ?? 'added'}`, {
+      return t(`activity.message.cross_seed_${action ?? 'added'}`, {
         title,
         indexer: text(data, 'indexer') ?? '',
       });
     case 'settings_changed':
       return data && 'sandboxie' in data ? t('activity.message.sandboxie_installed') : t('activity.message.settings_changed');
     case 'indexer_changed': {
-      const action = text(data, 'action');
       if (action === 'prowlarr_sync') {
         return t('activity.message.prowlarr_sync', {
           added: Number(text(data, 'added') ?? 0),

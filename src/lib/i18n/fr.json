@@ -58,7 +58,8 @@
       "already_running": "Ce jeu est déjà en cours d'exécution.",
       "no_executable": "Choisissez le programme qui lance le jeu.",
       "missing_executable": "Le programme du jeu est introuvable.",
-      "failed": "Impossible de lancer le jeu. Vérifiez le programme choisi dans la fiche du jeu."
+      "failed": "Impossible de lancer le jeu. Vérifiez le programme choisi dans la fiche du jeu.",
+      "installing": "Une installation est en cours sur ce jeu : attendez la fin."
     },
     "sandbox_not_installed": "Sandboxie n'est pas installé.",
     "sandbox_service_stopped": "Le service Sandboxie ne fonctionne pas.",
@@ -220,6 +221,15 @@
       "malicious": "Un comportement malveillant a été signalé : ce téléchargement n'est pas partagé.",
       "client": "Ce client torrent ne peut pas partager les fichiers d'un autre torrent.",
       "no_indexers": "Aucun indexeur n'est coché pour le cross-seed (Paramètres → Client torrent)."
+    },
+    "install_no_match": "Les fichiers de cette release ne correspondent pas au jeu installé.",
+    "install_in_use": "Un autre programme utilise le dossier du jeu. Fermez-le, puis réessayez.",
+    "install_restore_failed": "La version précédente n'a pas pu être remise en place. GameDweller réessaiera à son prochain démarrage.",
+    "update": {
+      "no_backup": "La version précédente de ce jeu n'est plus conservée.",
+      "no_backup_folder": "La version précédente ne peut pas être conservée à côté de ce jeu.",
+      "outside_game": "Choisissez un dossier à l'intérieur du dossier du jeu.",
+      "confirm_version": "Cette mise à jour ne convient pas à la version installée : confirmez-la."
     }
   },
   "settings": {
@@ -766,7 +776,9 @@
       "installing_interactive": "Installation en cours dans la fenêtre de l'installeur…",
       "waiting_elevation": "En attente de l'autorisation administrateur…",
       "copying": "Copie des fichiers du jeu…",
-      "detecting": "Recherche de l'exécutable principal…"
+      "detecting": "Recherche de l'exécutable principal…",
+      "backing_up": "Copie du jeu avant l'installation…",
+      "restoring": "Remise en place de la version précédente…"
     },
     "phaseHelp": {
       "installing": "Si Windows demande une autorisation administrateur, elle provient de l'installeur.",
@@ -1121,7 +1133,14 @@
       "game_removed_deleted": "{title} retiré et supprimé du PC ({size} libérés)",
       "cross_seed_added": "{title} aussi partagé sur {indexer}",
       "cross_seed_removed": "Cross-seed de {title} sur {indexer} retiré",
-      "cross_seed_abandoned": "Cross-seed abandonné : données différentes ({title} sur {indexer})"
+      "cross_seed_abandoned": "Cross-seed abandonné : données différentes ({title} sur {indexer})",
+      "installation_updated": "{title} mis à jour avec {release}.",
+      "installation_dlc": "DLC de {title} installé : {release}.",
+      "installation_replaced": "{title} remplacé par {release}.",
+      "installation_rolled_back": "{title} revenu à sa version précédente {version}",
+      "installation_interrupted": "Mise à jour de {title} interrompue : version précédente remise en place",
+      "installation_carriedOver": "{count, plural, one {# partie enregistrée reprise} other {# parties enregistrées reprises}} ({files}).",
+      "installation_notApplied": "{count, plural, one {# fichier non appliqué} other {# fichiers non appliqués}} ({files}) : à vous de décider."
     }
   },
   "catalog": {
@@ -1343,5 +1362,50 @@
       "missing": "Introuvable dans le client"
     },
     "remove": "Retirer"
+  },
+  "update": {
+    "title": "Mettre à jour le jeu",
+    "start": "Mettre à jour",
+    "install": "Installer la mise à jour",
+    "installDlc": "Installer le DLC",
+    "installVersion": "Installer cette version",
+    "filesKind": "Fichiers à copier dans le jeu",
+    "scope": "Ce que contient cette release",
+    "over": "Une mise à jour ou un DLC",
+    "overHelp": "Appliqué dans le dossier du jeu installé.",
+    "replace": "Le jeu complet",
+    "replaceHelp": "Il prend la place de la version installée. Les parties enregistrées dans le dossier du jeu sont reprises.",
+    "versions": "Version installée : {installed}. Version de la release : {release}.",
+    "wrongBase": "Cette mise à jour demande la version {needed}, vous avez la {installed}.",
+    "notNewer": "Cette release n'est pas plus récente que la version installée.",
+    "confirmVersion": "Installer quand même",
+    "unknownVersion": "Les deux versions ne peuvent pas être comparées : vérifiez que cette mise à jour convient à votre jeu.",
+    "files": "{count, plural, one {# fichier copié dans le jeu} other {# fichiers copiés dans le jeu}}, dont {replaced} à la place d'un fichier existant.",
+    "destination": "Dossier de destination : {path}",
+    "destinationFound": "Dossier de destination : trouvé d'après les fichiers",
+    "chooseDestination": "Choisir…",
+    "copy": "Un installeur peut modifier tout le jeu : le dossier est d'abord copié ({size}).",
+    "noRoomForCopy": "Un installeur peut modifier tout le jeu, mais il n'y a pas la place de le copier avant ({size}).",
+    "withoutCopy": "Ne pas copier le jeu. En cas d'échec, il faudra le réinstaller.",
+    "needsGame": "D'après son nom, cette release est une mise à jour ou un DLC. Le jeu n'est pas installé : elle ne suffit pas pour jouer.",
+    "then": "Appliquer ensuite",
+    "previous": "Version précédente",
+    "keptUntil": "conservée jusqu'au {date} ({size})",
+    "rollBack": "Revenir à cette version",
+    "rollBackTitle": "Revenir à la version précédente ?",
+    "rollBackFiles": "Les fichiers remplacés sont remis en place et ceux de la mise à jour sont supprimés. Vos parties enregistrées restent telles quelles.\n\nCe qu'un installeur a écrit hors du dossier du jeu (registre, ProgramData) n'est pas annulé.",
+    "rollBackFolder": "L'ancien dossier du jeu reprend sa place. Les parties enregistrées depuis dans le dossier du jeu sont reprises.\n\nCe qu'un installeur a écrit hors du dossier du jeu (registre, ProgramData) n'est pas annulé.",
+    "rolledBack": "{title} est revenu à sa version précédente.",
+    "finished": "{title} : installation terminée. La version précédente est conservée 14 jours.",
+    "restored": "La version précédente est toujours installée.",
+    "backups": "Versions précédentes",
+    "backupsSize": "{count, plural, one {# jeu} other {# jeux}}, {size}",
+    "noBackups": "Aucune version précédente conservée.",
+    "backupsHelp": "Avant une mise à jour, la version installée est conservée à côté du jeu. Elle est supprimée après {days} jours ou à la mise à jour suivante.",
+    "deleteBackups": "Tout supprimer",
+    "deleteBackupsTitle": "Supprimer les versions précédentes ?",
+    "deleteBackupsMessage": "Vous ne pourrez plus revenir en arrière. Les jeux installés ne changent pas.",
+    "backupsDeleted": "{size} libérés.",
+    "destinationNone": "Dossier de destination : à choisir dans le jeu"
   }
 }

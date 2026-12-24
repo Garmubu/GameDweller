@@ -409,10 +409,8 @@ pub async fn link_folder(
         &state.db,
         &NewInstallation {
             game_id: game.id,
-            download_id: None,
             path: folder.display().to_string(),
             executable,
-            installer_kind: None,
             title: folder
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -420,6 +418,7 @@ pub async fn link_folder(
             version: GameVersion::new(version, None),
             version_source: Some(VersionSource::Gog),
             found_by_scan: true,
+            ..NewInstallation::default()
         },
     )
     .await?;

@@ -4,14 +4,17 @@ use gd_core::components::{self, Component};
 use gd_core::games;
 use gd_core::installations::{self, Installation, VersionSource};
 use gd_core::version::GameVersion;
-use gd_install::{ExeSelection, InstallMode};
+use gd_install::ExeSelection;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::backups::{self, BackupView, BackupsOverview};
 use crate::error::{CommandError, CommandResult};
 use crate::events;
-use crate::installation::{self, InstallPreviewView, InstallStatus, installation_of};
+use crate::installation::{
+    self, InstallOptions, InstallPreviewView, InstallStatus, installation_of,
+};
 use crate::launcher;
 use crate::state::AppState;
 use crate::uninstall::{UninstallOutcome, UninstallPreview};
@@ -28,24 +31,27 @@ pub struct InstallationView {
     pub running: bool,
     /// The base game, then the updates and DLC applied over it.
     pub components: Vec<Component>,
+    /// The previous version, while it is kept.
+    pub backup: Option<BackupView>,
 }
 
 #[tauri::command]
 pub async fn install_preview(
     state: State<'_, AppState>,
     download_id: i64,
+    over_game: Option<bool>,
+    destination: Option<String>,
 ) -> CommandResult<InstallPreviewView> {
-    installation::preview(&state, download_id).await
+    installation::preview(&state, download_id, over_game, destination).await
 }
 
 #[tauri::command]
 pub async fn install_start(
     app: AppHandle,
     download_id: i64,
-    mode: InstallMode,
-    confirm_risk: bool,
+    options: InstallOptions,
 ) -> CommandResult<()> {
-    installation::start(&app, download_id, mode, confirm_risk).await
+    installation::start(&app, download_id, options).await
 }
 
 #[tauri::command]
@@ -76,6 +82,7 @@ pub async fn installation_get(
         folder_exists: Path::new(&installation.path).is_dir(),
         running: state.running.list().contains(&game_id),
         components: components::list(&state.db, game_id).await?,
+        backup: backups::view(&state, &installation).await?,
         installation,
     }))
 }
@@ -174,6 +181,8 @@ pub async fn installation_forget(
     game_id: i64,
 ) -> CommandResult<()> {
     crate::uninstall::refuse_if_busy(&state, game_id)?;
+    let installation = installation_of(&state, game_id).await?;
+    backups::delete_for_game(&state, &installation).await?;
     installations::forget(&state.db, game_id).await?;
     let _ = app.emit(events::LIBRARY_CHANGED, game_id);
     Ok(())
@@ -202,6 +211,26 @@ pub async fn installation_uninstall(
     Ok(outcome)
 }
 
+/// Goes back to the version installed before the last update.
+#[tauri::command]
+pub async fn installation_roll_back(app: AppHandle, game_id: i64) -> CommandResult<()> {
+    backups::roll_back(&app, game_id).await
+}
+
+/// Space taken by the previous versions of the games (Settings › Games).
+#[tauri::command]
+pub async fn backups_overview(state: State<'_, AppState>) -> CommandResult<BackupsOverview> {
+    backups::overview(&state).await
+}
+
+/// Deletes the previous versions kept. Returns the bytes freed.
+#[tauri::command]
+pub async fn backups_delete(app: AppHandle, state: State<'_, AppState>) -> CommandResult<u64> {
+    let freed = backups::delete_all(&state, false).await?;
+    let _ = app.emit(events::LIBRARY_CHANGED, ());
+    Ok(freed)
+}
+
 #[tauri::command]
 pub async fn game_launch(
     app: AppHandle,
@@ -209,6 +238,12 @@ pub async fn game_launch(
     game_id: i64,
 ) -> CommandResult<()> {
     let installation = installation_of(&state, game_id).await?;
+    if state.installs.contains(game_id) {
+        return Err(CommandError::new(
+            "launch.installing",
+            "This game is being updated: wait for the end.",
+        ));
+    }
     let executable = installation.executable.as_deref().ok_or_else(|| {
         CommandError::new(
             "launch.no_executable",

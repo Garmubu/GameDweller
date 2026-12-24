@@ -44,7 +44,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tracing-appender = "0.2"
 
 # Storage
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["json", "runtime-tokio", "sqlite", "migrate", "macros"] }
 keyring = { version = "3", features = ["windows-native"] }
 
 # Network and formats

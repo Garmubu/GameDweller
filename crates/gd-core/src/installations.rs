@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::components::{self, ComponentKind, NewComponent};
+use crate::components::{self, ComponentKind, NewComponent, Snapshot};
 use crate::db::Database;
 use crate::downloads;
 use crate::error::{CoreError, CoreResult};
@@ -67,11 +67,14 @@ pub struct NewInstallation {
     pub download_id: Option<i64>,
     pub path: String,
     pub executable: Option<String>,
+    pub arguments: Option<String>,
     pub installer_kind: Option<String>,
     /// Name of the installed release, or of the folder found.
     pub title: String,
     pub version: GameVersion,
     pub version_source: Option<VersionSource>,
+    /// Backup of the version it replaces.
+    pub backup: Option<(String, Snapshot)>,
     /// Found by the analysis of the games folder (instead of installed by GameDweller).
     pub found_by_scan: bool,
 }
@@ -92,10 +95,10 @@ pub async fn save(db: &Database, installation: &NewInstallation) -> CoreResult<I
     let mut tx = db.pool().begin().await?;
     sqlx::query(
         "INSERT INTO installations (game_id, download_id, path, executable, installer_kind, \
-         installed_at, origin, version, build, version_source) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+         installed_at, origin, version, build, version_source, arguments) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
          ON CONFLICT (game_id) DO UPDATE SET download_id = excluded.download_id, \
-         path = excluded.path, executable = excluded.executable, arguments = NULL, \
+         path = excluded.path, executable = excluded.executable, arguments = excluded.arguments, \
          installer_kind = excluded.installer_kind, installed_at = excluded.installed_at, \
          origin = excluded.origin, missing = 0, version = excluded.version, \
          build = excluded.build, version_source = excluded.version_source",
@@ -114,21 +117,17 @@ pub async fn save(db: &Database, installation: &NewInstallation) -> CoreResult<I
     .bind(&version.version)
     .bind(&version.build)
     .bind(installation.version_source.filter(|_| version.is_known()))
+    .bind(&installation.arguments)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(
-        "DELETE FROM installed_components WHERE installation_id = \
-         (SELECT id FROM installations WHERE game_id = ?1)",
-    )
-    .bind(installation.game_id)
-    .execute(&mut *tx)
-    .await?;
+    components::delete_all(&mut tx, installation.game_id).await?;
     let base = NewComponent {
         kind: ComponentKind::Base,
         title: installation.title.clone(),
         version: version.clone(),
         dlc_appid: None,
         download_id: installation.download_id,
+        backup: installation.backup.clone(),
     };
     components::insert(&mut tx, installation.game_id, &base).await?;
     tx.commit().await?;
@@ -140,6 +139,39 @@ async fn required(db: &Database, game_id: i64) -> CoreResult<Installation> {
     get_for_game(db, game_id)
         .await?
         .ok_or_else(|| CoreError::NotFound(format!("installation of game #{game_id}")))
+}
+
+/// Records an update or a DLC applied over the installation of a game: the content, the
+/// version of the game when it changed (possibly to an unknown one), and the program that
+/// starts it. Returns the id of the content.
+pub async fn update(
+    db: &Database,
+    game_id: i64,
+    component: &NewComponent,
+    version: Option<&GameVersion>,
+    executable: Option<&str>,
+) -> CoreResult<i64> {
+    let mut tx = db.pool().begin().await?;
+    let id = components::insert(&mut tx, game_id, component).await?;
+    if let Some(version) = version {
+        sqlx::query(
+            "UPDATE installations SET version = ?1, build = ?2, version_source = ?3 \
+             WHERE game_id = ?4",
+        )
+        .bind(&version.version)
+        .bind(&version.build)
+        .bind(version.is_known().then_some(VersionSource::Release))
+        .bind(game_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("UPDATE installations SET executable = ?1, missing = 0 WHERE game_id = ?2")
+        .bind(executable)
+        .bind(game_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(id)
 }
 
 /// Changes the installed version; an unknown one has no source.
@@ -458,6 +490,130 @@ mod tests {
         delete_for_game(&db, game_id).await.unwrap();
         assert!(kinds().await.is_empty());
         assert!(components::add(&db, game_id, &update).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_update_is_recorded_then_undone() {
+        let (db, game_id) = setup().await;
+        let (release_id, client_id) = release_and_client(&db, game_id, "Hades.v1.2-GRP").await;
+        let base = downloads::insert(&db, release_id, game_id, client_id, "aaaa")
+            .await
+            .unwrap();
+        let installed = NewInstallation {
+            game_id,
+            download_id: Some(base.id),
+            path: r"D:\Jeux\Hades".into(),
+            executable: Some("Hades.exe".into()),
+            arguments: Some("-windowed".into()),
+            title: "Hades.v1.2-GRP".into(),
+            version: GameVersion::new(Some("1.2".into()), None),
+            version_source: Some(VersionSource::Release),
+            ..NewInstallation::default()
+        };
+        save(&db, &installed).await.unwrap();
+        add_playtime(&db, game_id, 100).await.unwrap();
+        let before = components::snapshot(&db, game_id).await.unwrap().unwrap();
+        assert_eq!(before.game_version().label().as_deref(), Some("1.2"));
+
+        let patch = NewComponent {
+            kind: ComponentKind::Update,
+            title: "Hades.Update.v1.3-GRP".into(),
+            version: GameVersion::new(Some("1.3".into()), None),
+            backup: Some(("20261224".into(), before.clone())),
+            ..NewComponent::default()
+        };
+        let id = update(
+            &db,
+            game_id,
+            &patch,
+            Some(&patch.version),
+            Some("x64/Hades.exe"),
+        )
+        .await
+        .unwrap();
+        components::set_files(&db, id, &["x64/Hades.exe".into()])
+            .await
+            .unwrap();
+        let current = get_for_game(&db, game_id).await.unwrap().unwrap();
+        assert_eq!(current.version.as_deref(), Some("1.3"));
+        assert_eq!(current.executable.as_deref(), Some("x64/Hades.exe"));
+        assert_eq!(current.arguments.as_deref(), Some("-windowed"));
+        assert_eq!(current.download_id, Some(base.id));
+        let contents = components::list(&db, game_id).await.unwrap();
+        assert_eq!(contents[1].backup.as_deref(), Some("20261224"));
+        assert_eq!(contents[1].files, ["x64/Hades.exe"]);
+        // A DLC does not change the version.
+        let dlc = NewComponent {
+            kind: ComponentKind::Dlc,
+            title: "Hades.DLC-GRP".into(),
+            ..NewComponent::default()
+        };
+        update(&db, game_id, &dlc, None, Some("x64/Hades.exe"))
+            .await
+            .unwrap();
+        let current = get_for_game(&db, game_id).await.unwrap().unwrap();
+        assert_eq!(current.version.as_deref(), Some("1.3"));
+        let unknown = NewComponent {
+            kind: ComponentKind::Update,
+            title: "Hades.Hotfix-GRP".into(),
+            ..NewComponent::default()
+        };
+        update(&db, game_id, &unknown, Some(&unknown.version), None)
+            .await
+            .unwrap();
+        let current = get_for_game(&db, game_id).await.unwrap().unwrap();
+        assert!(!current.game_version().is_known());
+
+        // Back, after the download of the base game was deleted.
+        let previous = components::previous(&db, id).await.unwrap().unwrap();
+        assert_eq!(previous, before);
+        downloads::delete(&db, base.id).await.unwrap();
+        components::restore(&db, game_id, &previous).await.unwrap();
+        let current = get_for_game(&db, game_id).await.unwrap().unwrap();
+        assert_eq!(current.version.as_deref(), Some("1.2"));
+        assert_eq!(current.executable.as_deref(), Some("Hades.exe"));
+        assert_eq!(current.download_id, None);
+        assert_eq!(current.playtime_seconds, 100);
+        let contents = components::list(&db, game_id).await.unwrap();
+        assert_eq!(contents.len(), 1);
+        assert_eq!(contents[0].title, "Hades.v1.2-GRP");
+        assert_eq!(contents[0].installed_at, before.contents[0].installed_at);
+    }
+
+    #[tokio::test]
+    async fn only_the_last_backup_is_kept() {
+        let (db, game_id) = setup().await;
+        let installed = NewInstallation {
+            game_id,
+            path: r"D:\Jeux\Hades".into(),
+            ..NewInstallation::default()
+        };
+        save(&db, &installed).await.unwrap();
+        let snapshot = components::snapshot(&db, game_id).await.unwrap().unwrap();
+        let mut last = 0;
+        for name in ["a", "b"] {
+            let patch = NewComponent {
+                kind: ComponentKind::Update,
+                title: name.into(),
+                backup: Some((name.into(), snapshot.clone())),
+                ..NewComponent::default()
+            };
+            last = update(&db, game_id, &patch, None, None).await.unwrap();
+        }
+        let kept = async || {
+            let list = components::list(&db, game_id).await.unwrap();
+            list.into_iter()
+                .filter_map(|c| c.backup)
+                .collect::<Vec<_>>()
+        };
+        components::clear_backups(&db, game_id, Some(last))
+            .await
+            .unwrap();
+        assert_eq!(kept().await, ["b"]);
+        components::clear_backups(&db, game_id, None).await.unwrap();
+        assert!(kept().await.is_empty());
+        assert_eq!(components::previous(&db, last).await.unwrap(), None);
+        assert_eq!(components::snapshot(&db, 99).await.unwrap(), None);
     }
 
     #[tokio::test]

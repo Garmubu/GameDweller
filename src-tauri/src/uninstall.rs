@@ -29,7 +29,7 @@ pub const LISTED_FILES: usize = 20;
 #[serde(rename_all = "camelCase")]
 pub struct InstalledFolder {
     pub path: String,
-    /// Size of the folder, in bytes.
+    /// Size of the folder and of the backups of the game, in bytes.
     pub size: u64,
     /// The folder is inside the games folder; otherwise the user confirms its full path.
     pub in_games_folder: bool,
@@ -110,7 +110,8 @@ pub async fn installed_folder(
     let kind = installation.installer_kind.clone();
     let (size, uninstaller) = tauri::async_runtime::spawn_blocking(move || {
         let uninstaller = Uninstaller::find(&folder, kind.as_deref());
-        (uninstall::size_of(&folder), uninstaller)
+        let size = uninstall::size_of(&folder) + crate::backups::size_for_game(&folder);
+        (size, uninstaller)
     })
     .await
     .map_err(|error| CommandError::internal(error.to_string()))?;
@@ -137,7 +138,7 @@ pub async fn preview(state: &AppState, game_id: i64) -> CommandResult<UninstallP
 }
 
 /// Deletes the files of an installed game: its uninstaller (when its installer left one),
-/// then its folder. A folder outside the games folder is deleted only when
+/// then its folder and its backups. A folder outside the games folder is deleted only when
 /// `confirmed_path` repeats it.
 pub async fn remove_files(
     state: &AppState,
@@ -155,7 +156,7 @@ pub async fn remove_files(
     }
     let kind = installation.installer_kind.clone();
     tracing::info!(game_id = installation.game_id, folder = %folder.display(), "uninstallation started");
-    tauri::async_runtime::spawn_blocking(move || {
+    let mut removal = tauri::async_runtime::spawn_blocking(move || {
         let size = uninstall::size_of(&folder);
         let uninstaller_error = Uninstaller::find(&folder, kind.as_deref()).and_then(|found| {
             match found.run(&folder) {
@@ -180,7 +181,11 @@ pub async fn remove_files(
         }
     })
     .await
-    .map_err(|error| CommandError::internal(error.to_string()))
+    .map_err(|error| CommandError::internal(error.to_string()))?;
+    if removal.outcome.left_count == 0 {
+        removal.outcome.freed += crate::backups::delete_for_game(state, installation).await?;
+    }
+    Ok(removal)
 }
 
 /// Removes the game from the computer and puts it back to the status of its download.

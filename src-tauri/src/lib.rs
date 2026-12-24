@@ -4,6 +4,7 @@
 //! and relays events to the interface. Business logic lives in the `crates/` workspace.
 
 mod analysis;
+mod backups;
 mod commands;
 mod crossseed;
 mod elevate;
@@ -47,8 +48,13 @@ fn setup(app: &mut tauri::App) -> Result<(), StartupError> {
     workers::start(app.handle());
     sandbox::cleanup_leftovers(app.handle());
     testing::start_worker(app.handle());
-    // The games folder is read at each launch.
-    scan::start(app.handle());
+    // The games folder is read at each launch, once the interrupted updates are undone.
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        backups::recover(&handle).await;
+        scan::start(&handle);
+        backups::spawn(handle);
+    });
     Ok(())
 }
 
@@ -149,6 +155,9 @@ pub fn run() {
             commands::install::installation_forget,
             commands::install::installation_uninstall_preview,
             commands::install::installation_uninstall,
+            commands::install::installation_roll_back,
+            commands::install::backups_overview,
+            commands::install::backups_delete,
             commands::install::game_launch,
             commands::install::games_running,
             commands::sandbox::sandboxie_status,

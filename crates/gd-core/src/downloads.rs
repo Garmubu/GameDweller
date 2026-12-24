@@ -59,6 +59,8 @@ pub struct Download {
     pub id: i64,
     pub release_id: i64,
     pub release_title: String,
+    /// `full`, `repack`, `update_only` or `dlc_only`.
+    pub release_type: Option<String>,
     pub game_id: i64,
     pub game_title: String,
     pub game_cover: Option<String>,
@@ -96,6 +98,7 @@ struct Row {
     id: i64,
     release_id: i64,
     release_title: String,
+    release_type: Option<String>,
     game_id: i64,
     game_title: String,
     game_images: String,
@@ -135,6 +138,7 @@ impl From<Row> for Download {
             id: row.id,
             release_id: row.release_id,
             release_title: row.release_title,
+            release_type: row.release_type,
             game_id: row.game_id,
             game_title: row.game_title,
             game_cover: cover,
@@ -163,7 +167,7 @@ impl From<Row> for Download {
     }
 }
 
-const SELECT: &str = "SELECT d.id, d.release_id, r.title AS release_title, d.game_id, \
+const SELECT: &str = "SELECT d.id, d.release_id, r.title AS release_title, r.release_type, d.game_id, \
      g.title AS game_title, g.images AS game_images, d.client_id, d.client_hash, d.save_path, \
      d.content_path, d.state, d.progress, d.download_speed, d.eta_seconds, d.total_size, \
      d.excluded_files, d.file_findings, d.error, d.protection, d.password_note, d.created_at, \

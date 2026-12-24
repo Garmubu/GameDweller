@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use gd_install::{InstallMode, InstallRequest};
+use gd_install::{InstallMode, InstallRequest, InstallScope};
 use gd_monitor::model::{
     FINISH_FILE, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall, ProbeResult, RunEndReason,
     now_ms,
@@ -122,6 +122,7 @@ fn install(options: &Options) -> Result<()> {
         // A box cannot mount a disc image.
         mount_images: false,
         password: read_password(options),
+        scope: InstallScope::Complete,
     };
     // Executable chosen by the user after a test that found none (relative path).
     let chosen = options

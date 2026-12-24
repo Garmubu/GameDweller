@@ -45,6 +45,25 @@ pub struct Release {
 }
 
 impl Release {
+    /// An update or a DLC, without the game.
+    pub fn is_partial(&self) -> bool {
+        matches!(
+            self.release_type.as_deref(),
+            Some("update_only" | "dlc_only")
+        )
+    }
+
+    /// An update that gives its number instead of its version (`Update.3`).
+    pub fn is_numbered_update(&self) -> bool {
+        self.parsed.get("updateNumber").is_some_and(Value::is_u64)
+    }
+
+    /// Version an update starts from (`v1.2.to.v1.3`).
+    pub fn from_version(&self) -> Option<String> {
+        let version = self.parsed.get("fromVersion").and_then(Value::as_str);
+        version.map(str::to_owned)
+    }
+
     /// Version and build read in the name of the release.
     pub fn game_version(&self) -> GameVersion {
         let build = self.parsed.get("build").and_then(Value::as_str);

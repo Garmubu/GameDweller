@@ -2,21 +2,28 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
+use gd_core::components::{self, ComponentKind, NewComponent};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
-use gd_core::installations::{self, NewInstallation, VersionSource};
-use gd_core::releases;
+use gd_core::installations::{self, Installation, NewInstallation, VersionSource};
+use gd_core::releases::{self, Release};
 use gd_core::security_reports::{self, KIND_SANDBOX, KIND_STATIC, VERDICT_RUNNING};
 use gd_core::settings::AfterInstall;
-use gd_core::version::GameVersion;
-use gd_install::{InstallError, InstallMode, InstallRequest, InstallerKind, Observer, Progress};
-use serde::Serialize;
+use gd_core::version::{GameVersion, Relation};
+use gd_install::backup::Backup;
+use gd_install::uninstall::size_of;
+use gd_install::{
+    InstallError, InstallMode, InstallOutcome, InstallRequest, InstallScope, InstallerKind,
+    Observer, Overlay, Phase, Progress, Replacement,
+};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -33,7 +40,8 @@ pub(crate) const WORK_FOLDER: &str = ".gamedweller-work";
 /// An installation in progress.
 pub struct InstallJob {
     game_id: i64,
-    download_id: i64,
+    /// Download installed; none for the return to a previous version.
+    download_id: Option<i64>,
     cancel: AtomicBool,
     progress: Mutex<Option<Progress>>,
 }
@@ -43,7 +51,7 @@ pub struct InstallJob {
 #[serde(rename_all = "camelCase")]
 pub struct InstallStatus {
     pub game_id: i64,
-    pub download_id: i64,
+    pub download_id: Option<i64>,
     pub progress: Option<Progress>,
 }
 
@@ -59,6 +67,45 @@ pub struct InstallFinished {
     pub message: Option<String>,
     /// No executable could be chosen automatically.
     pub needs_executable: bool,
+    pub outcome: InstallEnd,
+}
+
+/// What the end of an installation leaves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallEnd {
+    /// The game is installed, or was not.
+    #[default]
+    Game,
+    /// An update or a DLC was applied over the game.
+    Updated,
+    /// The game is back as it was before a failed update.
+    Restored,
+    /// The user went back to the previous version.
+    RolledBack,
+}
+
+impl InstallFinished {
+    fn new(game_id: i64, title: String) -> Self {
+        Self {
+            game_id,
+            title,
+            ok: false,
+            cancelled: false,
+            code: None,
+            message: None,
+            needs_executable: false,
+            outcome: InstallEnd::Game,
+        }
+    }
+
+    pub fn rolled_back(game_id: i64, title: String, ok: bool) -> Self {
+        Self {
+            ok,
+            outcome: InstallEnd::RolledBack,
+            ..Self::new(game_id, title)
+        }
+    }
 }
 
 /// Installations in progress, by game.
@@ -68,7 +115,7 @@ pub struct InstallJobs {
 }
 
 impl InstallJobs {
-    fn begin(&self, game_id: i64, download_id: i64) -> Option<Arc<InstallJob>> {
+    pub(crate) fn begin(&self, game_id: i64, download_id: Option<i64>) -> Option<Arc<InstallJob>> {
         let mut jobs = lock(&self.jobs);
         if jobs.contains_key(&game_id) {
             return None;
@@ -83,7 +130,7 @@ impl InstallJobs {
         Some(job)
     }
 
-    fn end(&self, game_id: i64) {
+    pub(crate) fn end(&self, game_id: i64) {
         lock(&self.jobs).remove(&game_id);
     }
 
@@ -119,9 +166,18 @@ impl InstallJob {
 }
 
 /// Forwards installation progress to the interface.
-struct JobObserver {
+pub(crate) struct JobObserver {
     app: AppHandle,
     job: Arc<InstallJob>,
+}
+
+impl JobObserver {
+    pub(crate) fn new(app: &AppHandle, job: Arc<InstallJob>) -> Self {
+        Self {
+            app: app.clone(),
+            job,
+        }
+    }
 }
 
 impl Observer for JobObserver {
@@ -163,6 +219,65 @@ pub struct InstallPreviewView {
     pub target: String,
     pub target_not_empty: bool,
     pub check: InstallCheck,
+    /// What it does to the installed version of the game, when there is one.
+    pub installed: Option<InstalledPreview>,
+    /// An update or a DLC of a game that is not installed.
+    pub needs_game: bool,
+    /// Downloaded updates and DLC that can be applied again once the game is installed.
+    pub then: Vec<FollowUp>,
+}
+
+/// What an installation does to the installed version of the game.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPreview {
+    /// Applied over the game (update, DLC); otherwise the game is replaced.
+    pub over_game: bool,
+    /// The name of the release says that it is an update or a DLC.
+    pub partial: bool,
+    /// Installed version and version of the release, when known.
+    pub version: Option<String>,
+    pub release_version: Option<String>,
+    /// The version of the release compared with the installed one.
+    pub relation: Relation,
+    /// Version the update starts from, when it is not the installed one.
+    pub wrong_base: Option<String>,
+    /// Files copied over the game, when the release holds them directly.
+    pub files: Option<usize>,
+    pub replaced: usize,
+    /// An installer runs, or may be in the archive: the whole game is copied before.
+    pub may_copy: bool,
+    pub game_size: u64,
+    /// The disk has room for this copy.
+    pub room_for_copy: bool,
+}
+
+/// A download applied after another one.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUp {
+    pub download_id: i64,
+    pub title: String,
+}
+
+/// Choices of the user in the installation window.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstallOptions {
+    pub mode: InstallMode,
+    /// The malicious behaviour reported is accepted.
+    pub confirm_risk: bool,
+    /// Applied over the installed game, instead of replacing it. By default, what the name
+    /// of the release says.
+    pub over_game: Option<bool>,
+    /// Folder of the game that receives the files of an update that matches nothing.
+    pub destination: Option<String>,
+    /// No copy of the whole game before an installer.
+    pub without_copy: bool,
+    /// The version of the update does not suit the installed one, and is accepted.
+    pub confirm_version: bool,
+    /// Downloads applied over the game once this one is installed.
+    pub then: Vec<i64>,
 }
 
 /// Evaluates the security reports of a download.
@@ -229,7 +344,7 @@ pub fn download_paths(download: &Download) -> CommandResult<(PathBuf, Vec<PathBu
 }
 
 /// Refuses an installation that would not leave the free space asked in Settings › Games
-/// (the extraction itself checks that the files fit).
+/// (the extraction and the backup check that their files fit).
 async fn check_free_space(
     state: &AppState,
     library: &Path,
@@ -287,50 +402,235 @@ async fn after_install(state: &AppState, download: &Download) {
     }
 }
 
-async fn target_folder(state: &AppState, title: &str) -> CommandResult<PathBuf> {
-    Ok(state
-        .library_dir()
-        .await?
-        .join(gd_install::fsops::folder_name(title)))
+/// The release of a download and the installed game it is for.
+struct Subject {
+    download: Download,
+    release: Release,
+    /// Installed version, when its folder is there.
+    installed: Option<Installation>,
 }
 
-pub async fn preview(state: &AppState, download_id: i64) -> CommandResult<InstallPreviewView> {
-    let download = downloads::get(&state.db, download_id).await?;
+impl Subject {
+    async fn read(state: &AppState, download_id: i64) -> CommandResult<Self> {
+        let download = downloads::get(&state.db, download_id).await?;
+        Ok(Self {
+            release: releases::get(&state.db, download.release_id).await?,
+            installed: installations::get_for_game(&state.db, download.game_id)
+                .await?
+                .filter(|installation| Path::new(&installation.path).is_dir()),
+            download,
+        })
+    }
+
+    /// Whether the release goes over the installed game: the choice of the user, or what
+    /// the name of the release says.
+    fn over_game(&self, choice: Option<bool>) -> bool {
+        self.installed.is_some() && choice.unwrap_or_else(|| self.release.is_partial())
+    }
+
+    fn kind(&self) -> ComponentKind {
+        if self.release.release_type.as_deref() == Some("dlc_only") {
+            ComponentKind::Dlc
+        } else {
+            ComponentKind::Update
+        }
+    }
+
+    /// Installation folder: the recorded one, even outside the games folder.
+    async fn target(&self, state: &AppState) -> CommandResult<PathBuf> {
+        match &self.installed {
+            Some(installation) => Ok(PathBuf::from(&installation.path)),
+            None => Ok(state
+                .library_dir()
+                .await?
+                .join(gd_install::fsops::folder_name(&self.download.game_title))),
+        }
+    }
+
+    /// Version an update starts from, when it is known not to be the installed one.
+    fn wrong_base(&self, installation: &Installation) -> Option<String> {
+        let from = self.release.from_version()?;
+        let relation = installation
+            .game_version()
+            .relation(&GameVersion::new(Some(from.clone()), None));
+        matches!(relation, Relation::Older | Relation::Newer).then_some(from)
+    }
+}
+
+/// Folder of the game chosen by the user for the files of an update.
+fn chosen_folder(game: &Path, destination: Option<&str>) -> CommandResult<Option<PathBuf>> {
+    let Some(destination) = destination else {
+        return Ok(None);
+    };
+    let folder = PathBuf::from(destination);
+    let inside = folder.starts_with(game)
+        && !folder
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir));
+    if inside && folder.is_dir() {
+        Ok(Some(folder))
+    } else {
+        Err(CommandError::new(
+            "update.outside_game",
+            "Choose a folder inside the folder of the game.",
+        ))
+    }
+}
+
+/// What the installation of a download would do. Nothing is written.
+pub async fn preview(
+    state: &AppState,
+    download_id: i64,
+    over_game: Option<bool>,
+    destination: Option<String>,
+) -> CommandResult<InstallPreviewView> {
+    let subject = Subject::read(state, download_id).await?;
     let check = check(state, download_id).await?;
-    let (content, excluded) = download_paths(&download)?;
-    let target = target_folder(state, &download.game_title).await?;
-    let target_for_check = target.clone();
-    let (detected, target_not_empty) = tauri::async_runtime::spawn_blocking(move || {
+    let (content, excluded) = download_paths(&subject.download)?;
+    let target = subject.target(state).await?;
+    let over_game = subject.over_game(over_game);
+    let destination = chosen_folder(&target, destination.as_deref())?;
+    let folder = target.clone();
+    let installed = subject.installed.is_some();
+    let (detected, not_empty, game_size, free) = tauri::async_runtime::spawn_blocking(move || {
+        let detected = if over_game {
+            gd_install::preview_overlay(&content, &excluded, &folder, destination.as_deref())
+        } else {
+            gd_install::preview(&content, &excluded).map(|preview| gd_install::OverlayPreview {
+                preview,
+                files: None,
+                replaced: 0,
+            })
+        };
         (
-            gd_install::preview(&content, &excluded),
-            !gd_install::fsops::is_empty_dir(&target_for_check),
+            detected,
+            !gd_install::fsops::is_empty_dir(&folder),
+            if installed { size_of(&folder) } else { 0 },
+            gd_install::platform::free_space(&folder),
         )
     })
     .await
     .map_err(|e| CommandError::internal(e.to_string()))?;
+    let preview = detected.as_ref().map(|found| &found.preview);
+    let installed = subject.installed.as_ref().map(|installation| {
+        let version = installation.game_version();
+        let released = subject.release.game_version();
+        InstalledPreview {
+            over_game,
+            partial: subject.release.is_partial(),
+            relation: version.relation(&released),
+            version: version.label(),
+            release_version: released.label(),
+            wrong_base: over_game
+                .then(|| subject.wrong_base(installation))
+                .flatten(),
+            files: detected.as_ref().and_then(|found| found.files),
+            replaced: detected.as_ref().map_or(0, |found| found.replaced),
+            may_copy: over_game && preview.is_some_and(|p| p.kind != InstallerKind::Portable),
+            game_size,
+            room_for_copy: free.is_none_or(|free| free > game_size),
+        }
+    });
+    let then = if over_game {
+        Vec::new()
+    } else {
+        follow_ups(state, &subject).await?
+    };
     Ok(InstallPreviewView {
         download_id,
-        kind: detected.as_ref().map(|preview| preview.kind),
-        entry: detected
-            .as_ref()
-            .map(|preview| preview.entry.display().to_string()),
-        silent: detected.as_ref().is_some_and(|preview| preview.silent),
-        requires_administrator: detected.and_then(|preview| preview.requires_administrator),
+        kind: preview.map(|preview| preview.kind),
+        entry: preview.map(|preview| preview.entry.display().to_string()),
+        silent: preview.is_some_and(|preview| preview.silent),
+        requires_administrator: preview.and_then(|preview| preview.requires_administrator),
         target: target.display().to_string(),
-        target_not_empty,
+        target_not_empty: not_empty && installed.is_none(),
         check,
+        needs_game: installed.is_none() && subject.release.is_partial(),
+        installed,
+        then,
     })
+}
+
+/// The updates and DLC of the game still in the download folder, in the order they are
+/// applied: the updates that are not older than the game, then the DLC.
+async fn follow_ups(state: &AppState, subject: &Subject) -> CommandResult<Vec<FollowUp>> {
+    let base = subject.release.game_version();
+    let mut updates = Vec::new();
+    let mut dlc = Vec::new();
+    // oldest download first
+    for download in downloads::list_for_game(&state.db, subject.download.game_id)
+        .await?
+        .into_iter()
+        .rev()
+    {
+        if download.id == subject.download.id
+            || download.state != downloads::state::COMPLETED
+            || download_paths(&download).is_err()
+        {
+            continue;
+        }
+        let release = releases::get(&state.db, download.release_id).await?;
+        let version = release.game_version();
+        let follow_up = FollowUp {
+            download_id: download.id,
+            title: download.release_title,
+        };
+        match release.release_type.as_deref() {
+            Some("update_only")
+                if !matches!(base.relation(&version), Relation::Older | Relation::Same) =>
+            {
+                updates.push((version, follow_up));
+            }
+            Some("dlc_only") => dlc.push(follow_up),
+            _ => {}
+        }
+    }
+    updates.sort_by(|(a, _), (b, _)| a.order(b).unwrap_or(std::cmp::Ordering::Equal));
+    Ok(updates
+        .into_iter()
+        .map(|(_, follow_up)| follow_up)
+        .chain(dlc)
+        .collect())
+}
+
+/// Refuses an update that does not suit the installed version, until the user confirms.
+fn check_version(subject: &Subject, confirmed: bool) -> CommandResult<()> {
+    let Some(installation) = subject.installed.as_ref().filter(|_| !confirmed) else {
+        return Ok(());
+    };
+    let relation = installation
+        .game_version()
+        .relation(&subject.release.game_version());
+    let older = subject.kind() == ComponentKind::Update
+        && matches!(relation, Relation::Same | Relation::Older);
+    if older || subject.wrong_base(installation).is_some() {
+        return Err(CommandError::new(
+            "update.confirm_version",
+            "This update does not suit the installed version: confirm it.",
+        ));
+    }
+    Ok(())
+}
+
+/// Everything an installation needs once it was accepted.
+struct Task {
+    job: Arc<InstallJob>,
+    subject: Subject,
+    request: InstallRequest,
+    /// Name of the backup folder of the installed version.
+    backup: Option<String>,
+    then: Vec<i64>,
 }
 
 /// Starts the installation of a download in the background.
 pub async fn start(
     app: &AppHandle,
     download_id: i64,
-    mode: InstallMode,
-    confirm_risk: bool,
+    options: InstallOptions,
 ) -> CommandResult<()> {
     let state = app.state::<AppState>();
-    let download = downloads::get(&state.db, download_id).await?;
+    let subject = Subject::read(&state, download_id).await?;
+    let download = &subject.download;
     if download.state != downloads::state::COMPLETED {
         return Err(CommandError::new(
             "install.not_completed",
@@ -350,7 +650,7 @@ pub async fn start(
             "Test this download in the sandbox before installing it.",
         ));
     }
-    if check.risky && !confirm_risk {
+    if check.risky && !options.confirm_risk {
         return Err(CommandError::new(
             "install.confirm_required",
             "Malicious behaviour was reported: confirm the installation.",
@@ -362,30 +662,44 @@ pub async fn start(
             "The archive is protected by a password.",
         ));
     }
+    crate::uninstall::refuse_if_busy(&state, download.game_id)?;
+    let over_game = subject.over_game(options.over_game);
+    if over_game {
+        check_version(&subject, options.confirm_version)?;
+    }
     let password =
         crate::protection::password(&state, download.id).map(gd_install::ArchivePassword::new);
-    let (content, excluded) = download_paths(&download)?;
-    let library = state.library_dir().await?;
-    check_free_space(&state, &library, download.total_size).await?;
-    let target = library.join(gd_install::fsops::folder_name(&download.game_title));
-    let work_dir = library.join(WORK_FOLDER).join(download_id.to_string());
-    let job = state
-        .installs
-        .begin(download.game_id, download_id)
-        .ok_or_else(|| {
-            CommandError::new(
-                "install.already_running",
-                "This game is already being installed.",
-            )
-        })?;
-    let _ = app.emit(events::INSTALL_PROGRESS, job.status());
-
+    let (content, excluded) = download_paths(download)?;
+    let target = subject.target(&state).await?;
+    let parent = target.parent().unwrap_or(&target).to_path_buf();
+    check_free_space(&state, &parent, download.total_size).await?;
+    let mut backup = None;
+    let scope = match &subject.installed {
+        None => InstallScope::Complete,
+        Some(installation) => {
+            let (name, folder) = crate::backups::new_backup(&target)?;
+            backup = Some(name);
+            if over_game {
+                InstallScope::Overlay(Overlay {
+                    destination: chosen_folder(&target, options.destination.as_deref())?,
+                    backup: Some(folder),
+                    without_copy: options.without_copy,
+                })
+            } else {
+                InstallScope::Replace(Replacement {
+                    backup: folder,
+                    installed_at: installed_since(installation),
+                    written: written_files(&state, download.game_id).await?,
+                })
+            }
+        }
+    };
     let request = InstallRequest {
         source: content,
+        work_dir: parent.join(WORK_FOLDER).join(download_id.to_string()),
         target,
-        work_dir,
         title: download.game_title.clone(),
-        mode,
+        mode: options.mode,
         interactive_fallback: true,
         allow_elevation: true,
         run_as_invoker: false,
@@ -393,24 +707,66 @@ pub async fn start(
         excluded,
         mount_images: true,
         password,
+        scope,
+    };
+    let job = state
+        .installs
+        .begin(download.game_id, Some(download_id))
+        .ok_or_else(|| {
+            CommandError::new(
+                "install.already_running",
+                "This game is already being installed.",
+            )
+        })?;
+    let _ = app.emit(events::INSTALL_PROGRESS, job.status());
+    let task = Task {
+        job,
+        subject,
+        request,
+        backup,
+        then: options.then,
     };
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        run(&handle, job, download, request).await;
+        run(&handle, task).await;
     });
     Ok(())
 }
 
-async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request: InstallRequest) {
+/// Moment the game was put in its folder. A game found by the analysis was there before:
+/// its folder tells since when.
+fn installed_since(installation: &Installation) -> i64 {
+    let created = (installation.origin == installations::ORIGIN_SCAN)
+        .then(|| std::fs::metadata(&installation.path).ok()?.created().ok())
+        .flatten()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|duration| i64::try_from(duration.as_millis()).ok());
+    created.map_or(installation.installed_at, |created| {
+        created.min(installation.installed_at)
+    })
+}
+
+/// Files added to the game by its updates and DLC, with the time of each.
+async fn written_files(state: &AppState, game_id: i64) -> CommandResult<Vec<(String, i64)>> {
+    Ok(components::list(&state.db, game_id)
+        .await?
+        .into_iter()
+        .flat_map(|component| {
+            let at = component.installed_at;
+            component.files.into_iter().map(move |file| (file, at))
+        })
+        .collect())
+}
+
+async fn run(app: &AppHandle, task: Task) {
     let state = app.state::<AppState>();
     // One installation at a time; the others wait here.
-    let _guard = state.install_lock.lock().await;
+    let guard = state.install_lock.lock().await;
+    let download = &task.subject.download;
+    let request = &task.request;
     let game_id = download.game_id;
     tracing::info!(game_id, download_id = download.id, target = %request.target.display(), "installation started");
-    let observer = JobObserver {
-        app: app.clone(),
-        job: job.clone(),
-    };
+    let observer = JobObserver::new(app, task.job.clone());
     let blocking_request = request.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         gd_install::install(&blocking_request, &observer)
@@ -419,155 +775,292 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
     .unwrap_or_else(|error| Err(InstallError::Launch(error.to_string())));
     remove_empty(request.work_dir.parent());
 
+    let title = download.game_title.clone();
     let finished = match result {
-        Ok(outcome) => {
-            let best = if outcome.executables.ambiguous {
-                None
-            } else {
-                outcome.executables.best().map(|exe| exe.relative.clone())
-            };
-            let (version, source) =
-                installed_version(&state, download.release_id, &request.target).await;
-            let saved = installations::save(
-                &state.db,
-                &NewInstallation {
-                    game_id,
-                    download_id: Some(download.id),
-                    path: request.target.display().to_string(),
-                    executable: best.clone(),
-                    installer_kind: Some(outcome.kinds_label()),
-                    title: download.release_title.clone(),
-                    version,
-                    version_source: Some(source),
-                    found_by_scan: false,
-                },
-            )
-            .await;
-            match saved {
-                Ok(_) => {
-                    let _ =
-                        games::set_status(&state.db, game_id, GameStatus::Installed, None).await;
-                    after_install(&state, &download).await;
-                    crate::crossseed::after_install(app, download.id).await;
-                    activity::record_quietly(
-                        &state.db,
-                        NewActivity::new(
-                            ActivityKind::Installation,
-                            format!("{} installed", download.game_title),
-                        )
-                        .game(game_id)
-                        .level(ActivityLevel::Success)
-                        .data(json!({
-                            "title": download.game_title,
-                            "release": download.release_title,
-                            "path": request.target.display().to_string(),
-                            "steps": outcome.kinds_label(),
-                            "interactive": outcome.interactive,
-                            "elevated": outcome.elevated,
-                            "executable": best,
-                            "skipped": outcome.skipped,
-                            "dropped": outcome
-                                .dropped
-                                .iter()
-                                .filter(|path| gd_install::fsops::is_link_file(Path::new(path)))
-                                .collect::<Vec<_>>(),
-                        })),
-                    )
-                    .await;
-                    InstallFinished {
-                        game_id,
-                        title: download.game_title.clone(),
-                        ok: true,
-                        cancelled: false,
-                        code: None,
-                        message: None,
-                        needs_executable: best.is_none(),
-                    }
+        Ok(outcome) => match record(&state, &task, &outcome).await {
+            Ok(executable) => {
+                let _ = games::set_status(&state.db, game_id, GameStatus::Installed, None).await;
+                after_install(&state, download).await;
+                crate::crossseed::after_install(app, download.id).await;
+                record_activity(&state, &task, &outcome, executable.as_deref()).await;
+                InstallFinished {
+                    ok: true,
+                    needs_executable: executable.is_none(),
+                    outcome: match request.scope {
+                        InstallScope::Overlay(_) => InstallEnd::Updated,
+                        _ => InstallEnd::Game,
+                    },
+                    ..InstallFinished::new(game_id, title)
                 }
-                Err(error) => failure(&state, &download, error.code(), &error.to_string()).await,
             }
-        }
-        Err(InstallError::Cancelled) => {
+            Err(error) => {
+                undo_unrecorded(&task, &outcome).await;
+                failure(&state, &task, &error.code, &error.message).await
+            }
+        },
+        Err(InstallError::Cancelled) if !is_left_changed(&task) => {
             activity::record_quietly(
                 &state.db,
                 NewActivity::new(
                     ActivityKind::Installation,
-                    format!("Installation of {} cancelled", download.game_title),
+                    format!("Installation of {title} cancelled"),
                 )
                 .game(game_id)
                 .level(ActivityLevel::Warning)
-                .data(json!({ "title": download.game_title, "cancelled": true })),
+                .data(json!({ "title": title, "cancelled": true })),
             )
             .await;
             InstallFinished {
-                game_id,
-                title: download.game_title.clone(),
-                ok: false,
                 cancelled: true,
                 code: Some(InstallError::Cancelled.code().to_owned()),
-                message: None,
-                needs_executable: false,
+                ..InstallFinished::new(game_id, title)
             }
         }
-        Err(error) => failure(&state, &download, error.code(), &error.to_string()).await,
+        Err(error) => failure(&state, &task, error.code(), &error.to_string()).await,
     };
+    drop(guard);
     state.installs.end(game_id);
     let _ = app.emit(events::INSTALL_FINISHED, &finished);
     let _ = app.emit(events::LIBRARY_CHANGED, game_id);
+    if finished.ok {
+        start_next(app, &task).await;
+    }
 }
 
-async fn failure(
+/// [`start`], called at the end of an installation: a named type, since the two functions
+/// call each other.
+fn start_after(
+    app: &AppHandle,
+    download_id: i64,
+    options: InstallOptions,
+) -> Pin<Box<dyn Future<Output = CommandResult<()>> + Send + '_>> {
+    Box::pin(start(app, download_id, options))
+}
+
+/// Applies the next update of the list, once the game is installed.
+async fn start_next(app: &AppHandle, task: &Task) {
+    let Some((next, rest)) = task.then.split_first() else {
+        return;
+    };
+    let options = InstallOptions {
+        over_game: Some(true),
+        // applied in the order they were chosen
+        confirm_version: true,
+        then: rest.to_vec(),
+        ..InstallOptions::default()
+    };
+    if let Err(error) = start_after(app, *next, options).await {
+        let state = app.state::<AppState>();
+        let failed = failure(&state, task, &error.code, &error.message).await;
+        let _ = app.emit(events::INSTALL_FINISHED, &failed);
+    }
+}
+
+/// Records what was installed. Returns the program that starts the game: the one chosen
+/// before while it exists, otherwise the one found.
+async fn record(
     state: &AppState,
-    download: &Download,
-    code: &str,
-    message: &str,
-) -> InstallFinished {
-    tracing::warn!(
-        game_id = download.game_id,
-        code,
-        message,
-        "installation failed"
-    );
-    let _ = games::set_transfer_status(
+    task: &Task,
+    outcome: &InstallOutcome,
+) -> CommandResult<Option<String>> {
+    let Task {
+        subject, request, ..
+    } = task;
+    let game_id = subject.download.game_id;
+    let path = request.target.display().to_string();
+    let found = (!outcome.executables.ambiguous)
+        .then(|| outcome.executables.best().map(|exe| exe.relative.clone()))
+        .flatten();
+    let current = subject.installed.as_ref();
+    let executable = current
+        .and_then(|installation| installation.executable.clone())
+        .filter(|executable| crate::launcher::executable_path(&path, executable).is_file())
+        .or(found);
+    let backup = match (&task.backup, outcome.backed_up) {
+        (Some(name), true) => components::snapshot(&state.db, game_id)
+            .await?
+            .map(|snapshot| (name.clone(), snapshot)),
+        _ => None,
+    };
+    let release = &subject.release;
+    if let InstallScope::Overlay(_) = request.scope {
+        let kind = subject.kind();
+        let version = release.game_version();
+        let component = NewComponent {
+            kind,
+            title: subject.download.release_title.clone(),
+            version: version.clone(),
+            dlc_appid: None,
+            download_id: Some(subject.download.id),
+            backup,
+        };
+        // A fix without version leaves the one of the game; a numbered update changes it to
+        // a version that is not known.
+        let changed =
+            kind == ComponentKind::Update && (version.is_known() || release.is_numbered_update());
+        installations::update(
+            &state.db,
+            game_id,
+            &component,
+            changed.then_some(&version),
+            executable.as_deref(),
+        )
+        .await?;
+    } else {
+        let (version, source) = installed_version(release, &request.target).await;
+        installations::save(
+            &state.db,
+            &NewInstallation {
+                game_id,
+                download_id: Some(subject.download.id),
+                path,
+                executable: executable.clone(),
+                arguments: current.and_then(|installation| installation.arguments.clone()),
+                installer_kind: Some(outcome.kinds_label()),
+                title: subject.download.release_title.clone(),
+                version,
+                version_source: Some(source),
+                backup,
+                found_by_scan: false,
+            },
+        )
+        .await?;
+    }
+    let installation = installation_of(state, game_id).await?;
+    if let Err(error) = crate::backups::settle(state, &installation).await {
+        // finished at the next start
+        tracing::warn!(game_id, code = %error.code, message = %error.message, "backup not finished");
+    }
+    Ok(executable)
+}
+
+/// Puts the previous version back when the new one could not be recorded.
+async fn undo_unrecorded(task: &Task, outcome: &InstallOutcome) {
+    let folder = match &task.request.scope {
+        InstallScope::Overlay(overlay) => overlay.backup.clone(),
+        InstallScope::Replace(replacement) => Some(replacement.backup.clone()),
+        InstallScope::Complete => None,
+    };
+    let Some(folder) = folder.filter(|_| outcome.backed_up) else {
+        return;
+    };
+    let target = task.request.target.clone();
+    let undone = tauri::async_runtime::spawn_blocking(move || {
+        let backup = Backup::open(&folder)?;
+        backup.restore(&target, &gd_install::progress::Silent)?;
+        backup.delete();
+        Ok::<_, InstallError>(())
+    })
+    .await;
+    if !matches!(undone, Ok(Ok(()))) {
+        // started again at the next start
+        tracing::error!(?undone, "the previous version is not restored");
+    }
+}
+
+async fn record_activity(
+    state: &AppState,
+    task: &Task,
+    outcome: &InstallOutcome,
+    executable: Option<&str>,
+) {
+    let download = &task.subject.download;
+    let (action, message) = match (&task.request.scope, task.subject.kind()) {
+        (InstallScope::Overlay(_), ComponentKind::Dlc) => ("dlc", "DLC installed for"),
+        (InstallScope::Overlay(_), _) => ("updated", "Update installed for"),
+        (InstallScope::Replace(_), _) => ("replaced", "New version installed for"),
+        (InstallScope::Complete, _) => ("installed", "Installed:"),
+    };
+    activity::record_quietly(
         &state.db,
-        download.game_id,
-        GameStatus::Error,
-        Some(message),
+        NewActivity::new(
+            ActivityKind::Installation,
+            format!("{message} {}", download.game_title),
+        )
+        .game(download.game_id)
+        .level(ActivityLevel::Success)
+        .data(json!({
+            "title": download.game_title,
+            "release": download.release_title,
+            "action": action,
+            "path": task.request.target.display().to_string(),
+            "steps": outcome.kinds_label(),
+            "interactive": outcome.interactive,
+            "elevated": outcome.elevated,
+            "executable": executable,
+            "skipped": outcome.skipped,
+            "carriedOver": outcome.carried_over,
+            "notApplied": outcome.not_applied,
+            "dropped": outcome
+                .dropped
+                .iter()
+                .filter(|path| gd_install::fsops::is_link_file(Path::new(path)))
+                .collect::<Vec<_>>(),
+        })),
     )
     .await;
+}
+
+/// Whether a failed update may have left the game changed: its installer ran, and the user
+/// refused the copy of the game.
+fn is_left_changed(task: &Task) -> bool {
+    let without_copy = matches!(
+        &task.request.scope,
+        InstallScope::Overlay(Overlay {
+            without_copy: true,
+            ..
+        })
+    );
+    let installer_ran = lock(&task.job.progress).as_ref().is_some_and(|progress| {
+        matches!(
+            progress.phase,
+            Phase::Installing | Phase::InstallingInteractive | Phase::WaitingElevation
+        )
+    });
+    without_copy && installer_ran
+}
+
+async fn failure(state: &AppState, task: &Task, code: &str, message: &str) -> InstallFinished {
+    let download = &task.subject.download;
+    let game_id = download.game_id;
+    let installed = task.subject.installed.is_some();
+    tracing::warn!(game_id, code, message, "installation failed");
+    // An installed game was put back as it was, unless it could not be.
+    let broken = code == "install_restore_failed" || (installed && is_left_changed(task));
+    let _ = if broken {
+        games::set_status(&state.db, game_id, GameStatus::Error, Some(message)).await
+    } else {
+        games::set_transfer_status(&state.db, game_id, GameStatus::Error, Some(message))
+            .await
+            .map(|_| ())
+    };
     activity::record_quietly(
         &state.db,
         NewActivity::new(
             ActivityKind::Installation,
             format!("Installation of {} failed: {message}", download.game_title),
         )
-        .game(download.game_id)
+        .game(game_id)
         .level(ActivityLevel::Error)
         .data(json!({ "title": download.game_title, "code": code, "error": message })),
     )
     .await;
     InstallFinished {
-        game_id: download.game_id,
-        title: download.game_title.clone(),
-        ok: false,
-        cancelled: false,
         code: Some(code.to_owned()),
         message: Some(message.to_owned()),
-        needs_executable: false,
+        outcome: if installed && !broken {
+            InstallEnd::Restored
+        } else {
+            InstallEnd::Game
+        },
+        ..InstallFinished::new(game_id, download.game_title.clone())
     }
 }
 
 /// Version of a release just installed: the one of its name, or the one its GOG installer
 /// wrote.
-async fn installed_version(
-    state: &AppState,
-    release_id: i64,
-    target: &Path,
-) -> (GameVersion, VersionSource) {
-    let named = releases::get(&state.db, release_id)
-        .await
-        .map(|release| release.game_version())
-        .unwrap_or_default();
+async fn installed_version(release: &Release, target: &Path) -> (GameVersion, VersionSource) {
+    let named = release.game_version();
     if named.is_known() {
         return (named, VersionSource::Release);
     }
@@ -588,11 +1081,43 @@ fn remove_empty(folder: Option<&Path>) {
 }
 
 /// The installation of a game, or the error `install.not_installed`.
-pub(crate) async fn installation_of(
-    state: &AppState,
-    game_id: i64,
-) -> CommandResult<installations::Installation> {
+pub(crate) async fn installation_of(state: &AppState, game_id: i64) -> CommandResult<Installation> {
     installations::get_for_game(&state.db, game_id)
         .await?
         .ok_or_else(|| CommandError::new("install.not_installed", "This game is not installed."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_files_of_an_update_stay_in_the_game() {
+        let root = std::env::temp_dir().join(format!("gd-chosen-{}", std::process::id()));
+        let game = root.join("Hades");
+        std::fs::create_dir_all(game.join("Data")).unwrap();
+        std::fs::create_dir_all(root.join("Hades 2")).unwrap();
+        let choose = |folder: PathBuf| chosen_folder(&game, Some(&folder.display().to_string()));
+        assert_eq!(choose(game.join("Data")).unwrap(), Some(game.join("Data")));
+        assert_eq!(choose(game.clone()).unwrap(), Some(game.clone()));
+        assert_eq!(chosen_folder(&game, None).unwrap(), None);
+        for refused in [
+            root.join("Hades 2"),
+            game.join("../Hades 2"),
+            game.join("missing"),
+            PathBuf::from("Data"),
+        ] {
+            assert_eq!(choose(refused).unwrap_err().code, "update.outside_game");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn options_have_defaults() {
+        let options: InstallOptions =
+            serde_json::from_value(json!({ "mode": "interactive", "overGame": true })).unwrap();
+        assert_eq!(options.mode, InstallMode::Interactive);
+        assert_eq!(options.over_game, Some(true));
+        assert!(!options.confirm_risk && !options.without_copy && options.then.is_empty());
+    }
 }

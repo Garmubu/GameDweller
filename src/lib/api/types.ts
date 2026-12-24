@@ -583,6 +583,7 @@ export interface Download {
   id: number;
   releaseId: number;
   releaseTitle: string;
+  releaseType: ReleaseType | null;
   gameId: number;
   gameTitle: string;
   gameCover: string | null;
@@ -786,7 +787,9 @@ type InstallPhase =
   | 'installing_interactive'
   | 'waiting_elevation'
   | 'copying'
-  | 'detecting';
+  | 'detecting'
+  | 'backing_up'
+  | 'restoring';
 
 export interface InstallProgress {
   phase: InstallPhase;
@@ -797,7 +800,8 @@ export interface InstallProgress {
 
 export interface InstallStatus {
   gameId: number;
-  downloadId: number;
+  /** Null for the return to a previous version. */
+  downloadId: number | null;
   progress: InstallProgress | null;
 }
 
@@ -809,6 +813,11 @@ export interface InstallFinished {
   code: string | null;
   message: string | null;
   needsExecutable: boolean;
+  /**
+   * `updated`: an update or a DLC was applied; `restored`: the game is back as it was before a
+   * failure; `rolled_back`: the user went back to the previous version.
+   */
+  outcome: 'game' | 'updated' | 'restored' | 'rolled_back';
 }
 
 export interface InstallCheck {
@@ -830,6 +839,50 @@ export interface InstallPreview {
   target: string;
   targetNotEmpty: boolean;
   check: InstallCheck;
+  /** What it does to the installed version of the game, when there is one. */
+  installed: InstalledPreview | null;
+  /** An update or a DLC of a game that is not installed. */
+  needsGame: boolean;
+  /** Downloaded updates and DLC that can be applied again after the game. */
+  then: { downloadId: number; title: string }[];
+}
+
+/** What an installation does to the installed version of the game. */
+export interface InstalledPreview {
+  /** Applied over the game (update, DLC); otherwise the game is replaced. */
+  overGame: boolean;
+  /** The name of the release says that it is an update or a DLC. */
+  partial: boolean;
+  version: string | null;
+  releaseVersion: string | null;
+  /** The release compared with the installed version. */
+  relation: VersionRelation;
+  /** Version the update starts from, when it is not the installed one. */
+  wrongBase: string | null;
+  /** Files copied over the game, when the release holds them directly. */
+  files: number | null;
+  replaced: number;
+  /** An installer may run: the whole game is copied before. */
+  mayCopy: boolean;
+  gameSize: number;
+  roomForCopy: boolean;
+}
+
+export type VersionRelation = 'older' | 'same' | 'newer' | 'unknown';
+
+/** Choices of the installation window. */
+export interface InstallOptions {
+  mode: InstallMode;
+  confirmRisk: boolean;
+  /** Null: what the name of the release says. */
+  overGame: boolean | null;
+  /** Folder of the game that receives the files; null when it is found. */
+  destination: string | null;
+  /** No copy of the whole game before an installer. */
+  withoutCopy: boolean;
+  confirmVersion: boolean;
+  /** Downloads applied once this one is installed. */
+  then: number[];
 }
 
 export interface Installation {
@@ -871,6 +924,26 @@ export interface InstallationView extends Installation {
   running: boolean;
   /** The base game, then the updates and DLC applied over it. */
   components: InstalledComponent[];
+  /** The previous version, while it is kept. */
+  backup: GameBackup | null;
+}
+
+/** Previous version of a game, kept after an update. */
+export interface GameBackup {
+  version: string | null;
+  build: string | null;
+  createdAt: number;
+  expiresAt: number;
+  size: number;
+  /** The game was replaced by a complete version. */
+  wholeFolder: boolean;
+}
+
+/** Space taken by the previous versions of the games. */
+export interface BackupsOverview {
+  games: number;
+  size: number;
+  retentionDays: number;
 }
 
 /** Folder of an installed game, before it is deleted. */
