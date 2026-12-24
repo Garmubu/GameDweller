@@ -71,55 +71,87 @@ $filter = @('AllowNetworkAccess=n')
 $filterDns = @('AllowNetworkAccess=n','ClosedIpcPath=\RPC Control\DNSResolver')
 New-Box 'LabOpen' @(); New-Box 'LabStrict' $strict; New-Box 'LabFilter' $filter; New-Box 'LabDns' $filterDns
 
-Net-Test 'LabStrict' 'strict'
-Net-Test 'LabFilter' 'filter setting while WFP is off'
+
+New-Box 'LabDelV1' ($strict + @('UseFileDeleteV2=n'))
 Title 'enable WFP'; Wfp $true
-Net-Test 'LabFilter' 'filter, WFP on'
-Net-Test 'LabDns' 'filter, WFP on, DNS closed'
-Net-Test 'LabOpen' 'no blocking, WFP on'
+
+function Run-App($label, $exe, $appArgs, $image, $logRel, $boxes, $times) {
+  foreach ($name in $boxes) {
+    foreach ($i in 1..$times) {
+      $log = BoxFile $name $logRel; Remove-Item $log -ErrorAction SilentlyContinue
+      $t = Get-Date
+      & $start "/box:$name" /silent $exe @appArgs | Out-Null
+      Start-Sleep 11
+      $boxPids = @(& $start "/box:$name" /listpids | Select-Object -Skip 1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\d+$' })
+      $procs = @($boxPids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object ProcessName -eq $image)
+      $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+      $last = ''; $web = ''
+      if (Test-Path $log) { $l = @(Get-Content $log); $last = $l | Select-Object -Last 1; $web = ($l | Where-Object { $_ -match 'fetch|webgl|error' }) -join ' ; ' }
+      Write-Output "$label | $name #$i | $($procs.Count) processes | window '$($main.MainWindowTitle)' responding=$($main.Responding) | $last | $web"
+      if ($procs.Count -eq 0) {
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'Error|Hang' | Select-Object -First 1 | ForEach-Object { Write-Output "   event: $(($_.Message -replace '\s+',' ').Substring(0,300))" }
+      }
+      & $start "/box:$name" /terminate | Out-Null; Start-Sleep 3
+    }
+  }
+}
 
 Title 'NW.js'
-foreach ($v in 'v0.29.4','v0.44.5','v0.94.0') {
+foreach ($v in 'v0.12.3','v0.29.0','v0.44.5','v0.94.0') {
   $zip = "$work\nw-$v.zip"
   try { Invoke-WebRequest -UseBasicParsing "https://dl.nwjs.io/$v/nwjs-$v-win-x64.zip" -OutFile $zip; Expand-Archive $zip "$work\nw-$v" } catch { Write-Output "$v $($_.Exception.Message)"; continue }
   $dir = (Get-ChildItem "$work\nw-$v" -Directory | Select-Object -First 1).FullName
-  Copy-Item "$here\nw\*" $dir -Force
-  Rename-Item "$dir\nw.exe" 'Game.exe'
-  foreach ($name in 'LabOpen','LabStrict','LabFilter','LabDns') {
-    $log = BoxFile $name 'lab\nw.log'; Remove-Item $log -ErrorAction SilentlyContinue
-    & $start "/box:$name" /silent "$dir\Game.exe" | Out-Null
-    Start-Sleep 20
-    $pids = (& $start "/box:$name" /listpids) | Select-Object -Skip 1 | Where-Object { $_ -match '^\d+$' }
-    $procs = @($pids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object ProcessName -eq 'Game')
-    $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    Write-Output "--- $v $name : $($procs.Count) processes, window '$($main.MainWindowTitle)', responding $($main.Responding)"
-    if (Test-Path $log) { $l = Get-Content $log; $l | Where-Object { $_ -notmatch ' tick ' }; $l | Where-Object { $_ -match ' tick ' } | Select-Object -Last 1 } else { Write-Output 'no log' }
-    & $start "/box:$name" /terminate | Out-Null; Start-Sleep 4
-  }
+  Copy-Item "$here\nw\*" $dir -Force; Rename-Item "$dir\nw.exe" 'Game.exe'
+  Run-App "nw $v" "$dir\Game.exe" @() 'Game' 'lab\nw.log' @('LabStrict','LabDelV1','LabDns') 3
 }
 
-Title 'WFP turned off while a program of the box runs'
-$probe = "$work\loop.ps1"
-@'
-New-Item -ItemType Directory -Force C:\lab | Out-Null
-1..14 | ForEach-Object { $s = New-Object System.Net.Sockets.TcpClient; try { $a = $s.BeginConnect('1.1.1.1', 443, $null, $null); if ($a.AsyncWaitHandle.WaitOne(1500)) { $s.EndConnect($a); $r = 'connected' } else { $r = 'timeout' } } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $r = $e.Message }; $s.Close(); Add-Content C:\lab\loop.txt "$(Get-Date -Format HH:mm:ss) $r"; Start-Sleep 1 }
-'@ | Set-Content $probe
-& $start "/box:LabFilter" /silent /hide_window "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $probe | Out-Null
-Start-Sleep 9; Write-Output "$(Get-Date -Format HH:mm:ss) off"; Wfp $false; Start-Sleep 5; Write-Output "$(Get-Date -Format HH:mm:ss) on"; Wfp $true; Start-Sleep 12
-Get-Content (BoxFile 'LabFilter' 'lab\loop.txt') -ErrorAction SilentlyContinue
+Title 'exit code of NW.js 0.29.0 in the strict box'
+$exe = (Get-ChildItem "$work\nw-v0.29.0" -Recurse -Filter Game.exe | Select-Object -First 1).FullName
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$p = Start-Process $start -ArgumentList "/box:LabStrict /silent /wait `"$exe`"" -PassThru
+if ($p.WaitForExit(15000)) { Write-Output "exit $('0x{0:X8}' -f $p.ExitCode) after $($sw.ElapsedMilliseconds) ms" } else { Write-Output 'still running after 15 s' }
+& $start /box:LabStrict /terminate | Out-Null; Start-Sleep 3
+$p = Start-Process $start -ArgumentList "/box:LabStrict /silent /wait `"$exe`" --enable-logging --v=0 --user-data-dir=C:\lab\ud" -PassThru; $null = $p.WaitForExit(12000)
+& $start /box:LabStrict /terminate | Out-Null
+Get-ChildItem "$work\boxes\LabStrict" -Recurse -Filter 'chrome_debug.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-Object -Last 8 }
+Get-ChildItem "$work\boxes\LabStrict" -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output $_.FullName; Get-Content $_.FullName | Select-Object -Last 8 }
 
-Title 'ETW of a blocked connection'
-foreach ($p in 'Microsoft-Windows-Winsock-AFD','Microsoft-Windows-TCPIP') {
-  $n = "lab-$($p.Split('-')[-1])"; $etl = "$work\$n.etl"
-  logman create trace $n -p $p 0xffffffffffffffff 0xff -o $etl -ets | Select-Object -Last 1
-  Net-Test 'LabFilter' "filter with $p" | Select-Object -Last 3
-  logman stop $n -ets | Select-Object -Last 1
-  $file = Get-ChildItem "$work\$n*.etl" | Select-Object -First 1
-  if ($file) {
-    $ev = Get-WinEvent -Path $file.FullName -Oldest -ErrorAction SilentlyContinue | Where-Object { $_.Message -match '192\.0\.2\.1|C0000201|1\.1\.1\.1' -or ($_.Properties | Where-Object { "$($_.Value)" -match '192\.0\.2\.1' }) }
-    $ev | Group-Object Id | ForEach-Object { $e = $_.Group[0]; Write-Output "id $($_.Name) x$($_.Count) pid $($e.ProcessId) : $(($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(260, ($e.Message -replace '\s+',' ').Length)))" }
-  }
+Title 'Electron'
+foreach ($v in 'v4.2.12','v11.5.0','v22.3.27','v33.2.1') {
+  $zip = "$work\el-$v.zip"; $dir = "$work\el-$v"
+  try { Invoke-WebRequest -UseBasicParsing "https://github.com/electron/electron/releases/download/$v/electron-$v-win32-x64.zip" -OutFile $zip; Expand-Archive $zip $dir } catch { Write-Output "$v $($_.Exception.Message)"; continue }
+  New-Item -ItemType Directory "$dir\resources\app" -Force | Out-Null
+  Copy-Item "$here\electron\*" "$dir\resources\app" -Force; Rename-Item "$dir\electron.exe" 'Game.exe'
+  Run-App "electron $v" "$dir\Game.exe" @() 'Game' 'lab\el.log' @('LabStrict','LabDns') 2
 }
-(Get-WinEvent -ListProvider Microsoft-Windows-Winsock-AFD).Events | Where-Object { $_.Description -match 'onnect|address' } | Select-Object -First 14 | ForEach-Object { Write-Output "$($_.Id) v$($_.Version) $(($_.Description -replace '\s+',' '))" }
+
+Title "Ren'Py"
+try {
+  Invoke-WebRequest -UseBasicParsing 'https://www.renpy.org/dl/8.3.4/renpy-8.3.4-sdk.zip' -OutFile "$work\renpy.zip"; Expand-Archive "$work\renpy.zip" "$work\renpy"
+  $rp = (Get-ChildItem "$work\renpy" -Directory | Select-Object -First 1).FullName
+  Run-App "renpy 8.3.4" "$rp\renpy.exe" @('the_question') 'renpy' 'none' @('LabStrict','LabDns') 2
+  Get-ChildItem "$work\boxes\Lab*" -Recurse -Include log.txt,traceback.txt,errors.txt -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { Write-Output $_.FullName; Get-Content $_.FullName | Select-Object -Last 5 }
+} catch { Write-Output $_.Exception.Message }
+
+Title 'Godot'
+try {
+  Invoke-WebRequest -UseBasicParsing 'https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_win64.exe.zip' -OutFile "$work\godot.zip"; Expand-Archive "$work\godot.zip" "$work\godot"
+  $gd = (Get-ChildItem "$work\godot" -Filter 'Godot*win64.exe').FullName
+  Run-App "godot 4.3 editor" $gd @('--rendering-driver','opengl3') ([IO.Path]::GetFileNameWithoutExtension($gd)) 'none' @('LabStrict','LabDns') 2
+} catch { Write-Output $_.Exception.Message }
+
+Title 'addresses of NW.js and Electron with the filter'
+$n = 'lab-afd'; logman create trace $n -p Microsoft-Windows-Winsock-AFD 0xffffffffffffffff 0xff -o "$work\$n.etl" -ets | Out-Null
+foreach ($app in "$work\nw-v0.44.5","$work\nw-v0.94.0","$work\el-v33.2.1") {
+  $exe = (Get-ChildItem $app -Recurse -Filter Game.exe | Select-Object -First 1).FullName
+  Run-App "trace $(Split-Path $app -Leaf)" $exe @() 'Game' 'lab\x.log' @('LabDns') 1
+}
+logman stop $n -ets | Out-Null
+$f = Get-ChildItem "$work\$n*.etl" | Select-Object -First 1
+Get-WinEvent -Path $f.FullName -Oldest -ErrorAction SilentlyContinue | Where-Object { $_.Id -in 1007,1018,1021,1030 } | ForEach-Object { $m = $_.Message -replace '\s+',' '; if ($m -match '^(\S+): (\d).*Addr(?:ess)? (\S+), Seq') { "$($matches[1]) $($matches[2]) $($matches[3]) pid $($_.ProcessId)" } } | Group-Object | Sort-Object Count -Descending | Select-Object -First 40 | ForEach-Object { Write-Output "$($_.Count) x $($_.Name)" }
+$e = Get-WinEvent -Path $f.FullName -Oldest -ErrorAction SilentlyContinue | Where-Object Id -eq 1018 | Select-Object -First 1
+Write-Output ($e.ToXml().Substring(0, [Math]::Min(1500, $e.ToXml().Length)))
+$e = Get-WinEvent -Path $f.FullName -Oldest -ErrorAction SilentlyContinue | Where-Object Id -eq 1007 | Select-Object -First 1
+if ($e) { Write-Output ($e.ToXml().Substring(0, [Math]::Min(1500, $e.ToXml().Length))) }
 Title 'end'
 Wfp $false

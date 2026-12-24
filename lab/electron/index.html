@@ -1,0 +1,4 @@
+<!doctype html><title>GD Lab</title><canvas id=c></canvas><script>
+const gl = document.getElementById('c').getContext('webgl'); console.log('webgl ' + (gl ? 'ok' : 'none'));
+fetch('http://example.com/').then(r => console.log('fetch ' + r.status)).catch(e => console.log('fetch failed ' + e.message));
+</script>
