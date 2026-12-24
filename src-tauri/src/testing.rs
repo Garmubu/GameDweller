@@ -3,22 +3,25 @@
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use gd_common::sync::lock;
 use gd_common::text::decode_log;
-use gd_common::win::process_image;
+use gd_common::win::{process_image, quiet_command};
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
 use gd_core::installations;
 use gd_core::security_reports::{self, KIND_SANDBOX, VERDICT_RUNNING};
 use gd_monitor::boxfs::{self, InstalledGame, PathMapping};
-use gd_monitor::model::{FINISH_FILE, MonitorOutput, ProbeResult, RunEndReason, now_ms};
+use gd_monitor::model::{
+    FINISH_FILE, FilterState, MonitorOutput, ProbeResult, RunEndReason, now_ms,
+};
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
-use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+use gd_sandbox::{BoxConfig, NetworkMode, Sandboxie, StartOptions};
 use gd_security::verdict::Verdict;
 use serde::Serialize;
 use serde_json::json;
@@ -38,6 +41,9 @@ const STARTUP_EXTENSION: Duration =
 
 /// Time without any program of the game in the box after which the execution phase ends.
 const GAME_EXIT_GRACE: Duration = Duration::from_secs(5);
+
+/// Longest wait for the network filter to be turned on or off.
+const FILTER_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Longest idle observation of a test finished early by the user.
 const SHORT_IDLE_SECS: u64 = 30;
@@ -74,6 +80,8 @@ pub struct TestStatus {
     /// that found none.
     #[serde(skip)]
     executable: Option<String>,
+    /// How the network of the box is blocked.
+    pub network: NetworkMode,
 }
 
 /// Queue of the tests.
@@ -114,6 +122,14 @@ impl TestQueue {
 
     fn is_cancelled(&self, report_id: i64) -> bool {
         lock(&self.cancelled).contains(&report_id)
+    }
+
+    fn network(&self, report_id: i64) -> NetworkMode {
+        lock(&self.statuses)
+            .iter()
+            .find(|status| status.report_id == report_id)
+            .map(|status| status.network)
+            .unwrap_or_default()
     }
 
     fn executable(&self, report_id: i64) -> Option<String> {
@@ -163,7 +179,7 @@ fn emit_statuses(app: &AppHandle) {
 }
 
 /// The probe: bundled resource, or next to the application in development builds.
-fn probe_path(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn probe_path(app: &AppHandle) -> Option<PathBuf> {
     crate::sandbox::resource(app, "gd-probe.exe").or_else(|| {
         std::env::current_exe()
             .ok()
@@ -173,11 +189,13 @@ fn probe_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 /// Queues the test of a completed download, with the executable to run when the user
-/// chose one (path relative to the installation folder). Returns the report id.
+/// chose one (path relative to the installation folder) and the way to block the network.
+/// Returns the report id.
 pub async fn queue_test(
     app: &AppHandle,
     download_id: i64,
     executable: Option<String>,
+    network: NetworkMode,
 ) -> CommandResult<i64> {
     if let Some(relative) = &executable
         && gd_install::fsops::safe_join(Path::new("game"), relative).is_err()
@@ -239,6 +257,7 @@ pub async fn queue_test(
         phase_ends_at: None,
         finish_requested: false,
         executable,
+        network,
     });
     lock(&state.tests.pending).push_back(report_id);
     state.tests.wake.notify_one();
@@ -303,6 +322,7 @@ struct TestPlan {
     executable: Option<String>,
     /// Arguments of the installed game.
     arguments: Option<String>,
+    network: NetworkMode,
     /// Password of the protected archives, given to the probe through a file of the test
     /// folder that is deleted as soon as the installation starts.
     password: Option<String>,
@@ -443,6 +463,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         idle_secs: settings.sandbox_idle_secs,
         executable,
         arguments,
+        network: state.tests.network(report_id),
         password: crate::protection::password(&state, download.id),
         download,
     })
@@ -511,7 +532,77 @@ struct Execution {
     monitor_error: Option<String>,
     probe: Option<ProbeResult>,
     probe_error: Option<String>,
+    /// State of the network filter, when the test uses it.
+    filter: Option<FilterState>,
     cancelled: bool,
+}
+
+/// The program that keeps the network filter on during a test: it puts it back as it was when
+/// the test ends, and stops the box if the filter goes off.
+struct FilterGuard {
+    child: Child,
+    state: PathBuf,
+    stop: PathBuf,
+}
+
+impl FilterGuard {
+    async fn start(plan: &TestPlan, max: Duration) -> std::io::Result<Self> {
+        let state = plan.test_dir.join("filter.json");
+        let stop = plan.test_dir.join("filter-stop");
+        let child = quiet_command(&plan.probe)
+            .args(["filter", "--box", &plan.box_name, "--sandboxie"])
+            .arg(plan.sandboxie.root())
+            .arg("--state")
+            .arg(&state)
+            .arg("--stop")
+            .arg(&stop)
+            .arg("--previous")
+            .arg(crate::sandbox::previous_filter(&plan.box_root))
+            .args(["--parent", &std::process::id().to_string()])
+            .args(["--max-secs", &max.as_secs().to_string()])
+            .spawn()?;
+        let guard = Self { child, state, stop };
+        let deadline = Instant::now() + FILTER_TIMEOUT;
+        while guard.read().is_none() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        Ok(guard)
+    }
+
+    fn read(&self) -> Option<FilterState> {
+        read_json(&self.state)
+    }
+
+    /// State of the filter; its end is a loss, whatever the reason.
+    fn check(&mut self) -> FilterState {
+        let ended = !matches!(self.child.try_wait(), Ok(None));
+        match self.read() {
+            Some(state) if state.active && ended => FilterState {
+                lost: true,
+                ..FilterState::default()
+            },
+            Some(state) => state,
+            None => FilterState {
+                error: Some("the network filter did not start".to_owned()),
+                ..FilterState::default()
+            },
+        }
+    }
+
+    /// Ends the filter, once the box is stopped, and waits until it is put back as it was.
+    async fn finish(mut self) {
+        let _ = std::fs::write(&self.stop, b"stop");
+        let deadline = Instant::now() + FILTER_TIMEOUT;
+        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+}
+
+impl Drop for FilterGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::write(&self.stop, b"stop");
+    }
 }
 
 /// Starts the probe in the box, retrying when Sandboxie terminates it at start.
@@ -534,6 +625,8 @@ async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
         plan.run_secs.to_string(),
         "--sandboxie".to_owned(),
         plan.sandboxie.root().display().to_string(),
+        "--network".to_owned(),
+        plan.network.as_str().to_owned(),
     ];
     if plan.installed.is_some() {
         arguments.extend(["--scope".to_owned(), "overlay".to_owned()]);
@@ -605,7 +698,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     let config = BoxConfig {
         root: plan.box_root.clone(),
         read_only: vec![plan.source.clone()],
-        block_internet: true,
+        network: plan.network,
         copy_limit_kb: plan.installed.as_ref().map(|game| game.copy_limit_kb),
     };
     let sandboxie = plan.sandboxie.clone();
@@ -615,13 +708,38 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
 
-    // The elevated collector.
-    set_phase(app, report_id, TestPhase::Elevation, None);
     let total = plan.install_timeout
         + plan.run_secs
         + STARTUP_EXTENSION.as_secs()
         + plan.idle_secs
         + PROBE_MARGIN.as_secs();
+    let mut guard = None;
+    if plan.network == NetworkMode::Filter {
+        let started = FilterGuard::start(plan, Duration::from_secs(total)).await;
+        let state = match started {
+            Ok(started) => guard.insert(started).check(),
+            Err(error) => FilterState {
+                error: Some(error.to_string()),
+                ..FilterState::default()
+            },
+        };
+        if !state.active {
+            // never without a blocked network
+            phases.finished_at = now_ms();
+            return Ok(Execution {
+                phases,
+                monitor: None,
+                monitor_error: None,
+                probe: None,
+                probe_error: None,
+                filter: Some(state),
+                cancelled: false,
+            });
+        }
+    }
+
+    // The elevated collector.
+    set_phase(app, report_id, TestPhase::Elevation, None);
     let output_path = plan.test_dir.join("monitor.json");
     let ready_path = plan.test_dir.join("ready.json");
     let stop_path = plan.test_dir.join("stop");
@@ -642,6 +760,8 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         log_path.display().to_string(),
         "--max-secs".to_owned(),
         total.to_string(),
+        "--network".to_owned(),
+        plan.network.as_str().to_owned(),
     ];
     let probe = plan.probe.clone();
     let monitor = tauri::async_runtime::spawn_blocking(move || {
@@ -682,6 +802,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     let mut probe_error = None;
     let mut cancelled = false;
     let mut interrupted = false;
+    let mut filter = guard.is_some().then(FilterState::default);
     match start_probe(plan).await {
         Ok(mut child) => {
             let deadline = Instant::now()
@@ -699,6 +820,13 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
                 if tests.is_cancelled(report_id) {
                     cancelled = true;
                     break;
+                }
+                if let Some(guard) = &mut guard {
+                    let state = guard.check();
+                    if !state.active {
+                        filter = Some(state);
+                        break;
+                    }
                 }
                 if Instant::now() > deadline {
                     probe_error = Some("the probe did not finish in time".to_owned());
@@ -788,7 +916,8 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     // Idle observation: what keeps running once the game is closed. A test finished early
     // keeps a short one: some programs only act once the game is closed.
     let idle_secs = idle_secs(plan.idle_secs, shortened, probe_result.as_ref());
-    if !cancelled && !interrupted && idle_secs > 0 {
+    let is_blocked = filter.as_ref().is_none_or(|filter| !filter.lost);
+    if !cancelled && !interrupted && is_blocked && idle_secs > 0 {
         set_phase(
             app,
             report_id,
@@ -804,6 +933,12 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         .await;
         phases.idle_finished_at = Some(now_ms());
         phases.idle_actual_secs = seconds_between(phases.idle_started_at, phases.idle_finished_at);
+        if let Some(guard) = &mut guard {
+            let state = guard.check();
+            if !state.active {
+                filter = Some(state);
+            }
+        }
     }
 
     // Stop everything.
@@ -811,6 +946,9 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     let sandboxie = plan.sandboxie.clone();
     let box_name = plan.box_name.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || sandboxie.terminate(&box_name)).await;
+    if let Some(guard) = guard {
+        guard.finish().await;
+    }
     let _ = std::fs::write(&stop_path, b"stop");
     let monitor_output = match monitor {
         Some(process) => {
@@ -843,6 +981,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         monitor_error,
         probe: probe_result,
         probe_error,
+        filter,
         cancelled,
     })
 }
@@ -904,6 +1043,9 @@ async fn analyse(app: &AppHandle, plan: &TestPlan, execution: Execution) -> Sand
             files: installed.before.keys().cloned().collect(),
             changed: false,
         }),
+        network: plan.network,
+        filter: execution.filter,
+        chosen_executable: state.tests.executable(plan.report_id),
         ..AnalysisInput::default()
     };
     // The proof that the box kept everything: the real folder is as it was before.

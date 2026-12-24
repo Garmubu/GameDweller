@@ -144,6 +144,11 @@ impl Sandboxie {
         self.sbieini(&["query", section, setting])
     }
 
+    /// Changes a setting; an empty value removes it.
+    pub(crate) fn set(&self, section: &str, setting: &str, value: &str) -> Result<()> {
+        self.sbieini(&["set", section, setting, value]).map(|_| ())
+    }
+
     /// Creates (or recreates) a box with the given configuration.
     ///
     /// Folders are given to Sandboxie with their long names: the driver matches paths
@@ -159,7 +164,7 @@ impl Sandboxie {
                 .iter()
                 .map(|path| long_path(path))
                 .collect(),
-            block_internet: config.block_internet,
+            network: config.network,
             copy_limit_kb: config.copy_limit_kb,
         };
         // Start from an empty section.

@@ -1,9 +1,10 @@
 //! Collection of the behaviour of the box processes during a test: ETW (process starts
-//! with their command line, DNS queries, accesses to processes outside of the box),
+//! with their command line, DNS queries, connections, accesses to processes outside of the box),
 //! periodic samples of processor and memory usage, and the accesses refused by Sandboxie
 //! (resource access monitor). Runs elevated, outside of the box.
 
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 
 use crate::model::{MonitorEvent, MonitorOutput, ResourceSample, SandboxTrace};
 use crate::sandbox_trace::MAX_TRACES;
@@ -12,6 +13,10 @@ use crate::sandbox_trace::MAX_TRACES;
 pub const MAX_EVENTS: usize = 100_000;
 /// Most resource samples kept.
 pub const MAX_SAMPLES: usize = 100_000;
+
+/// The start of a program may be read this long after what it did, or what was done to it: they
+/// come from two ETW sessions.
+const LATE_START_MS: i64 = 5_000;
 
 /// A process start seen on the machine, kept to rebuild the process tree of the box.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +51,27 @@ pub fn box_tree(seeds: &HashSet<u32>, starts: &[StartRecord]) -> HashSet<u32> {
         }
     }
     members
+}
+
+/// Address and port of a `SOCKADDR` (IPv4 or IPv6).
+pub fn socket_address(bytes: &[u8]) -> Option<(String, u16)> {
+    const IPV4: u16 = 2;
+    const IPV6: u16 = 23;
+    let family = u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?);
+    let port = u16::from_be_bytes(bytes.get(2..4)?.try_into().ok()?);
+    let address = match family {
+        IPV4 => {
+            let address: [u8; 4] = bytes.get(4..8)?.try_into().ok()?;
+            IpAddr::from(address)
+        }
+        IPV6 => {
+            // after the flow information
+            let address: [u8; 16] = bytes.get(8..24)?.try_into().ok()?;
+            IpAddr::from(address).to_canonical()
+        }
+        _ => return None,
+    };
+    Some((address.to_string(), port))
 }
 
 /// Shared state filled by the ETW callbacks and the sampler.
@@ -94,10 +120,31 @@ impl Collected {
                 command_line: start.command_line.clone(),
             })
             .collect();
+        // A program opens the children it starts, often before their start is read here. Only a
+        // start in the box counts: Windows uses the id of an ended program again.
+        let is_in_box = |pid: u32, time: i64| {
+            let mut starts = self
+                .starts
+                .iter()
+                .filter(|start| start.pid == pid)
+                .peekable();
+            members.contains(&pid)
+                && (starts.peek().is_none()
+                    || starts.any(|start| {
+                        members.contains(&start.parent_pid) && start.time <= time + LATE_START_MS
+                    }))
+        };
         events.extend(
             self.events
-                .into_iter()
-                .filter(|event| members.contains(&event.pid())),
+                .iter()
+                .filter(|event| members.contains(&event.pid()))
+                .filter(|event| match event {
+                    MonitorEvent::ProcessAccess {
+                        time, target_pid, ..
+                    } => !is_in_box(*target_pid, *time),
+                    _ => true,
+                })
+                .cloned(),
         );
         events.sort_by_key(|event| match event {
             MonitorEvent::ProcessStart { time, .. }
@@ -138,7 +185,7 @@ mod imp {
 
     use ferrisetw::EventRecord;
     use ferrisetw::parser::Parser;
-    use ferrisetw::provider::{Provider, kernel_providers};
+    use ferrisetw::provider::{EventFilter, Provider, kernel_providers};
     use ferrisetw::schema_locator::SchemaLocator;
     use ferrisetw::trace::{KernelTrace, UserTrace};
     use gd_common::sync::lock;
@@ -155,6 +202,10 @@ mod imp {
 
     /// `Microsoft-Windows-DNS-Client`.
     const DNS_CLIENT: u128 = 0x1c95126e_7eea_49a9_a3fe_a378b03ddb4d;
+    /// `Microsoft-Windows-Winsock-AFD`.
+    const SOCKETS: u128 = 0xe53c6823_7bb8_44bb_90dc_3f86090d48a6;
+    /// Its events with a destination: `sendto`, `connect` and `ConnectEx`.
+    const SOCKET_EVENTS: [u16; 3] = [1007, 1018, 1021];
     /// `Microsoft-Windows-Kernel-Audit-API-Calls`.
     const AUDIT_API_CALLS: u128 = 0xe02a841c_75a3_4fa7_afc8_ae09cf9b7f23;
     /// `PROCESS_CREATE_THREAD | PROCESS_VM_OPERATION | PROCESS_VM_WRITE`.
@@ -273,6 +324,34 @@ mod imp {
         }
     }
 
+    /// A program of the box tries to reach an address: the network filter then blocks it.
+    fn on_socket(state: &Mutex<Collected>, record: &EventRecord, locator: &SchemaLocator) {
+        if !SOCKET_EVENTS.contains(&record.event_id()) {
+            return;
+        }
+        let pid = record.process_id();
+        if !lock(state).known.contains(&pid) {
+            return;
+        }
+        let Ok(schema) = locator.event_schema(record) else {
+            return;
+        };
+        let parser = Parser::create(record, &schema);
+        // The same event is written when the call starts (0) and when it ends (1).
+        if parser.try_parse::<u32>("EnterExit").unwrap_or(0) != 0 {
+            return;
+        }
+        let address: Vec<u8> = parser.try_parse("Address").unwrap_or_default();
+        if let Some((address, port)) = socket_address(&address) {
+            lock(state).push_event(MonitorEvent::NetworkConnect {
+                time: now_ms(),
+                pid,
+                address,
+                port,
+            });
+        }
+    }
+
     fn on_audit(state: &Mutex<Collected>, record: &EventRecord, locator: &SchemaLocator) {
         // Event 5: a process handle was opened.
         if record.event_id() != 5 {
@@ -315,8 +394,9 @@ mod imp {
     }
 
     impl Collector {
-        /// Starts the ETW sessions.
-        pub fn start(box_name: &str) -> Collector {
+        /// Starts the ETW sessions. `connections`: also records the connections, which only
+        /// exist when the network of the box is blocked by the filter.
+        pub fn start(box_name: &str, connections: bool) -> Collector {
             let state = Arc::new(Mutex::new(Collected::default()));
             let mut errors = Vec::new();
 
@@ -350,10 +430,18 @@ mod imp {
                     on_audit(&audit_state, record, locator);
                 })
                 .build();
-            let user = UserTrace::new()
-                .named(user_name)
-                .enable(dns)
-                .enable(audit)
+            let socket_state = state.clone();
+            let mut user = UserTrace::new().named(user_name).enable(dns).enable(audit);
+            if connections {
+                let sockets = Provider::by_guid(SOCKETS)
+                    .add_filter(EventFilter::ByEventIds(SOCKET_EVENTS.to_vec()))
+                    .add_callback(move |record: &EventRecord, locator: &SchemaLocator| {
+                        on_socket(&socket_state, record, locator);
+                    })
+                    .build();
+                user = user.enable(sockets);
+            }
+            let user = user
                 .start_and_process()
                 .map_err(|error| errors.push(format!("user trace: {error:?}")))
                 .ok();
@@ -522,6 +610,63 @@ mod tests {
         ];
         let seeds: HashSet<u32> = [100].into_iter().collect();
         assert!(!box_tree(&seeds, &starts).contains(&200));
+    }
+
+    #[test]
+    fn destinations_of_the_connections() {
+        let ipv4 = [2, 0, 0x01, 0xBB, 192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(socket_address(&ipv4), Some(("192.0.2.1".to_owned(), 443)));
+        let mut ipv6 = vec![23, 0, 0, 53, 0, 0, 0, 0];
+        ipv6.extend([
+            0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88,
+        ]);
+        ipv6.extend([0; 4]);
+        let google = "2001:4860:4860::8888".to_owned();
+        assert_eq!(socket_address(&ipv6), Some((google, 53)));
+        assert_eq!(socket_address(&[1, 0, 0, 0, 0, 0, 0, 0]), None);
+        assert_eq!(socket_address(&[2, 0, 0]), None);
+    }
+
+    #[test]
+    fn only_the_programs_outside_of_the_box_are_opened_from_it() {
+        let access = |time: i64, target_pid: u32| MonitorEvent::ProcessAccess {
+            time,
+            pid: 100,
+            target_pid,
+            target_image: String::new(),
+            access: 0x1F_0FFF,
+        };
+        let mut collected = Collected::default();
+        collected.known.insert(100);
+        collected.starts = vec![
+            start(1_000, 100, 4, "game"),
+            // a child of the game, whose start is read after its parent opened it
+            start(2_500, 200, 100, "game"),
+            start(2_600, 300, 7, "explorer"),
+            // the id of a program of the machine, used again by the box much later
+            start(1_500, 400, 7, "other"),
+            start(60_000, 400, 100, "game"),
+        ];
+        for event in [
+            access(2_000, 200),
+            access(3_000, 300),
+            access(4_000, 400),
+            access(61_000, 400),
+        ] {
+            collected.push_event(event);
+        }
+        let output = collected.into_output("GD_Test_1", 0, 70_000);
+        let opened: Vec<(i64, u32)> = output
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                MonitorEvent::ProcessAccess {
+                    time, target_pid, ..
+                } => Some((*time, *target_pid)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, [(3_000, 300), (4_000, 400)]);
     }
 
     #[test]

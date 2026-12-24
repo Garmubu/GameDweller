@@ -30,6 +30,8 @@ pub enum SandboxError {
     Timeout,
     #[error("the Sandboxie interface could not be loaded: {0}")]
     Api(String),
+    #[error("the network filter of Sandboxie could not be turned on")]
+    FilterUnavailable,
     #[error("this operation is only available on Windows")]
     Unsupported,
 }
@@ -48,6 +50,7 @@ impl SandboxError {
             SandboxError::Io { .. } => "sandbox_io",
             SandboxError::Timeout => "sandbox_timeout",
             SandboxError::Api(_) => "sandbox_api",
+            SandboxError::FilterUnavailable => "sandbox_filter",
             SandboxError::Unsupported => "sandbox_unsupported",
         }
     }

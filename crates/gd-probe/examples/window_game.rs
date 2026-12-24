@@ -10,7 +10,9 @@
 //! - `BluetoothGame.exe` shows a window, makes a local RPC binding (traced by Sandboxie),
 //!   registers with the Bluetooth service of Windows like a Unity game at startup without
 //!   processing its messages meanwhile, writes how long it took in its log, then processes
-//!   its messages for 60 seconds.
+//!   its messages for 60 seconds;
+//! - `NetworkGame.exe` shows a window and tries twice a second to reach the Internet in three
+//!   ways (connection, datagram, name resolution), writing each result in its log.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -145,6 +147,50 @@ fn bluetooth_query() -> u32 {
     status
 }
 
+/// Tries to reach the Internet for 30 seconds, and writes what gets through.
+#[cfg(windows)]
+fn try_network() {
+    use std::io::Write;
+    use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+    use std::time::{Duration, Instant};
+
+    /// DNS query for `example.com`.
+    const QUERY: &[u8] =
+        b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01";
+    const WAIT: Duration = Duration::from_millis(800);
+
+    write_log("NetworkGame", &["Starting NetworkGame", ""]);
+    let Some(folder) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let path = std::path::Path::new(&folder).join(r"NetworkGame\NetworkGame.log");
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(30) {
+        let tcp = TcpStream::connect_timeout(&SocketAddr::from(([1, 1, 1, 1], 443)), WAIT);
+        let udp = || -> std::io::Result<usize> {
+            let socket = UdpSocket::bind("0.0.0.0:0")?;
+            socket.set_read_timeout(Some(WAIT))?;
+            socket.send_to(QUERY, "1.1.1.1:53")?;
+            socket.recv(&mut [0u8; 512])
+        };
+        let udp = udp();
+        let name = format!("gd{}.example.com:80", started.elapsed().as_millis());
+        let known = ("example.com", 80).to_socket_addrs().is_ok();
+        let resolved = known || name.to_socket_addrs().is_ok();
+        let line = format!(
+            "{} tcp {} udp {} dns {}\r\n",
+            started.elapsed().as_millis(),
+            if tcp.is_ok() { "OPEN" } else { "blocked" },
+            if udp.is_ok() { "OPEN" } else { "blocked" },
+            if resolved { "OPEN" } else { "blocked" },
+        );
+        if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&path) {
+            let _ = file.write_all(line.as_bytes());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 #[cfg(windows)]
 fn main() {
     use std::time::Duration;
@@ -193,6 +239,10 @@ fn main() {
                     &format!("Bluetooth query took {elapsed} ms (status {status})"),
                 ],
             );
+            window::pump(Duration::from_secs(60));
+        }
+        "networkgame" => {
+            std::thread::spawn(try_network);
             window::pump(Duration::from_secs(60));
         }
         _ => window::pump(Duration::from_secs(60)),

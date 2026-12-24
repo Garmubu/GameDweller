@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 /// Prefix of the boxes created by GameDweller.
 pub const BOX_PREFIX: &str = "GD_Test_";
 
@@ -18,7 +20,7 @@ pub const TEMPLATES: [&str; 2] = [
     // version was replaced by this template in 0.7.3).
     "OpenBluetooth",
     // Access to the network quality driver (qWave) used by some games; it cannot send
-    // anything while the network devices are closed.
+    // anything while the network is blocked.
     "qWave",
 ];
 
@@ -39,6 +41,35 @@ pub fn is_gamedweller_box(name: &str) -> bool {
     name.starts_with(BOX_PREFIX) && is_valid_box_name(name)
 }
 
+/// How the programs of a box are kept from the network.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkMode {
+    /// The network devices are closed: every network call of the programs fails. A few of
+    /// them do not expect it, and freeze or stop when they start.
+    #[default]
+    Strict,
+    /// The connections are blocked by the Windows filter of Sandboxie (see
+    /// [`crate::filter`]) and the name resolution is closed: the programs see a computer
+    /// whose network does not answer.
+    Filter,
+}
+
+impl NetworkMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Strict => "strict",
+            Self::Filter => "filter",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Strict, Self::Filter]
+            .into_iter()
+            .find(|mode| mode.as_str() == text)
+    }
+}
+
 /// Settings of a test box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoxConfig {
@@ -46,8 +77,8 @@ pub struct BoxConfig {
     pub root: PathBuf,
     /// Folders the sandboxed programs may read but never modify (the download).
     pub read_only: Vec<PathBuf>,
-    /// Block every Internet access from the box.
-    pub block_internet: bool,
+    /// How the network is blocked: it always is.
+    pub network: NetworkMode,
     /// Largest file of the real machine, in kilobytes, that the sandboxed programs may change:
     /// Sandboxie copies it into the box first, and refuses beyond this size. Without it, the
     /// limit is the one of the version installed: none for the recent ones, 48 MB for the old
@@ -106,11 +137,17 @@ impl BoxConfig {
             setting("IpcTrace", "D"),
         ];
         settings.extend(TEMPLATES.iter().map(|name| setting("Template", *name)));
-        if self.block_internet {
-            // Sandboxie Classic: deny access to the network devices.
-            settings.push(setting("ClosedFilePath", "InternetAccessDevices"));
-            // Sandboxie Plus with the Windows Filtering Platform enabled.
-            settings.push(setting("AllowNetworkAccess", "n"));
+        // Applied by the network filter, when it is on.
+        settings.push(setting("AllowNetworkAccess", "n"));
+        match self.network {
+            NetworkMode::Strict => {
+                settings.push(setting("ClosedFilePath", "InternetAccessDevices"));
+            }
+            // The service that resolves the names runs outside of the box: a program could
+            // send data in the names it looks for.
+            NetworkMode::Filter => {
+                settings.push(setting("ClosedIpcPath", r"\RPC Control\DNSResolver"));
+            }
         }
         if let Some(limit) = self.copy_limit_kb {
             settings.push(setting("CopyLimitKb", limit.to_string()));
@@ -148,7 +185,7 @@ mod tests {
         let config = BoxConfig {
             root: PathBuf::from("C:/Users/me/AppData/Roaming/gamedweller/sandbox/"),
             read_only: vec![PathBuf::from(r"D:\Downloads\Game-GROUP")],
-            block_internet: true,
+            network: NetworkMode::Strict,
             copy_limit_kb: None,
         };
         let settings = config.settings();
@@ -176,13 +213,15 @@ mod tests {
         // Only the test of an update changes files of the real machine.
         assert!(get("CopyLimitKb").is_empty());
 
-        let open = BoxConfig {
-            block_internet: false,
+        let filtered = BoxConfig {
+            network: NetworkMode::Filter,
             copy_limit_kb: Some(5_000_000),
             ..config
         };
-        let settings = open.settings();
+        let settings = filtered.settings();
         assert!(settings.iter().all(|s| s.name != "ClosedFilePath"));
+        assert!(settings.contains(&setting("AllowNetworkAccess", "n")));
+        assert!(settings.contains(&setting("ClosedIpcPath", r"\RPC Control\DNSResolver")));
         assert!(settings.contains(&setting("CopyLimitKb", "5000000")));
         assert!(settings.contains(&setting("PromptForFileMigration", "n")));
     }

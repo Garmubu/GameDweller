@@ -233,7 +233,8 @@
       "confirm_version": "Cette mise à jour ne convient pas à la version installée : confirmez-la.",
       "no_version": "La version installée n'est pas connue : indiquez-la sur la page du jeu.",
       "no_answer": "Aucun indexeur n'a répondu : les mises à jour n'ont pas pu être cherchées."
-    }
+    },
+    "sandbox_filter": "Le filtre réseau de Sandboxie n'a pas pu être activé."
   },
   "settings": {
     "title": "Paramètres",
@@ -940,7 +941,10 @@
       "game_crashed": "Le jeu a planté pendant le test : il n'a pas pu être observé normalement.",
       "game_hung": "Le jeu s'est figé pendant le test : il n'a pas pu être observé normalement.",
       "file_too_large": "Un fichier du jeu est trop gros pour être copié dans le bac à sable : la mise à jour n'a pas pu être testée entièrement.",
-      "game_changed": "Le dossier du jeu installé a changé pendant le test. Relancez le test sans modifier le jeu."
+      "game_changed": "Le dossier du jeu installé a changé pendant le test. Relancez le test sans modifier le jeu.",
+      "filter_unavailable": "Le filtre réseau n'a pas pu être activé : le jeu n'a pas été lancé.",
+      "filter_lost": "Le filtre réseau s'est arrêté pendant le test : le jeu a été fermé aussitôt. Relancez le test sans modifier les réglages de Sandboxie.",
+      "network_blocked": "Le jeu ne s'est pas ouvert, sans doute à cause du blocage d'Internet : il n'a pas pu être observé."
     },
     "runError": "Erreur au lancement",
     "installedFiles": "{count, plural, one {# fichier obtenu par l'installation} other {# fichiers obtenus par l'installation}}",
@@ -1074,7 +1078,21 @@
       "help": "Changements vus depuis le bac à sable : le vrai dossier du jeu n'est pas touché."
     },
     "filesTooLarge": "Fichiers trop gros pour le bac à sable",
-    "engine": "Moteur du jeu"
+    "engine": "Moteur du jeu",
+    "filter": {
+      "label": "Blocage d'Internet",
+      "mode": {
+        "strict": "Strict",
+        "filter": "Mode compatible"
+      },
+      "help": {
+        "strict": "Windows refuse tout accès au réseau.",
+        "filter": "Le filtre réseau de Sandboxie bloque les connexions. La recherche des adresses de sites est fermée aussi."
+      },
+      "suggestion": "Le blocage d'Internet a peut-être empêché le jeu de fonctionner. Certains jeux, surtout ceux faits avec RPG Maker MV, ne le supportent pas.",
+      "retry": "Refaire le test en mode compatible",
+      "explanation": "Internet reste bloqué, mais d'une autre manière : le jeu voit un réseau qui ne répond pas.\n\nPour cela, GameDweller active le filtre réseau de Sandboxie pendant le test. Ce réglage concerne tous vos bacs à sable : il est remis comme avant à la fin.\n\nSi le filtre ne fonctionne pas, le jeu n'est pas lancé. S'il s'arrête pendant le test, le jeu est fermé aussitôt."
+    }
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",

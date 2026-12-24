@@ -9,9 +9,10 @@ pub mod api;
 pub mod config;
 pub mod control;
 pub mod error;
+pub mod filter;
 pub mod install;
 
-pub use config::{BoxConfig, box_name};
+pub use config::{BoxConfig, NetworkMode, box_name};
 pub use control::{Sandboxie, StartOptions};
 pub use error::{Result, SandboxError};
 pub use install::{Edition, InstallerPin, SandboxieStatus, ServiceState, detect};

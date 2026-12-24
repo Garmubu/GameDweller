@@ -6,15 +6,19 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use gd_common::files::base_name;
+use gd_sandbox::NetworkMode;
 use gd_security::verdict::{Detection, Verdict};
 use serde::Serialize;
 use serde_json::json;
 
 use crate::boxfs::{self, GameChanges, InstalledGame, LoggedMessage, PathMapping};
-use crate::diagnostic::{self, Diagnostic, DiagnosticInput, Outcome};
+use crate::diagnostic::{self, Diagnostic, DiagnosticInput, NetworkLink, Outcome};
 use crate::dump;
 use crate::hive::RegistryEntry;
-use crate::model::{MonitorEvent, MonitorOutput, NO_EXECUTABLE, ProbeResult};
+use crate::model::{
+    FilterState, MonitorEvent, MonitorOutput, NETWORK_NOT_BLOCKED, NO_EXECUTABLE, ProbeResult,
+    STARTUP_MS,
+};
 use crate::network::{self, NetworkAttempt, NetworkInput};
 use crate::registry::{self, RegistryChange};
 use crate::rules::{self, Description, Observation, Rule, Source};
@@ -80,6 +84,12 @@ pub struct AnalysisInput {
     pub game_title: String,
     /// The installed game, when the test applies an update or a DLC over it.
     pub installed_game: Option<InstalledGame>,
+    /// How the network was blocked.
+    pub network: NetworkMode,
+    /// State of the network filter at the end of the test, when it was used.
+    pub filter: Option<FilterState>,
+    /// Program chosen by the user for this test (relative path).
+    pub chosen_executable: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -125,6 +135,37 @@ pub enum IncompleteReason {
     FileTooLarge,
     /// The folder of the installed game changed during the test of its update.
     GameChanged,
+    /// The network filter could not be turned on: nothing was started.
+    FilterUnavailable,
+    /// The network filter was turned off during the test: the programs were stopped.
+    FilterLost,
+    /// The game never started for good, probably because its engine does not bear the strict
+    /// blocking of the network.
+    NetworkBlocked,
+}
+
+/// Engines based on Chromium: some of their versions wait for ever for the network settings,
+/// or stop, when the network devices are closed.
+const CHROMIUM_ENGINES: [&str; 3] = ["rpgmaker_mv", "nwjs", "electron"];
+
+fn is_chromium(diagnostic: &Diagnostic) -> bool {
+    let engine = diagnostic.synthesis.engine.as_deref();
+    engine.is_some_and(|engine| CHROMIUM_ENGINES.contains(&engine))
+}
+
+/// Whether the strict blocking of the network may explain that the game did not run normally:
+/// the test is then worth doing again with the network filter.
+fn is_network_suspected(diagnostic: &Diagnostic) -> bool {
+    let synthesis = &diagnostic.synthesis;
+    let is_chromium = is_chromium(diagnostic);
+    match diagnostic.outcome {
+        Outcome::RanNormally => false,
+        Outcome::Crashed | Outcome::Hung | Outcome::Stalled => {
+            is_chromium || synthesis.network != NetworkLink::None
+        }
+        Outcome::NoWindow => is_chromium,
+        Outcome::ClosedByUser => is_chromium && synthesis.at_ms.is_some_and(|at| at < STARTUP_MS),
+    }
 }
 
 /// Why the game did not run, if it did not.
@@ -133,10 +174,10 @@ fn incomplete_reason(probe: Option<&ProbeResult>) -> Option<IncompleteReason> {
         return Some(IncompleteReason::NotRun);
     };
     if let Some(error) = &probe.install_error {
-        return Some(if error.code == NO_EXECUTABLE {
-            IncompleteReason::NoExecutable
-        } else {
-            IncompleteReason::InstallFailed
+        return Some(match error.code.as_str() {
+            NO_EXECUTABLE => IncompleteReason::NoExecutable,
+            NETWORK_NOT_BLOCKED => IncompleteReason::FilterUnavailable,
+            _ => IncompleteReason::InstallFailed,
         });
     }
     if probe.run_error.is_some() {
@@ -186,6 +227,13 @@ pub struct SandboxReport {
     pub files_too_large: Vec<String>,
     /// What an update changed in the installed game, as seen from the box.
     pub game_changes: Option<GameChanges>,
+    /// How the network was blocked.
+    pub network_mode: NetworkMode,
+    /// The blocking of the network may have kept the game from running: the test can be done
+    /// again with the network filter.
+    pub network_suspected: bool,
+    /// Program chosen by the user, for the next test of the same release.
+    pub chosen_executable: Option<String>,
     /// Set when the game did not run, or crashed or hung: the verdict is then "incomplete"
     /// unless something was detected.
     pub incomplete: Option<IncompleteReason>,
@@ -441,7 +489,14 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
     // execution stays in the diagnostic, for information.
     let files_too_large = boxfs::files_too_large(&input.messages);
     let installed_game = input.installed_game.as_ref();
-    let incomplete = if input.phases.install_interrupted {
+    let network_suspected = input.network == NetworkMode::Strict
+        && diagnostic.as_ref().is_some_and(is_network_suspected);
+    let filter = input.filter.as_ref();
+    let incomplete = if filter.is_some_and(|filter| filter.lost) {
+        Some(IncompleteReason::FilterLost)
+    } else if filter.is_some_and(|filter| filter.error.is_some()) {
+        Some(IncompleteReason::FilterUnavailable)
+    } else if input.phases.install_interrupted {
         Some(IncompleteReason::InstallInterrupted)
     } else if installed_game
         .is_some_and(|game| files_too_large.iter().any(|name| game.has_file(name)))
@@ -453,11 +508,22 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         incomplete_reason(input.probe.as_ref())
             .or_else(|| {
                 let diagnostic = diagnostic.as_ref()?;
+                let never_opened = !input
+                    .probe
+                    .as_ref()
+                    .is_some_and(|probe| probe.diagnostic.window_seen);
                 match diagnostic.outcome {
+                    // Another process of the game may have crashed while the main one waited.
+                    _ if network_suspected && never_opened && is_chromium(diagnostic) => {
+                        Some(IncompleteReason::NetworkBlocked)
+                    }
                     Outcome::Crashed => Some(IncompleteReason::GameCrashed),
                     Outcome::Hung => Some(IncompleteReason::GameHung),
                     Outcome::Stalled if diagnostic.synthesis.stopped_after => {
                         Some(IncompleteReason::GameHung)
+                    }
+                    Outcome::NoWindow | Outcome::ClosedByUser if network_suspected => {
+                        Some(IncompleteReason::NetworkBlocked)
                     }
                     _ => None,
                 }
@@ -472,10 +538,10 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         nothing_ran,
         Verdict::from_detections(&evaluation.detections),
     ) {
-        (true, _) => Verdict::Error,
+        (true, _) if incomplete != Some(IncompleteReason::FilterUnavailable) => Verdict::Error,
         // What was detected during the installation stays reported as it is.
-        (false, Verdict::NothingDetected) if incomplete.is_some() => Verdict::Incomplete,
-        (false, verdict) => verdict,
+        (_, Verdict::NothingDetected) if incomplete.is_some() => Verdict::Incomplete,
+        (_, verdict) => verdict,
     };
     SandboxReport {
         box_name: input.box_name.clone(),
@@ -503,6 +569,9 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         diagnostic,
         files_too_large,
         game_changes: installed_game.map(|game| game.changes(&files)),
+        network_mode: input.network,
+        network_suspected,
+        chosen_executable: input.chosen_executable.clone(),
         incomplete,
         verdict,
     }
@@ -793,6 +862,89 @@ mod tests {
             etw: true,
             events,
             ..MonitorOutput::default()
+        }
+    }
+
+    #[test]
+    fn a_game_stopped_by_the_strict_blocking_is_tested_again_with_the_filter() {
+        use crate::model::GameEvent;
+
+        let (folder, mut input) = game_box("strict");
+        let game = folder.join("drive/D/Games/Undertale");
+        std::fs::create_dir_all(game.join("www/js")).unwrap();
+        std::fs::write(game.join("www/js/rpg_core.js"), b"//").unwrap();
+        let start = input.probe.as_ref().and_then(|probe| probe.run_started_at);
+        let start = start.unwrap();
+        if let Some(probe) = input.probe.as_mut() {
+            probe.diagnostic.window_seen = false;
+            probe.diagnostic.events = vec![GameEvent::NoWindow {
+                time: start + 20_000,
+                pid: 9,
+                image: r"D:\Games\Undertale\Game.exe".into(),
+            }];
+        }
+        let rules = embedded_rules().unwrap();
+        let report = analyze(&input, &rules);
+        assert!(report.network_suspected);
+        assert_eq!(report.incomplete, Some(IncompleteReason::NetworkBlocked));
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        // the crash of its graphics process does not hide the reason
+        let mut crashed = input.clone();
+        if let Some(probe) = crashed.probe.as_mut() {
+            probe.diagnostic.events.insert(
+                0,
+                GameEvent::Exit {
+                    time: start + 2_000,
+                    pid: 10,
+                    image: r"D:\Games\Undertale\Game.exe".into(),
+                    code: 0x8000_0003,
+                },
+            );
+        }
+        let report = analyze(&crashed, &rules);
+        assert_eq!(report.incomplete, Some(IncompleteReason::NetworkBlocked));
+
+        // with the filter, the network is no longer the likely cause
+        input.network = NetworkMode::Filter;
+        input.filter = Some(FilterState::default());
+        let report = analyze(&input, &rules);
+        assert!(!report.network_suspected);
+        assert_eq!(report.incomplete, None);
+
+        input.filter = Some(FilterState {
+            lost: true,
+            ..FilterState::default()
+        });
+        let report = analyze(&input, &rules);
+        assert_eq!(report.incomplete, Some(IncompleteReason::FilterLost));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_started_without_the_network_filter() {
+        let refused = AnalysisInput {
+            network: NetworkMode::Filter,
+            filter: Some(FilterState {
+                error: Some("off".to_owned()),
+                ..FilterState::default()
+            }),
+            ..AnalysisInput::default()
+        };
+        let not_blocked = AnalysisInput {
+            network: NetworkMode::Filter,
+            probe: Some(ProbeResult {
+                install_error: Some(ProbeError {
+                    code: NETWORK_NOT_BLOCKED.to_owned(),
+                    ..ProbeError::default()
+                }),
+                ..ProbeResult::default()
+            }),
+            ..AnalysisInput::default()
+        };
+        for input in [refused, not_blocked] {
+            let report = analyze(&input, &embedded_rules().unwrap());
+            assert_eq!(report.incomplete, Some(IncompleteReason::FilterUnavailable));
+            assert_eq!(report.verdict, Verdict::Incomplete);
         }
     }
 

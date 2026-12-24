@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  import { type SandboxReportDetails, type SecurityReport, type StaticReportDetails, testsApi } from '$lib/api';
+  import { type NetworkMode, type SandboxReportDetails, type SecurityReport, type StaticReportDetails, testsApi } from '$lib/api';
+  import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import ExecutableDialog from '$lib/components/install/ExecutableDialog.svelte';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -25,6 +26,7 @@
   let open = $state(false);
   let choosing = $state(false);
   let askingPassword = $state(false);
+  let askingFilter = $state(false);
 
   const staticDetails = $derived(
     report.kind === 'static' ? (report.report as unknown as StaticReportDetails | null) : null,
@@ -60,13 +62,18 @@
   /** The test stopped on a password-protected archive. */
   const passwordAsked = $derived(sandboxDetails?.probe?.installError?.code === 'install_password');
 
-  async function rerun(executable?: string) {
+  async function rerun(executable: string | null = null, network: NetworkMode = 'strict') {
     try {
-      await testsApi.start(report.downloadId, executable);
+      await testsApi.start(report.downloadId, executable, network);
       notify('success', t('test.queued'));
     } catch (err) {
       notifyError(err);
     }
+  }
+
+  function rerunWithFilter() {
+    askingFilter = false;
+    void rerun(sandboxDetails?.chosenExecutable, 'filter');
   }
 
   const duration = $derived(
@@ -110,6 +117,12 @@
           {:else if passwordAsked}
             <button class="btn btn-sm" onclick={() => (askingPassword = true)}>{t('protection.enter')}</button>
           {/if}
+        </div>
+      {/if}
+      {#if sandboxDetails?.networkSuspected}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent/10 px-3 py-2 text-sm">
+          <p class="min-w-0 flex-1 text-accent-strong">{t('test.filter.suggestion')}</p>
+          <button class="btn btn-sm" onclick={() => (askingFilter = true)}>{t('test.filter.retry')}</button>
         </div>
       {/if}
       <DetectionList detections={report.detections} descriptions={sandboxDetails?.rules ?? {}} />
@@ -215,5 +228,15 @@
     downloadId={report.downloadId}
     onclose={() => (askingPassword = false)}
     onunlocked={() => rerun()}
+  />
+{/if}
+{#if askingFilter}
+  <ConfirmDialog
+    open
+    title={t('test.filter.retry')}
+    message={t('test.filter.explanation')}
+    confirmLabel={t('test.rerun')}
+    onconfirm={rerunWithFilter}
+    oncancel={() => (askingFilter = false)}
   />
 {/if}

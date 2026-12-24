@@ -1118,6 +1118,7 @@ export interface TestStatus {
   phaseStartedAt: number;
   phaseEndsAt: number | null;
   finishRequested: boolean;
+  network: NetworkMode;
 }
 
 export interface RuleDescription {
@@ -1187,7 +1188,13 @@ export type IncompleteReason =
   | 'game_crashed'
   | 'game_hung'
   | 'file_too_large'
-  | 'game_changed';
+  | 'game_changed'
+  | 'filter_unavailable'
+  | 'filter_lost'
+  | 'network_blocked';
+
+/** How the network of a test is blocked: closed devices, or the filter of Sandboxie. */
+export type NetworkMode = 'strict' | 'filter';
 
 /** What an update changed in the installed game, as seen from the box. */
 export interface GameChanges {
@@ -1339,6 +1346,12 @@ export interface SandboxReportDetails {
   gameChanges?: GameChanges | null;
   /** Absent from the reports written before version 0.2.5. */
   diagnostic?: Diagnostic | null;
+  /** The three following fields are absent before version 0.6.0. */
+  networkMode?: NetworkMode;
+  /** The blocking of the network may have kept the game from running. */
+  networkSuspected?: boolean;
+  /** Program chosen by the user for this test. */
+  chosenExecutable?: string | null;
   messages: { code: number; text: string; time?: number | null }[];
   resources: {
     peakCpuPercent: number;

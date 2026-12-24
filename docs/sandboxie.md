@@ -44,8 +44,9 @@ startup.
 | `FileRootPath` | `<app data>\sandbox\%SANDBOX%` | Box content under a folder controlled by GameDweller. |
 | `FakeAdminRights` | `y` | Installers believe they are administrators and do not ask for elevation. |
 | `DropAdminRights` | `y` | Real administrator rights are removed. |
-| `ClosedFilePath` | `InternetAccessDevices` | Sandboxie Classic: no access to the network devices (Internet blocked for every program of the box). |
-| `AllowNetworkAccess` | `n` | Same restriction when Sandboxie-Plus filters with the Windows Filtering Platform. |
+| `ClosedFilePath` | `InternetAccessDevices` | Strict blocking: no access to the network devices (Internet blocked for every program of the box). |
+| `ClosedIpcPath` | `\RPC Control\DNSResolver` | Compatible mode only, instead of the line above: the service that resolves the names runs outside of the box. |
+| `AllowNetworkAccess` | `n` | The network filter blocks the box, when it is on (see below). |
 | `BlockNetworkFiles` | `y` | No access to network shares. |
 | `ReadFilePath` | download folder | The download can be read but not modified. |
 | `AutoRecover`, `AutoDelete`, `NeverDelete` | `n` | No recovery prompts; GameDweller deletes the box itself. |
@@ -67,6 +68,35 @@ program such as SandMan already reads it) and reads it every 100 ms
 the box programs are kept, 2,000 at most. The monitor gives one reader the entries: while
 the Trace Log of SandMan is open, both share them.
 
+## Compatible mode: the network filter
+
+With the strict blocking, the network calls of a program fail at once with "access denied", even the
+creation of a socket or the reading of the network settings. Some programs do not expect it. The
+version of NW.js delivered by RPG Maker MV 1.6 waits for ever for the network settings and opens no
+window; Electron 4 stops when it starts. More recent versions of both work.
+
+The report of a test says when the blocking is the likely cause: the engine is NW.js, RPG Maker MV/MZ
+or Electron and the game did not run normally, or a program froze or crashed less than 10 seconds
+after a blocked access. It proposes to test again in the *compatible mode*, never by default:
+
+- the network devices stay open, and the network filter of Sandboxie (`NetworkEnableWFP`, based on the
+  Windows Filtering Platform) refuses the connections and drops the datagrams of the box. The ICMP
+  requests are refused, and the name resolution is closed (`ClosedIpcPath`);
+- this setting belongs to the whole Sandboxie installation. `gd-probe filter` turns it on before the
+  test, with the agreement of the user, and puts it back as it was at the end. The driver applies it
+  at once (`SbieApi_ReloadConf` with the flag `SBIE_CONF_FLAG_RECONFIGURE`): no restart, and it works
+  with the Classic edition. Its previous value is kept in `sandbox\network-filter` of the application
+  data, so that a test interrupted by a crash is repaired at the next start;
+- nothing of the download runs before the check made in the box: the driver says that the filter is
+  on, and a connection to a reserved address (`192.0.2.1`) must be refused;
+- the filter is checked 20 times a second during the test (`SbieApi_QueryDrvInfo`). When it goes off,
+  the programs of the box are stopped at once and the test is incomplete.
+
+The strict blocking remains the default: it does not depend on a setting that another program can
+change, and a fraction of a second passes between the loss of the filter and the end of the
+programs. The blocked connections give no `SBIE1307` message: the collector records their
+destinations through ETW (`Microsoft-Windows-Winsock-AFD`).
+
 ## Validation
 
 The [`sandboxie` workflow](../.github/workflows/sandboxie.yml) installs the pinned release
@@ -81,6 +111,10 @@ which creates a box with the configuration above and checks:
 - the download folder is readable and cannot be modified from the box;
 - `Start.exe /listpids`, the SbieDll process functions and `/terminate` work;
 - the box content and configuration are removed.
+
+The [`sandbox-test` workflow](../.github/workflows/sandbox-test.yml) checks the compatible mode: no
+connection, datagram nor name resolution gets through, the box is stopped when the filter is turned
+off, a program imitating malware is still found, and a game laid out like those of RPG Maker MV runs.
 
 The simulated administrator rights, the integrity level and the messages are reported for
 information. The workflow runs on every change of `gd-sandbox` or of the pinned release

@@ -233,7 +233,8 @@
       "confirm_version": "Questo aggiornamento non è adatto alla versione installata: confermalo.",
       "no_version": "La versione installata non è nota: indicala nella pagina del gioco.",
       "no_answer": "Nessun indexer ha risposto: non è stato possibile cercare gli aggiornamenti."
-    }
+    },
+    "sandbox_filter": "Non è stato possibile attivare il filtro di rete di Sandboxie."
   },
   "settings": {
     "title": "Impostazioni",
@@ -940,7 +941,10 @@
       "game_crashed": "Il gioco si è chiuso con un errore durante il test: non è stato possibile osservarlo normalmente.",
       "game_hung": "Il gioco si è bloccato durante il test: non è stato possibile osservarlo normalmente.",
       "file_too_large": "Un file del gioco è troppo grande per essere copiato nella sandbox: l'aggiornamento non è stato testato completamente.",
-      "game_changed": "La cartella del gioco installato è cambiata durante il test. Ripeti il test senza modificare il gioco."
+      "game_changed": "La cartella del gioco installato è cambiata durante il test. Ripeti il test senza modificare il gioco.",
+      "filter_unavailable": "Non è stato possibile attivare il filtro di rete: il gioco non è stato avviato.",
+      "filter_lost": "Il filtro di rete si è fermato durante il test: il gioco è stato chiuso subito. Ripeti il test senza modificare le impostazioni di Sandboxie.",
+      "network_blocked": "Il gioco non si è aperto, probabilmente a causa del blocco di Internet: non è stato possibile osservarlo."
     },
     "runError": "Errore all'avvio",
     "installedFiles": "{count, plural, one {# file ottenuto dall'installazione} other {# file ottenuti dall'installazione}}",
@@ -1074,7 +1078,21 @@
       "help": "Modifiche viste dalla sandbox: la vera cartella del gioco non viene toccata."
     },
     "filesTooLarge": "File troppo grandi per la sandbox",
-    "engine": "Motore del gioco"
+    "engine": "Motore del gioco",
+    "filter": {
+      "label": "Blocco di Internet",
+      "mode": {
+        "strict": "Rigoroso",
+        "filter": "Modalità compatibile"
+      },
+      "help": {
+        "strict": "Windows rifiuta qualsiasi accesso alla rete.",
+        "filter": "Il filtro di rete di Sandboxie blocca le connessioni. Anche la ricerca degli indirizzi dei siti è chiusa."
+      },
+      "suggestion": "Il blocco di Internet potrebbe aver impedito al gioco di funzionare. Alcuni giochi, soprattutto quelli creati con RPG Maker MV, non lo sopportano.",
+      "retry": "Ripeti il test in modalità compatibile",
+      "explanation": "Internet resta bloccato, ma in un altro modo: il gioco vede una rete che non risponde.\n\nPer questo GameDweller attiva il filtro di rete di Sandboxie durante il test. L'impostazione riguarda tutte le tue sandbox: alla fine viene ripristinata com'era.\n\nSe il filtro non funziona, il gioco non viene avviato. Se si ferma durante il test, il gioco viene chiuso subito."
+    }
   },
   "activity": {
     "subtitle": "Registro di tutto ciò che fa GameDweller.",
