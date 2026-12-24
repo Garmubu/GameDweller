@@ -165,6 +165,9 @@ are rebased on the new folder (the files are not moved) and the folder is read a
    of the game logs into the diagnostic of the report;
 6. the report is stored with the download, the box and the test folder are deleted.
 
+The test of an update (`--scope overlay`) applies it over the recorded folder of the game, seen
+from the box; see "Test of an update" in [`security-rules.md`](security-rules.md).
+
 **Installation.** `gd-install` detects the release type, extracts archives with its own
 libraries, mounts ISO images, runs installers silently (interactive fallback) and ranks
 the executables. Detection (`detect.rs`) lists the ways to install a download, best first:

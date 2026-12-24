@@ -931,7 +931,9 @@
       "run_failed": "The game could not start: {message}",
       "not_run": "The game was not run during the test.",
       "game_crashed": "The game crashed during the test: it could not be observed normally.",
-      "game_hung": "The game froze during the test: it could not be observed normally."
+      "game_hung": "The game froze during the test: it could not be observed normally.",
+      "file_too_large": "A file of the game is too large to be copied into the sandbox: the update could not be tested entirely.",
+      "game_changed": "The folder of the installed game changed during the test. Run the test again without changing the game."
     },
     "runError": "Start error",
     "installedFiles": "{count, plural, one {# file obtained by the installation} other {# files obtained by the installation}}",
@@ -1057,7 +1059,14 @@
         "scardsvr": "smart cards",
         "ssdpsrv": "UPnP discovery"
       }
-    }
+    },
+    "gameChanges": {
+      "title": "Installed game",
+      "summary": "{added, plural, one {# file added} other {# files added}}, {modified, plural, one {# file changed} other {# files changed}}",
+      "programs": "Replaced programs:",
+      "help": "Changes seen from the sandbox: the real folder of the game is not touched."
+    },
+    "filesTooLarge": "Files too large for the sandbox"
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",

@@ -15,17 +15,25 @@
 //! at startup like a Unity game, with the box as created by GameDweller (`bluetooth`) or
 //! without its template `OpenBluetooth` (`bluetooth-closed`).
 //!
+//! With the scenarios `update…`, a fake game is installed on the machine and an update is
+//! applied over it in the box: a patch that changes a file of 200 MB (`update`), the same one
+//! when Sandboxie refuses to copy this file (`update-limit`), and a malicious program that
+//! takes the place of the game (`update-malware`). The real folder must stay identical, even
+//! while the real game runs.
+//!
 //! With `--baseline`, a program that only waits is tested instead and the registry changes
 //! of the box are listed: they are the background noise of every test, used to update
 //! `crates/gd-monitor/registry-baseline.toml`.
 
+use std::collections::BTreeMap;
 use std::error::Error;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use gd_common::text::decode_log;
-use gd_monitor::boxfs::{self, PathMapping};
+use gd_monitor::boxfs::{self, InstalledGame, PathMapping};
 use gd_monitor::diagnostic::{NetworkLink, Outcome};
 use gd_monitor::model::{MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
 use gd_monitor::report::IncompleteReason;
@@ -45,6 +53,9 @@ enum Scenario {
     Normal,
     Bluetooth,
     BluetoothClosed,
+    Update,
+    UpdateLimit,
+    UpdateMalware,
 }
 
 /// A Bluetooth query that took this long froze the game.
@@ -66,6 +77,9 @@ impl Scenario {
             "normal" => Some(Self::Normal),
             "bluetooth" => Some(Self::Bluetooth),
             "bluetooth-closed" => Some(Self::BluetoothClosed),
+            "update" => Some(Self::Update),
+            "update-limit" => Some(Self::UpdateLimit),
+            "update-malware" => Some(Self::UpdateMalware),
             _ => None,
         }
     }
@@ -73,12 +87,17 @@ impl Scenario {
     /// Name of the program in the download: the window game behaves according to it.
     fn program(self) -> &'static str {
         match self {
-            Self::Malware => "FakeGame.exe",
+            Self::Malware | Self::UpdateMalware => "FakeGame.exe",
             Self::Hung => "HungGame.exe",
             Self::Crash => "FaultyGame.exe",
-            Self::Normal => "NormalGame.exe",
+            Self::Normal | Self::Update | Self::UpdateLimit => "NormalGame.exe",
             Self::Bluetooth | Self::BluetoothClosed => "BluetoothGame.exe",
         }
+    }
+
+    /// An update is applied over an installed game.
+    fn is_update(self) -> bool {
+        matches!(self, Self::Update | Self::UpdateLimit | Self::UpdateMalware)
     }
 
     /// Duration of the execution phase: long enough for the capture of a frozen window.
@@ -255,8 +274,108 @@ fn check_diagnostic(
                 );
             }
         }
-        Scenario::Malware => {}
+        Scenario::Update => {
+            check(
+                "outcome is ran normally",
+                diagnostic.outcome == Outcome::RanNormally,
+            );
+            check(
+                "verdict is nothing detected",
+                report.verdict.as_str() == "nothing_detected",
+            );
+            check(
+                "file of 200 MB changed and file added in the box",
+                report
+                    .game_changes
+                    .as_ref()
+                    .is_some_and(|changes| changes.modified == 1 && changes.added == 1),
+            );
+            check(
+                "the game of the box was started, not the one of the machine",
+                report
+                    .probe
+                    .as_ref()
+                    .is_some_and(|probe| !probe.opened_by_installer),
+            );
+        }
+        Scenario::UpdateLimit => {
+            check(
+                "message SBIE2102 read",
+                report
+                    .files_too_large
+                    .iter()
+                    .any(|name| name.contains(BIG_FILE)),
+            );
+            check(
+                "verdict is incomplete (file too large)",
+                report.verdict.as_str() == "incomplete"
+                    && report.incomplete == Some(IncompleteReason::FileTooLarge),
+            );
+        }
+        Scenario::Malware | Scenario::UpdateMalware => {}
     }
+}
+
+/// File of the installed game changed in place by the fake patch.
+const BIG_FILE: &str = "big.pak";
+const BIG_FILE_SIZE: usize = 200 * 1024 * 1024;
+
+/// The game installed on the machine before its update is tested, and its folder.
+struct InstalledFake {
+    before: BTreeMap<String, u64>,
+    /// The real game, played during the test.
+    playing: Option<Child>,
+}
+
+/// Digest of each file of a folder.
+fn digests(folder: &Path) -> BTreeMap<String, u64> {
+    gd_install::fsops::list_tree(folder, &[])
+        .into_iter()
+        .map(|(path, _)| {
+            let mut hasher = DefaultHasher::new();
+            std::fs::read(&path).unwrap_or_default().hash(&mut hasher);
+            let relative = path.strip_prefix(folder).unwrap_or(&path);
+            (
+                relative.to_string_lossy().replace('\\', "/"),
+                hasher.finish(),
+            )
+        })
+        .collect()
+}
+
+/// Installs the fake game on the machine and prepares its update in the download folder:
+/// `fake` is the program given on the command line, the others are built beside it.
+fn install_fake(
+    scenario: Scenario,
+    fake: &Path,
+    source: &Path,
+    target: &Path,
+) -> Result<InstalledFake, Box<dyn Error>> {
+    std::fs::create_dir_all(target)?;
+    std::fs::write(target.join(BIG_FILE), vec![5u8; BIG_FILE_SIZE])?;
+    let game = target.join(scenario.program());
+    let mut playing = None;
+    if scenario == Scenario::UpdateMalware {
+        std::fs::copy(fake.with_file_name("quiet_game.exe"), &game)?;
+        std::fs::copy(fake, source.join(scenario.program()))?;
+    } else {
+        std::fs::copy(fake, &game)?;
+        std::fs::copy(
+            fake.with_file_name("fake_patch.exe"),
+            source.join("Patch_v2.exe"),
+        )?;
+        std::fs::write(
+            source.join("target.txt"),
+            target.join(BIG_FILE).display().to_string(),
+        )?;
+        if scenario == Scenario::Update {
+            playing = Some(Command::new(&game).spawn()?);
+        }
+    }
+    Ok(InstalledFake {
+        before: digests(target),
+        playing,
+    })
 }
 
 /// Duration of the Bluetooth query written by the game in its log, found in the box.
@@ -335,7 +454,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let [installer, pin, probe, fake] = args.as_slice() else {
         return Err(
             "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <program.exe> \
-             [--baseline | --scenario hung|crash|normal]"
+             [--baseline | --scenario hung|crash|normal|bluetooth|update…]"
                 .into(),
         );
     };
@@ -358,13 +477,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     for dir in [&source, &boxes, &test_dir] {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::copy(fake, source.join(scenario.program()))?;
-    std::fs::write(source.join("data.pak"), vec![7u8; 4096])?;
+    let target = work.join("library").join("Fake Game");
+    let mut installed = None;
+    if scenario.is_update() {
+        installed = Some(install_fake(scenario, Path::new(fake), &source, &target)?);
+    } else {
+        std::fs::copy(fake, source.join(scenario.program()))?;
+        std::fs::write(source.join("data.pak"), vec![7u8; 4096])?;
+    }
 
     let config = BoxConfig {
         root: boxes.clone(),
         read_only: vec![source.clone()],
         block_internet: true,
+        // `update-limit` keeps the default limit of Sandboxie, below the big file
+        copy_limit_kb: (installed.is_some() && scenario != Scenario::UpdateLimit)
+            .then_some(BIG_FILE_SIZE as u64 / 1024 + 1),
     };
     sandboxie.create_box(BOX_NAME, &config)?;
     if scenario == Scenario::BluetoothClosed {
@@ -415,9 +543,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         started_at: now_ms(),
         ..Phases::default()
     };
-    let target = work.join("library").join("Fake Game");
     let result_in_box = PathBuf::from(r"C:\gd-probe-901\result.json");
-    let arguments: Vec<String> = [
+    let mut arguments: Vec<String> = [
         "install",
         "--source",
         &source.display().to_string(),
@@ -433,10 +560,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         "300",
         "--run-secs",
         &run_secs.to_string(),
+        "--sandboxie",
+        &root.display().to_string(),
     ]
     .iter()
     .map(|value| (*value).to_owned())
     .collect();
+    if installed.is_some() {
+        arguments
+            .extend(["--scope", "overlay", "--executable", scenario.program()].map(str::to_owned));
+    }
     let mut finished = None;
     for _ in 0..3 {
         let mut child = sandboxie.start_in_box(
@@ -541,6 +674,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         phases,
         game_folders: vec![target.display().to_string(), source.display().to_string()],
         game_title: "Fake Game".to_owned(),
+        installed_game: installed.as_ref().map(|game| InstalledGame {
+            folder: target.display().to_string(),
+            files: game.before.keys().cloned().collect(),
+            changed: false,
+        }),
         ..AnalysisInput::default()
     };
     if baseline {
@@ -569,6 +707,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             .collect::<Vec<_>>()
     );
 
+    println!("changes of the installed game: {:?}", report.game_changes);
+    println!("files too large: {:?}", report.files_too_large);
+    let mut intact = None;
+    if let Some(mut game) = installed {
+        if let Some(playing) = &mut game.playing {
+            let _ = playing.kill();
+            let _ = playing.wait();
+        }
+        intact = Some(digests(&target) == game.before);
+    }
+
     let _ = sandboxie.remove_box(BOX_NAME, &boxes);
     let _ = std::fs::remove_dir_all(&work);
 
@@ -581,7 +730,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "|---|---|".to_owned(),
     ];
     let mut failures = 0;
-    let installed = probe_result
+    let ran = probe_result
         .as_ref()
         .is_some_and(|result| result.install.is_some() && result.run_started_at.is_some());
     let mut results = Vec::new();
@@ -591,8 +740,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         results.push(format!("| {name} | {} |", if ok { "PASS" } else { "FAIL" }));
     };
-    check("probe installed and started the game", installed);
-    if scenario != Scenario::Malware {
+    check("probe installed and started the game", ran);
+    if let Some(intact) = intact {
+        check("real folder of the game identical to the byte", intact);
+    }
+    if !matches!(scenario, Scenario::Malware | Scenario::UpdateMalware) {
         let mut information = Vec::new();
         let facts = Facts {
             bluetooth_ms: bluetooth,

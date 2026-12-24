@@ -101,6 +101,23 @@
         —
       {/if}
     </dd>
+    {#if details.gameChanges}
+      <dt class="text-muted">{t('test.gameChanges.title')}</dt>
+      <dd>
+        {t('test.gameChanges.summary', { added: details.gameChanges.added, modified: details.gameChanges.modified })}
+        {#if details.gameChanges.replacedPrograms.length > 0}
+          <p class="text-xs text-muted">
+            {t('test.gameChanges.programs')}
+            <span class="font-mono break-all">{details.gameChanges.replacedPrograms.join(', ')}</span>
+          </p>
+        {/if}
+        <p class="text-xs text-muted">{t('test.gameChanges.help')}</p>
+      </dd>
+    {/if}
+    {#if details.filesTooLarge?.length}
+      <dt class="text-muted">{t('test.filesTooLarge')}</dt>
+      <dd class="font-mono text-xs break-all text-warning">{details.filesTooLarge.join(', ')}</dd>
+    {/if}
     {#if install?.executable}
       <dt class="text-muted">{t('test.launched')}</dt>
       <dd>

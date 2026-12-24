@@ -160,6 +160,7 @@ impl Sandboxie {
                 .map(|path| long_path(path))
                 .collect(),
             block_internet: config.block_internet,
+            copy_limit_kb: config.copy_limit_kb,
         };
         // Start from an empty section.
         let _ = self.sbieini(&["set", name, "*", ""]);

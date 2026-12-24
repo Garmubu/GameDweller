@@ -931,7 +931,9 @@
       "run_failed": "Das Spiel konnte nicht starten: {message}",
       "not_run": "Das Spiel wurde während des Tests nicht ausgeführt.",
       "game_crashed": "Das Spiel ist während des Tests abgestürzt: Es konnte nicht normal beobachtet werden.",
-      "game_hung": "Das Spiel hat sich während des Tests aufgehängt: Es konnte nicht normal beobachtet werden."
+      "game_hung": "Das Spiel hat sich während des Tests aufgehängt: Es konnte nicht normal beobachtet werden.",
+      "file_too_large": "Eine Datei des Spiels ist zu groß, um in die Sandbox kopiert zu werden: Das Update konnte nicht vollständig getestet werden.",
+      "game_changed": "Der Ordner des installierten Spiels hat sich während des Tests geändert. Wiederhole den Test, ohne das Spiel zu verändern."
     },
     "runError": "Startfehler",
     "installedFiles": "{count, plural, one {# Datei durch die Installation erhalten} other {# Dateien durch die Installation erhalten}}",
@@ -1057,7 +1059,14 @@
         "scardsvr": "Smartcards",
         "ssdpsrv": "UPnP-Erkennung"
       }
-    }
+    },
+    "gameChanges": {
+      "title": "Installiertes Spiel",
+      "summary": "{added, plural, one {# Datei hinzugefügt} other {# Dateien hinzugefügt}}, {modified, plural, one {# Datei geändert} other {# Dateien geändert}}",
+      "programs": "Ersetzte Programme:",
+      "help": "Änderungen aus Sicht der Sandbox: Der echte Spielordner wird nicht angetastet."
+    },
+    "filesTooLarge": "Zu große Dateien für die Sandbox"
   },
   "activity": {
     "subtitle": "Protokoll aller Aktionen von GameDweller.",

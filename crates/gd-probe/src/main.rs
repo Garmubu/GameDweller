@@ -12,6 +12,7 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod own_box;
 mod watch;
 
 use std::collections::HashMap;
@@ -19,11 +20,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use gd_install::{InstallMode, InstallRequest, InstallScope};
+use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay};
 use gd_monitor::model::{
     FINISH_FILE, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall, ProbeResult, RunEndReason,
     now_ms,
 };
+
+use crate::own_box::OwnBox;
 
 /// Time given to a setup program to start the game once it has ended.
 const INSTALLER_GAME_WAIT: Duration = Duration::from_secs(10);
@@ -122,8 +125,14 @@ fn install(options: &Options) -> Result<()> {
         // A box cannot mount a disc image.
         mount_images: false,
         password: read_password(options),
-        scope: InstallScope::Complete,
+        // An update goes over the real folder of the game, as seen from the box: no backup.
+        scope: if options.get("scope").ok() == Some("overlay") {
+            InstallScope::Overlay(Overlay::default())
+        } else {
+            InstallScope::Complete
+        },
     };
+    let own_box = OwnBox::of_this_process(options.path("sandboxie").ok().as_deref());
     // Executable chosen by the user after a test that found none (relative path).
     let chosen = options
         .get("executable")
@@ -176,7 +185,7 @@ fn install(options: &Options) -> Result<()> {
         } else {
             Duration::ZERO
         };
-        result.opened_by_installer = game_started_within(&request.target, wait);
+        result.opened_by_installer = game_started_within(&request.target, wait, &own_box);
         result.run_started_at = Some(now_ms());
         write_json(&result_path, &result)?;
         let finish = result_path.with_file_name(FINISH_FILE);
@@ -193,6 +202,7 @@ fn install(options: &Options) -> Result<()> {
                 let mut partial = result.clone();
                 let (reason, diagnostic) = watch::run_phase(
                     &request.target,
+                    &own_box,
                     pid,
                     &finish,
                     duration,
@@ -204,7 +214,8 @@ fn install(options: &Options) -> Result<()> {
                 );
                 result.diagnostic = diagnostic;
                 let launched_running = game::stop(launched);
-                result.still_running = stop_programs_in(&request.target) || launched_running;
+                result.still_running =
+                    stop_programs_in(&request.target, &own_box) || launched_running;
                 result.end_reason = Some(reason);
             }
             Err(error) => result.run_error = Some(format!("{error:#}")),
@@ -253,8 +264,8 @@ fn no_executable(target: &Path) -> ProbeError {
     }
 }
 
-/// Programs of `folder` running (other than the probe).
-fn running_in(folder: &Path) -> Vec<u32> {
+/// Programs of `folder` running in the box (other than the probe).
+fn running_in(folder: &Path, own_box: &OwnBox) -> Vec<u32> {
     use gd_common::win::{path_in_folder, process_image, processes};
 
     let own = std::process::id();
@@ -264,12 +275,13 @@ fn running_in(folder: &Path) -> Vec<u32> {
         .map(|(pid, _)| pid)
         .filter(|pid| *pid != own)
         .filter(|pid| process_image(*pid).is_some_and(|image| path_in_folder(&image, &folder)))
+        .filter(|pid| own_box.holds(*pid))
         .collect()
 }
 
 /// Stops the programs of the game folder. Returns whether some were running.
-fn stop_programs_in(folder: &Path) -> bool {
-    let running = running_in(folder);
+fn stop_programs_in(folder: &Path, own_box: &OwnBox) -> bool {
+    let running = running_in(folder, own_box);
     for pid in &running {
         gd_common::win::terminate_process(*pid);
     }
@@ -277,10 +289,10 @@ fn stop_programs_in(folder: &Path) -> bool {
 }
 
 /// Whether a program of the game folder runs, checked until `wait` elapses.
-fn game_started_within(folder: &Path, wait: Duration) -> bool {
+fn game_started_within(folder: &Path, wait: Duration, own_box: &OwnBox) -> bool {
     let started = Instant::now();
     loop {
-        if !running_in(folder).is_empty() {
+        if !running_in(folder, own_box).is_empty() {
             return true;
         }
         if started.elapsed() >= wait {
@@ -594,6 +606,7 @@ mod tests {
         let run = |duration| {
             watch::run_phase(
                 &dir,
+                &OwnBox::unknown(),
                 None,
                 &finish,
                 duration,
@@ -621,8 +634,12 @@ mod tests {
     #[test]
     fn an_empty_game_folder_runs_nothing() {
         let dir = temp_dir("empty");
-        assert!(!game_started_within(&dir, Duration::ZERO));
-        assert!(!stop_programs_in(&dir));
+        assert!(!game_started_within(
+            &dir,
+            Duration::ZERO,
+            &OwnBox::unknown()
+        ));
+        assert!(!stop_programs_in(&dir, &OwnBox::unknown()));
         assert!(!game::stop(None));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -646,11 +663,19 @@ mod tests {
             .env("GD_PROBE_TEST_SLEEP", "1")
             .spawn()
             .unwrap();
-        assert!(game_started_within(&dir, Duration::from_secs(10)));
-        assert!(stop_programs_in(&dir));
+        assert!(game_started_within(
+            &dir,
+            Duration::from_secs(10),
+            &OwnBox::unknown()
+        ));
+        assert!(stop_programs_in(&dir, &OwnBox::unknown()));
         let status = child.wait().unwrap();
         assert!(!status.success());
-        assert!(!game_started_within(&dir, Duration::ZERO));
+        assert!(!game_started_within(
+            &dir,
+            Duration::ZERO,
+            &OwnBox::unknown()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

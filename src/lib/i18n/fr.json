@@ -931,7 +931,9 @@
       "run_failed": "Le jeu n'a pas pu démarrer : {message}",
       "not_run": "Le jeu n'a pas été exécuté pendant le test.",
       "game_crashed": "Le jeu a planté pendant le test : il n'a pas pu être observé normalement.",
-      "game_hung": "Le jeu s'est figé pendant le test : il n'a pas pu être observé normalement."
+      "game_hung": "Le jeu s'est figé pendant le test : il n'a pas pu être observé normalement.",
+      "file_too_large": "Un fichier du jeu est trop gros pour être copié dans le bac à sable : la mise à jour n'a pas pu être testée entièrement.",
+      "game_changed": "Le dossier du jeu installé a changé pendant le test. Relancez le test sans modifier le jeu."
     },
     "runError": "Erreur au lancement",
     "installedFiles": "{count, plural, one {# fichier obtenu par l'installation} other {# fichiers obtenus par l'installation}}",
@@ -1057,7 +1059,14 @@
         "scardsvr": "cartes à puce",
         "ssdpsrv": "découverte UPnP"
       }
-    }
+    },
+    "gameChanges": {
+      "title": "Jeu installé",
+      "summary": "{added, plural, one {# fichier ajouté} other {# fichiers ajoutés}}, {modified, plural, one {# fichier modifié} other {# fichiers modifiés}}",
+      "programs": "Programmes remplacés :",
+      "help": "Changements vus depuis le bac à sable : le vrai dossier du jeu n'est pas touché."
+    },
+    "filesTooLarge": "Fichiers trop gros pour le bac à sable"
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",

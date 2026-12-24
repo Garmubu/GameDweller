@@ -1103,7 +1103,17 @@ export type IncompleteReason =
   | 'run_failed'
   | 'not_run'
   | 'game_crashed'
-  | 'game_hung';
+  | 'game_hung'
+  | 'file_too_large'
+  | 'game_changed';
+
+/** What an update changed in the installed game, as seen from the box. */
+export interface GameChanges {
+  added: number;
+  modified: number;
+  /** Programs and libraries replaced, the first ones. */
+  replacedPrograms: string[];
+}
 
 /** How the game ended during an isolated test. */
 export type DiagnosticOutcome = 'ran_normally' | 'crashed' | 'hung' | 'stalled' | 'no_window' | 'closed_by_user';
@@ -1241,6 +1251,10 @@ export interface SandboxReportDetails {
   registryChangesNotable?: number;
   registryEntries?: RegistryChange[];
   incomplete?: IncompleteReason | null;
+  /** Files that Sandboxie refused to copy into the box. Absent before version 0.5.0. */
+  filesTooLarge?: string[];
+  /** Only for the test of an update or a DLC of an installed game. */
+  gameChanges?: GameChanges | null;
   /** Absent from the reports written before version 0.2.5. */
   diagnostic?: Diagnostic | null;
   messages: { code: number; text: string; time?: number | null }[];

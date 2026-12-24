@@ -10,7 +10,7 @@ use gd_security::verdict::{Detection, Verdict};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::boxfs::{self, LoggedMessage, PathMapping};
+use crate::boxfs::{self, GameChanges, InstalledGame, LoggedMessage, PathMapping};
 use crate::diagnostic::{self, Diagnostic, DiagnosticInput, Outcome};
 use crate::dump;
 use crate::hive::RegistryEntry;
@@ -78,6 +78,8 @@ pub struct AnalysisInput {
     pub game_folders: Vec<String>,
     /// Title of the game, to recognise its own settings in the registry.
     pub game_title: String,
+    /// The installed game, when the test applies an update or a DLC over it.
+    pub installed_game: Option<InstalledGame>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -119,13 +121,14 @@ pub enum IncompleteReason {
     GameCrashed,
     /// The game stopped responding during the execution (see the diagnostic).
     GameHung,
+    /// Sandboxie refused to copy a file into the box: the update could not change it.
+    FileTooLarge,
+    /// The folder of the installed game changed during the test of its update.
+    GameChanged,
 }
 
 /// Why the game did not run, if it did not.
-pub fn incomplete_reason(phases: &Phases, probe: Option<&ProbeResult>) -> Option<IncompleteReason> {
-    if phases.install_interrupted {
-        return Some(IncompleteReason::InstallInterrupted);
-    }
+fn incomplete_reason(probe: Option<&ProbeResult>) -> Option<IncompleteReason> {
     let Some(probe) = probe else {
         return Some(IncompleteReason::NotRun);
     };
@@ -179,6 +182,10 @@ pub struct SandboxReport {
     pub omitted: BTreeMap<String, usize>,
     /// How the game ended, with the captures and logs when something went wrong.
     pub diagnostic: Option<Diagnostic>,
+    /// Files that Sandboxie refused to copy into the box.
+    pub files_too_large: Vec<String>,
+    /// What an update changed in the installed game, as seen from the box.
+    pub game_changes: Option<GameChanges>,
     /// Set when the game did not run, or crashed or hung: the verdict is then "incomplete"
     /// unless something was detected.
     pub incomplete: Option<IncompleteReason>,
@@ -432,17 +439,35 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
     // A crash, a hang, or a stall the game did not survive for 30 seconds: the game could
     // not be observed normally (no detection added). A stall followed by a normal
     // execution stays in the diagnostic, for information.
-    let incomplete = incomplete_reason(&input.phases, input.probe.as_ref()).or_else(|| {
-        let diagnostic = diagnostic.as_ref()?;
-        match diagnostic.outcome {
-            Outcome::Crashed => Some(IncompleteReason::GameCrashed),
-            Outcome::Hung => Some(IncompleteReason::GameHung),
-            Outcome::Stalled if diagnostic.synthesis.stopped_after => {
-                Some(IncompleteReason::GameHung)
-            }
-            _ => None,
-        }
-    });
+    let files_too_large = boxfs::files_too_large(&input.messages);
+    let installed_game = input.installed_game.as_ref();
+    let incomplete = if input.phases.install_interrupted {
+        Some(IncompleteReason::InstallInterrupted)
+    } else if installed_game
+        .is_some_and(|game| files_too_large.iter().any(|name| game.has_file(name)))
+    {
+        // The cause of what follows: a failed installation, a crash, or nothing visible. A big
+        // file of Windows (a cache of the browser…) does not matter.
+        Some(IncompleteReason::FileTooLarge)
+    } else {
+        incomplete_reason(input.probe.as_ref())
+            .or_else(|| {
+                let diagnostic = diagnostic.as_ref()?;
+                match diagnostic.outcome {
+                    Outcome::Crashed => Some(IncompleteReason::GameCrashed),
+                    Outcome::Hung => Some(IncompleteReason::GameHung),
+                    Outcome::Stalled if diagnostic.synthesis.stopped_after => {
+                        Some(IncompleteReason::GameHung)
+                    }
+                    _ => None,
+                }
+            })
+            .or_else(|| {
+                installed_game
+                    .is_some_and(|game| game.changed)
+                    .then_some(IncompleteReason::GameChanged)
+            })
+    };
     let verdict = match (
         nothing_ran,
         Verdict::from_detections(&evaluation.detections),
@@ -476,6 +501,8 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         rules: evaluation.descriptions,
         omitted: evaluation.omitted,
         diagnostic,
+        files_too_large,
+        game_changes: installed_game.map(|game| game.changes(&files)),
         incomplete,
         verdict,
     }
@@ -897,6 +924,51 @@ mod tests {
         let (folder, report) = quiet_box("ran", Some(probe_ran()), Phases::default());
         assert_eq!(report.incomplete, None);
         assert_eq!(report.verdict, Verdict::NothingDetected);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn an_update_that_could_not_be_applied_is_never_a_clean_test() {
+        let folder = temp_box("update");
+        let written = folder.join("drive").join("D").join("Hades");
+        std::fs::create_dir_all(&written).unwrap();
+        std::fs::write(written.join("Hades.exe"), b"MZ").unwrap();
+        std::fs::write(written.join("extra.pak"), b"x").unwrap();
+        let message = |file: &str| LoggedMessage {
+            code: 2102,
+            text: format!("SBIE2102 File is too large to copy into sandbox - {file} [B / 9]"),
+            time: None,
+        };
+        let mut input = AnalysisInput {
+            box_folder: folder.clone(),
+            probe: Some(probe_ran()),
+            messages: vec![message("webcacheV01.dat")],
+            installed_game: Some(InstalledGame {
+                folder: r"D:\Hades".into(),
+                files: ["Hades.exe", "data/level.pak"].map(str::to_owned).into(),
+                changed: false,
+            }),
+            ..AnalysisInput::default()
+        };
+        let rules = embedded_rules().unwrap();
+        let report = analyze(&input, &rules);
+        assert_eq!(report.verdict, Verdict::NothingDetected);
+        assert_eq!(report.files_too_large, ["webcacheV01.dat"]);
+        let changes = report.game_changes.unwrap();
+        assert_eq!((changes.added, changes.modified), (1, 1));
+
+        input.messages.push(message("level.pak"));
+        let report = analyze(&input, &rules);
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        assert_eq!(report.incomplete, Some(IncompleteReason::FileTooLarge));
+
+        input.messages.clear();
+        if let Some(game) = &mut input.installed_game {
+            game.changed = true;
+        }
+        let report = analyze(&input, &rules);
+        assert_eq!(report.verdict, Verdict::Incomplete);
+        assert_eq!(report.incomplete, Some(IncompleteReason::GameChanged));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

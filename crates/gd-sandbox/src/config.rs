@@ -48,6 +48,10 @@ pub struct BoxConfig {
     pub read_only: Vec<PathBuf>,
     /// Block every Internet access from the box.
     pub block_internet: bool,
+    /// Largest file of the real machine, in kilobytes, that the sandboxed programs may change:
+    /// Sandboxie copies it into the box first, and refuses beyond this size (a few tens of
+    /// megabytes by default, less than the files of a game).
+    pub copy_limit_kb: Option<u64>,
 }
 
 /// One `Sandboxie.ini` line: `setting=value`.
@@ -107,6 +111,9 @@ impl BoxConfig {
             // Sandboxie Plus with the Windows Filtering Platform enabled.
             settings.push(setting("AllowNetworkAccess", "n"));
         }
+        if let Some(limit) = self.copy_limit_kb {
+            settings.push(setting("CopyLimitKb", limit.to_string()));
+        }
         for path in &self.read_only {
             settings.push(setting("ReadFilePath", windows_path(path)));
         }
@@ -139,6 +146,7 @@ mod tests {
             root: PathBuf::from("C:/Users/me/AppData/Roaming/gamedweller/sandbox/"),
             read_only: vec![PathBuf::from(r"D:\Downloads\Game-GROUP")],
             block_internet: true,
+            copy_limit_kb: None,
         };
         let settings = config.settings();
         let get = |name: &str| -> Vec<&str> {
@@ -162,10 +170,16 @@ mod tests {
         assert_eq!(get("Template"), vec!["OpenBluetooth", "qWave"]);
         assert_eq!(get("IpcTrace"), vec!["D"]);
 
+        // Only the test of an update changes files of the real machine.
+        assert!(get("CopyLimitKb").is_empty());
+
         let open = BoxConfig {
             block_internet: false,
+            copy_limit_kb: Some(5_000_000),
             ..config
         };
-        assert!(open.settings().iter().all(|s| s.name != "ClosedFilePath"));
+        let settings = open.settings();
+        assert!(settings.iter().all(|s| s.name != "ClosedFilePath"));
+        assert!(settings.contains(&setting("CopyLimitKb", "5000000")));
     }
 }

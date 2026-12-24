@@ -1,10 +1,10 @@
 //! Isolated tests in Sandboxie: queue (one test at a time), orchestration of the box, of
 //! the elevated collector and of the probe, analysis and report.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gd_common::sync::lock;
 use gd_common::text::decode_log;
@@ -12,8 +12,9 @@ use gd_common::win::process_image;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
+use gd_core::installations;
 use gd_core::security_reports::{self, KIND_SANDBOX, VERDICT_RUNNING};
-use gd_monitor::boxfs::{self, PathMapping};
+use gd_monitor::boxfs::{self, InstalledGame, PathMapping};
 use gd_monitor::model::{FINISH_FILE, MonitorOutput, ProbeResult, RunEndReason, now_ms};
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
@@ -26,6 +27,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::elevate::{ElevateError, ElevatedProcess};
 use crate::error::{CommandError, CommandResult};
 use crate::events;
+use crate::installation::Subject;
 use crate::state::AppState;
 
 /// Margin added to the planned duration of the probe.
@@ -284,7 +286,11 @@ struct TestPlan {
     probe: PathBuf,
     source: PathBuf,
     excluded: Vec<PathBuf>,
+    /// Folder of the game in the box: the one of the installed game for its update, which
+    /// Sandboxie lets the box read and whose changes stay in the box.
     target: PathBuf,
+    /// The installed game and its files before the test, for an update.
+    installed: Option<InstalledFiles>,
     work: PathBuf,
     /// Probe result, as seen inside the box (`C:\gd-probe-42\result.json`).
     result_in_box: PathBuf,
@@ -293,11 +299,49 @@ struct TestPlan {
     install_timeout: u64,
     run_secs: u64,
     idle_secs: u64,
-    /// Executable chosen by the user, relative to `target`.
+    /// Executable chosen by the user, or the one of the installed game, relative to `target`.
     executable: Option<String>,
     /// Password of the protected archives, given to the probe through a file of the test
     /// folder that is deleted as soon as the installation starts.
     password: Option<String>,
+}
+
+/// The real folder of the game whose update is tested.
+struct InstalledFiles {
+    /// Size and date of each file.
+    before: BTreeMap<String, (u64, Option<SystemTime>)>,
+    /// Largest file that the box may copy, in kilobytes.
+    copy_limit_kb: u64,
+}
+
+/// Room left on the disk of the boxes when a file of the game is copied there.
+const FREE_SPACE_KEPT: u64 = 1024 * 1024 * 1024;
+
+/// Reads the folder of the installed game, before its update is tested.
+fn installed_files(folder: &Path, box_root: &Path) -> InstalledFiles {
+    let before = gd_install::fsops::fingerprint(folder);
+    let largest = before.values().map(|(size, _)| *size).max().unwrap_or(0);
+    let room = gd_install::platform::free_space(box_root)
+        .map_or(u64::MAX, |free| free.saturating_sub(FREE_SPACE_KEPT));
+    InstalledFiles {
+        before,
+        // strictly above the size of the file
+        copy_limit_kb: largest.min(room) / 1024 + 1,
+    }
+}
+
+/// A folder of the games folder that does not exist: in the box, a complete game must not be
+/// mixed with the files already there.
+fn free_target(library: &Path, title: &str) -> PathBuf {
+    let name = gd_install::fsops::folder_name(title);
+    let folder = library.join(&name);
+    if !folder.exists() {
+        return folder;
+    }
+    (2..)
+        .map(|number| library.join(format!("{name} ({number})")))
+        .find(|folder| !folder.exists())
+        .unwrap_or(folder)
 }
 
 impl TestPlan {
@@ -316,7 +360,13 @@ fn system_drive() -> String {
 async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
     let state = app.state::<AppState>();
     let report = security_reports::get(&state.db, report_id).await?;
-    let download = downloads::get(&state.db, report.download_id).await?;
+    let subject = Subject::read(&state, report.download_id).await?;
+    let over_game = subject.over_game(None);
+    let Subject {
+        download,
+        installed,
+        ..
+    } = subject;
     let (content, excluded) = crate::installation::download_paths(&download)?;
     let status = tauri::async_runtime::spawn_blocking(gd_sandbox::detect)
         .await
@@ -335,6 +385,30 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
     std::fs::create_dir_all(&test_dir).map_err(|e| CommandError::new("test.io", e.to_string()))?;
     std::fs::create_dir_all(&box_root).map_err(|e| CommandError::new("test.io", e.to_string()))?;
     let drive = system_drive();
+    let installed = installed.filter(|_| over_game);
+    let library = long_path(&library);
+    let target = match &installed {
+        Some(installation) => long_path(Path::new(&installation.path)),
+        None => free_target(&library, &download.game_title),
+    };
+    let executable = state.tests.executable(report_id).or_else(|| {
+        // An absolute path is outside of the game.
+        installed
+            .as_ref()
+            .and_then(|installation| installation.executable.clone())
+            .filter(|path| Path::new(path).is_relative())
+    });
+    let installed = if installed.is_some() {
+        let (folder, box_root) = (target.clone(), box_root.clone());
+        let read = move || installed_files(&folder, &box_root);
+        Some(
+            tauri::async_runtime::spawn_blocking(read)
+                .await
+                .map_err(|e| CommandError::internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
     let result_in_box = PathBuf::from(format!("{drive}\\gd-probe-{report_id}\\result.json"));
     let box_folder = long_path(&box_root).join(&box_name);
     let result_on_host = box_folder
@@ -352,8 +426,9 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         probe,
         source: long_path(&content),
         excluded: excluded.iter().map(|path| long_path(path)).collect(),
-        target: long_path(&library).join(gd_install::fsops::folder_name(&download.game_title)),
-        work: long_path(&library)
+        target,
+        installed,
+        work: library
             .join(crate::installation::WORK_FOLDER)
             .join(format!("test-{report_id}")),
         result_in_box,
@@ -361,7 +436,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         install_timeout: settings.sandbox_install_timeout_secs,
         run_secs: settings.sandbox_run_secs,
         idle_secs: settings.sandbox_idle_secs,
-        executable: state.tests.executable(report_id),
+        executable,
         password: crate::protection::password(&state, download.id),
         download,
     })
@@ -451,7 +526,12 @@ async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
         plan.install_timeout.to_string(),
         "--run-secs".to_owned(),
         plan.run_secs.to_string(),
+        "--sandboxie".to_owned(),
+        plan.sandboxie.root().display().to_string(),
     ];
+    if plan.installed.is_some() {
+        arguments.extend(["--scope".to_owned(), "overlay".to_owned()]);
+    }
     for path in &plan.excluded {
         arguments.push("--exclude".to_owned());
         arguments.push(path.display().to_string());
@@ -516,6 +596,7 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
         root: plan.box_root.clone(),
         read_only: vec![plan.source.clone()],
         block_internet: true,
+        copy_limit_kb: plan.installed.as_ref().map(|game| game.copy_limit_kb),
     };
     let sandboxie = plan.sandboxie.clone();
     let box_name = plan.box_name.clone();
@@ -756,7 +837,20 @@ async fn execute(app: &AppHandle, plan: &TestPlan) -> Result<Execution, String> 
     })
 }
 
-async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
+/// Whether the user played a game since `start`: its folder may have changed.
+async fn played_since(state: &AppState, game_id: i64, start: i64) -> bool {
+    state.running.list().contains(&game_id)
+        || installations::get_for_game(&state.db, game_id)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|installation| installation.last_played_at)
+            .is_some_and(|played| played >= start)
+}
+
+async fn analyse(app: &AppHandle, plan: &TestPlan, execution: Execution) -> SandboxReport {
+    let state = app.state::<AppState>();
+    let played = played_since(&state, plan.download.game_id, execution.phases.started_at).await;
     let messages = std::fs::read(plan.test_dir.join("sandboxie.log"))
         .map(|bytes| {
             boxfs::parse_log(
@@ -795,8 +889,27 @@ async fn analyse(plan: &TestPlan, execution: Execution) -> SandboxReport {
             plan.source.display().to_string(),
         ],
         game_title: plan.download.game_title.clone(),
+        installed_game: plan.installed.as_ref().map(|installed| InstalledGame {
+            folder: plan.target.display().to_string(),
+            files: installed.before.keys().cloned().collect(),
+            changed: false,
+        }),
         ..AnalysisInput::default()
     };
+    // The proof that the box kept everything: the real folder is as it was before.
+    if let (Some(installed), Some(game)) = (&plan.installed, &mut input.installed_game)
+        && !played
+    {
+        let folder = plan.target.clone();
+        let after =
+            tauri::async_runtime::spawn_blocking(move || gd_install::fsops::fingerprint(&folder))
+                .await
+                .unwrap_or_default();
+        game.changed = after != installed.before;
+        if game.changed {
+            tracing::error!(folder = %plan.target.display(), "the installed game changed during the test");
+        }
+    }
     let box_folder = plan.box_folder.clone();
     let hive_work = plan.test_dir.join("hive");
     tauri::async_runtime::spawn_blocking(move || {
@@ -895,7 +1008,7 @@ async fn run(app: &AppHandle, report_id: i64) {
                     finish_error(app, report_id, game_id, "the test was cancelled").await;
                 }
                 Ok(execution) => {
-                    let report = analyse(&plan, execution).await;
+                    let report = analyse(app, &plan, execution).await;
                     set_phase(app, report_id, TestPhase::CleaningUp, None);
                     cleanup(&plan).await;
                     complete(app, &plan, &report).await;
@@ -991,6 +1104,28 @@ mod tests {
         };
         assert_eq!(idle_secs(120, false, Some(&failed)), 0);
         assert_eq!(idle_secs(120, false, None), 0);
+    }
+
+    #[test]
+    fn a_complete_game_is_tested_in_an_empty_folder() {
+        let library = std::env::temp_dir().join(format!("gd-target-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&library);
+        assert_eq!(free_target(&library, "Hades"), library.join("Hades"));
+        std::fs::create_dir_all(library.join("Hades")).unwrap();
+        assert_eq!(free_target(&library, "Hades"), library.join("Hades (2)"));
+        std::fs::remove_dir_all(&library).unwrap();
+    }
+
+    #[test]
+    fn the_copy_limit_follows_the_largest_file() {
+        let folder = std::env::temp_dir().join(format!("gd-limit-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("small.pak"), [0u8; 10]).unwrap();
+        std::fs::write(folder.join("large.pak"), vec![0u8; 5 * 1024]).unwrap();
+        let files = installed_files(&folder, &folder);
+        assert_eq!(files.copy_limit_kb, 6);
+        assert_eq!(files.before.len(), 2);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

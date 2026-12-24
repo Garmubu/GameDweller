@@ -15,6 +15,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the game, even when it has no program, and a complete newer version takes the place of the old one
   with the saved games kept in its folder. The program chosen, its arguments and the play time are
   kept. An update made for another version, or not newer, asks for a confirmation.
+- Isolated test of an update or a DLC over the installed game, as seen from the sandbox: the real
+  folder is never touched, and this is checked after each test. The report tells the files added and
+  modified and the programs replaced. The game can be played during the test.
 - The previous version is kept for 14 days beside the game: "Go back to this version" on the page of
   the game, space used and deletion in Settings › Games. After a failure, a cancellation or a crash,
   the game is put back as it was.
