@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::app_types::{self, AppType};
-use crate::dates::parse_release_date;
+use crate::dates::{parse_release_date, unix_to_iso_date};
 use crate::error::{MetadataError, MetadataResult};
 use crate::http::check_status;
 use crate::models::{
@@ -25,7 +25,10 @@ const STORE_ITEMS: &str = "https://api.steampowered.com/IStoreBrowseService/GetI
 /// Applications asked in one `GetItems` request.
 pub const ITEMS_BATCH: usize = 50;
 
-/// Steam CDN serving the library artwork.
+/// Steam CDN serving the pictures of the store.
+const STORE_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets";
+
+/// Folder of the library artwork on this CDN.
 pub const STEAM_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
 /// Vertical library cover (600×900).
@@ -133,18 +136,48 @@ impl SteamClient {
     /// Kind of each application (at most [`ITEMS_BATCH`] ids). Applications unknown to the
     /// store are missing from the result.
     pub async fn app_types(&self, appids: &[i64]) -> MetadataResult<HashMap<i64, AppType>> {
-        if appids.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let input = serde_json::json!({
-            "ids": appids.iter().map(|appid| serde_json::json!({ "appid": appid })).collect::<Vec<_>>(),
-            "context": { "language": "english", "country_code": "US" },
-            "data_request": {},
-        });
         let json = self
-            .get_json(STORE_ITEMS, &[("input_json", input.to_string())])
+            .store_items(appids, MetadataLanguage::English, json!({}))
             .await?;
         Ok(parse_store_items(&json))
+    }
+
+    /// Short description of each DLC (at most [`ITEMS_BATCH`] ids), in the order of the ids.
+    /// The DLCs unknown to the store are missing from the result.
+    pub async fn dlcs(
+        &self,
+        appids: &[i64],
+        language: MetadataLanguage,
+    ) -> MetadataResult<Vec<DlcInfo>> {
+        let wanted = json!({ "include_release": true, "include_assets": true });
+        let json = self.store_items(appids, language, wanted).await?;
+        Ok(parse_dlcs(&json, appids))
+    }
+
+    /// Asks the store for many applications in one request.
+    async fn store_items(
+        &self,
+        appids: &[i64],
+        language: MetadataLanguage,
+        wanted: Value,
+    ) -> MetadataResult<Value> {
+        if appids.is_empty() {
+            return Ok(Value::Null);
+        }
+        let ids: Vec<Value> = appids
+            .iter()
+            .map(|appid| json!({ "appid": appid }))
+            .collect();
+        let input = json!({
+            "ids": ids,
+            "context": {
+                "language": language.steam_language(),
+                "country_code": language.steam_country(),
+            },
+            "data_request": wanted,
+        });
+        self.get_json(STORE_ITEMS, &[("input_json", input.to_string())])
+            .await
     }
 }
 
@@ -169,10 +202,44 @@ struct StoreItem {
     /// `EStoreAppType`; the default value (0, a game) may be left out.
     #[serde(rename = "type", default)]
     kind: i64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    release: Option<StoreRelease>,
+    #[serde(default)]
+    assets: Option<StoreAssets>,
 }
 
-/// Parses an `IStoreBrowseService/GetItems` response: kind of each application found.
-pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
+#[derive(Deserialize)]
+struct StoreRelease {
+    /// Unix timestamp, in seconds.
+    #[serde(default)]
+    steam_release_date: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct StoreAssets {
+    /// `steam/apps/2778580/${FILENAME}?t=1718900000`
+    #[serde(default)]
+    asset_url_format: Option<String>,
+    #[serde(default)]
+    header: Option<String>,
+}
+
+impl StoreItem {
+    /// Address of the header picture: its name is not always `header.jpg`.
+    fn header(&self) -> Option<String> {
+        let assets = self.assets.as_ref()?;
+        let path = assets
+            .asset_url_format
+            .as_ref()?
+            .replace("${FILENAME}", assets.header.as_ref()?);
+        Some(format!("{STORE_ASSETS}/{path}"))
+    }
+}
+
+/// Applications found in an `IStoreBrowseService/GetItems` response, by identifier.
+fn found_items(json: &Value) -> HashMap<i64, StoreItem> {
     let Ok(items) = serde_json::from_value::<StoreItems>(json.clone()) else {
         return HashMap::new();
     };
@@ -181,7 +248,41 @@ pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
         .store_items
         .into_iter()
         .filter(|item| item.success == Some(1))
-        .filter_map(|item| Some((item.appid?, AppType::from_store_type(item.kind))))
+        .filter_map(|item| Some((item.appid?, item)))
+        .collect()
+}
+
+/// Kind of each application of a `GetItems` response.
+pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
+    found_items(json)
+        .into_iter()
+        .map(|(appid, item)| (appid, AppType::from_store_type(item.kind)))
+        .collect()
+}
+
+/// The DLCs of a `GetItems` response, in the order of `appids`.
+fn parse_dlcs(json: &Value, appids: &[i64]) -> Vec<DlcInfo> {
+    let mut items = found_items(json);
+    appids
+        .iter()
+        .filter_map(|appid| items.remove(appid))
+        .filter(|item| !item.name.is_empty())
+        .filter_map(|item| {
+            let appid = item.appid?;
+            let kind = AppType::from_store_type(item.kind);
+            Some(DlcInfo {
+                appid,
+                release_date: item
+                    .release
+                    .as_ref()
+                    .and_then(|release| release.steam_release_date)
+                    .filter(|date| *date > 0)
+                    .map(unix_to_iso_date),
+                header: Some(item.header().unwrap_or_else(|| header_url(appid))),
+                extra: kind == AppType::Music || names_an_extra(&item.name),
+                title: item.name,
+            })
+        })
         .collect()
 }
 
@@ -348,17 +449,6 @@ pub fn parse_details(json: &Value, appid: i64) -> MetadataResult<GameDetails> {
         app_type,
         is_game,
     })
-}
-
-/// Converts the details of a DLC to its short description.
-pub fn dlc_info(details: &GameDetails) -> DlcInfo {
-    DlcInfo {
-        appid: details.source_id,
-        title: details.title.clone(),
-        release_date_label: details.release_date_label.clone(),
-        header: details.images.header.clone(),
-        extra: details.app_type == Some(AppType::Music) || names_an_extra(&details.title),
-    }
 }
 
 /// Whether a title is the one of a soundtrack, an artbook or a wallpaper: the store also sells
@@ -651,6 +741,42 @@ mod tests {
         assert!(!kinds.contains_key(&999999999));
         assert!(parse_store_items(&json!({ "response": {} })).is_empty());
         assert!(parse_store_items(&json!([])).is_empty());
+    }
+
+    #[test]
+    fn dlcs_are_described_in_one_answer() {
+        let json = json!({ "response": { "store_items": [
+            { "item_type": 0, "id": 2, "success": 1, "name": "Hades Original Soundtrack",
+              "appid": 2, "type": 11 },
+            { "item_type": 0, "id": 1, "success": 1, "name": "Hades: Blood Price", "appid": 1,
+              "type": 4, "release": { "steam_release_date": 1_718_928_000 },
+              "assets": { "asset_url_format": "steam/apps/1/${FILENAME}?t=17", "header": "a1/header.jpg" } },
+            { "item_type": 0, "id": 3, "success": 2 },
+            { "item_type": 0, "id": 4, "success": 1, "appid": 4, "type": 4 }
+        ]}});
+        assert_eq!(
+            parse_dlcs(&json, &[1, 2, 3, 4]),
+            [
+                DlcInfo {
+                    appid: 1,
+                    title: "Hades: Blood Price".into(),
+                    release_date: Some("2024-06-21".into()),
+                    header: Some(
+                        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/a1/header.jpg?t=17"
+                            .into()
+                    ),
+                    extra: false,
+                },
+                DlcInfo {
+                    appid: 2,
+                    title: "Hades Original Soundtrack".into(),
+                    release_date: None,
+                    header: Some(header_url(2)),
+                    extra: true,
+                },
+            ]
+        );
+        assert!(parse_dlcs(&Value::Null, &[1]).is_empty());
     }
 
     fn kinds_of(json: &Value) -> HashMap<i64, Option<AppType>> {

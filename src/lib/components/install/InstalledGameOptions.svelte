@@ -92,7 +92,7 @@
         {t('update.confirmVersion')}
       </label>
     </div>
-  {:else if installed.overGame && installed.relation === 'unknown'}
+  {:else if installed.overGame && !installed.dlc && installed.relation === 'unknown'}
     <p class="rounded-lg bg-elevated px-3 py-2 text-muted">{t('update.unknownVersion')}</p>
   {/if}
 

@@ -238,6 +238,8 @@ pub struct InstalledPreview {
     pub partial: bool,
     /// Named after a DLC, the release may also hold the game: the user must tell.
     pub undecided: bool,
+    /// Applied as a DLC: its version does not have to be newer than the one of the game.
+    pub dlc: bool,
     /// Installed version and version of the release, when known.
     pub version: Option<String>,
     pub release_version: Option<String>,
@@ -526,6 +528,7 @@ pub async fn preview(
             over_game,
             partial: subject.release.is_partial(),
             undecided: !is_chosen && subject.release.may_be_dlc(),
+            dlc: over_game && subject.kind() == ComponentKind::Dlc,
             relation: version.relation(&released),
             version: version.label(),
             release_version: released.label(),

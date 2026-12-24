@@ -50,12 +50,11 @@ pub fn retain_games(items: &mut Vec<GameSummary>, kinds: &HashMap<i64, Option<Ap
         GameSource::Igdb => !app_types::is_non_game_name(&item.title),
     });
 }
-/// Maximum number of DLCs fetched for a game.
-pub const MAX_DLC: usize = 30;
-const DLC_NAMES_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Maximum number of DLCs read for a game.
+pub const MAX_DLC: usize = 200;
 
-fn dlc_names_key(appid: i64) -> String {
-    format!("steam:dlc-names:{appid}")
+fn dlcs_key(appid: i64, language: MetadataLanguage) -> String {
+    format!("steam:dlcs:{}:{appid}", language.code())
 }
 
 pub struct MetadataService {
@@ -458,58 +457,30 @@ impl MetadataService {
         Ok(details)
     }
 
-    /// The DLCs of a Steam game. DLCs that cannot be fetched are skipped.
+    /// The DLCs of a Steam game, the first [`MAX_DLC`] ones.
     pub async fn dlcs(
         &self,
         appid: i64,
         language: MetadataLanguage,
     ) -> MetadataResult<Vec<DlcInfo>> {
-        Ok(self.read_dlcs(appid, language).await?.0)
-    }
-
-    /// The DLCs of a Steam game that can be fetched, with the error that left some out.
-    async fn read_dlcs(
-        &self,
-        appid: i64,
-        language: MetadataLanguage,
-    ) -> MetadataResult<(Vec<DlcInfo>, Option<MetadataError>)> {
         let details = self.details(GameSource::Steam, appid, language).await?;
-        let mut dlcs = Vec::new();
-        let mut failure = None;
-        for dlc_appid in details.dlc_appids.into_iter().take(MAX_DLC) {
-            match self.details(GameSource::Steam, dlc_appid, language).await {
-                Ok(dlc) => dlcs.push(steam::dlc_info(&dlc)),
-                Err(MetadataError::NotFound(_)) => {}
-                Err(error) => {
-                    tracing::debug!(%error, dlc_appid, "skipping DLC");
-                    let is_limit = matches!(error, MetadataError::RateLimited);
-                    failure = Some(error);
-                    if is_limit {
-                        break;
-                    }
+        let dlcs = self
+            .cached(&dlcs_key(appid, language), "steam", DETAILS_TTL, || async {
+                let mut dlcs = Vec::new();
+                let appids = &details.dlc_appids[..details.dlc_appids.len().min(MAX_DLC)];
+                for batch in appids.chunks(steam::ITEMS_BATCH) {
+                    dlcs.extend(self.steam.dlcs(batch, language).await?);
                 }
-            }
-        }
-        Ok((dlcs, failure))
-    }
-
-    /// The DLCs of a Steam game with their English names, those of the releases. The list is
-    /// kept for a week once it is complete.
-    pub async fn dlc_names(&self, appid: i64) -> MetadataResult<Vec<DlcInfo>> {
-        let names = self
-            .cached(&dlc_names_key(appid), "steam", DLC_NAMES_TTL, || async {
-                match self.read_dlcs(appid, MetadataLanguage::English).await? {
-                    (dlcs, None) => Ok(dlcs),
-                    (_, Some(error)) => Err(error),
-                }
+                Ok(dlcs)
             })
             .await?;
-        Ok(names.value)
+        Ok(dlcs.value)
     }
 
-    /// The list of [`Self::dlc_names`] when it was already read, without asking the store.
-    pub async fn known_dlc_names(&self, appid: i64) -> Vec<DlcInfo> {
-        metadata_cache::get(&self.db, &dlc_names_key(appid))
+    /// The DLCs of a Steam game with their English names, when they were already read. The
+    /// store is not asked.
+    pub async fn known_dlcs(&self, appid: i64) -> Vec<DlcInfo> {
+        metadata_cache::get(&self.db, &dlcs_key(appid, MetadataLanguage::English))
             .await
             .ok()
             .flatten()
@@ -632,22 +603,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn dlc_names_already_read_need_no_request() {
+    async fn dlcs_already_read_need_no_request() {
         let service = service().await;
-        assert!(service.known_dlc_names(1245620).await.is_empty());
+        assert!(service.known_dlcs(1245620).await.is_empty());
         let dlc = DlcInfo {
             appid: 2778580,
             title: "ELDEN RING Shadow of the Erdtree".into(),
-            release_date_label: None,
+            release_date: None,
             header: None,
             extra: false,
         };
         let content = serde_json::to_string(&[&dlc]).unwrap();
         // expired: still good enough to recognise the releases
-        metadata_cache::put(&service.db, &dlc_names_key(1245620), "steam", &content, -1)
-            .await
-            .unwrap();
-        assert_eq!(service.known_dlc_names(1245620).await, [dlc]);
+        metadata_cache::put(
+            &service.db,
+            &dlcs_key(1245620, MetadataLanguage::English),
+            "steam",
+            &content,
+            -1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(service.known_dlcs(1245620).await, [dlc]);
     }
 
     #[tokio::test]

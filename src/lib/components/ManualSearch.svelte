@@ -262,7 +262,7 @@
                 <td class="max-w-[28rem] px-3 py-2">
                   <div class="truncate font-medium" title={release.title}>{release.title}</div>
                   <div class="mt-1 flex flex-wrap gap-1">
-                    {#if release.releaseType}
+                    {#if release.releaseType && !mayBeDlc(release)}
                       <span
                         class={[
                           'chip',
