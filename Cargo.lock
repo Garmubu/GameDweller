@@ -1840,6 +1840,7 @@ dependencies = [
 name = "gamedweller"
 version = "0.4.0"
 dependencies = [
+ "futures",
  "gd-clients",
  "gd-common",
  "gd-core",

@@ -10,6 +10,8 @@
     libraryApi,
     type LibraryQuery,
     type LibrarySort,
+    updatesApi,
+    type UpdateStatus,
   } from '$lib/api';
   import { onEvent } from '$lib/api/events';
   import Cover from '$lib/components/Cover.svelte';
@@ -23,6 +25,7 @@
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { appState } from '$lib/stores/settings.svelte';
+  import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { cardGrid } from '$lib/utils/cards';
   import { formatDateTime, releaseLabel } from '$lib/utils/format';
   import { readPreference, writePreference } from '$lib/utils/preferences';
@@ -48,7 +51,23 @@
   let error = $state<string | null>(null);
   let loadId = 0;
 
-  const filtered = $derived(query.status !== null || query.genre !== null || !!query.search);
+  /** Installed games that have an update. */
+  let updateCount = $state(0);
+  let updateStatus = $state<UpdateStatus>({ current: null, waiting: 0 });
+
+  const filtered = $derived(
+    query.status !== null || query.genre !== null || !!query.search || query.updatesOnly === true,
+  );
+  const checking = $derived(updateStatus.current !== null || updateStatus.waiting > 0);
+
+  async function checkUpdates() {
+    try {
+      const added = await updatesApi.checkAll();
+      notify('info', added > 0 ? t('update.checkStarted', { count: added }) : t('update.nothingToCheck'));
+    } catch (err) {
+      notifyError(err);
+    }
+  }
 
   async function load() {
     const id = ++loadId;
@@ -65,6 +84,7 @@
       games = list;
       genres = allGenres;
       total = all ? all.length : list.length;
+      updateCount = (all ?? list).filter((game) => game.install?.updateAvailable).length;
     } catch (err) {
       if (id === loadId) error = errorMessage(err);
     }
@@ -87,7 +107,13 @@
 
   onMount(() => {
     void load();
-    return onEvent('library-changed', () => void load());
+    void updatesApi.status().then((status) => (updateStatus = status)).catch(() => {});
+    const stopLibrary = onEvent('library-changed', () => void load());
+    const stopUpdates = onEvent('updates-changed', (status) => (updateStatus = status));
+    return () => {
+      stopLibrary();
+      stopUpdates();
+    };
   });
 </script>
 
@@ -97,6 +123,10 @@
     subtitle={games ? t('library.count', { count: total }) : undefined}
   >
     {#snippet actions()}
+      <button class="btn btn-sm" onclick={checkUpdates} disabled={checking} title={t('update.checkAllHelp')}>
+        {#if checking}<Spinner size={13} />{:else}<Icon name="refresh" size={14} />{/if}
+        {checking ? t('update.checking', { count: updateStatus.waiting + 1 }) : t('update.checkAll')}
+      </button>
       {#if view === 'grid'}<CardLayoutToggle />{/if}
       <div class="flex rounded-lg border border-line p-0.5" role="group" aria-label={t('library.view')}>
         <button
@@ -141,6 +171,15 @@
         <option value={status}>{t(`status.${status}`)}</option>
       {/each}
     </select>
+    {#if updateCount > 0 || query.updatesOnly}
+      <button
+        class={['btn', query.updatesOnly && 'border-accent text-accent-strong']}
+        aria-pressed={query.updatesOnly === true}
+        onclick={() => update({ updatesOnly: !query.updatesOnly })}
+      >
+        {t('update.filter', { count: updateCount })}
+      </button>
+    {/if}
     <select
       class="input w-auto"
       aria-label={t('library.genre')}

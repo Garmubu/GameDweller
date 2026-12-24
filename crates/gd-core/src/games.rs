@@ -121,6 +121,8 @@ pub struct InstallFlags {
     pub needs_executable: bool,
     /// Found by the analysis of the games folder: never tested by GameDweller.
     pub found_by_scan: bool,
+    /// A newer version was found, that the user did not leave aside.
+    pub update_available: bool,
 }
 
 /// A game of the library.
@@ -187,6 +189,7 @@ struct GameRow {
     install_origin: Option<String>,
     install_missing: Option<bool>,
     install_no_executable: Option<bool>,
+    update_available: bool,
     removal: Option<String>,
     added_at: i64,
     updated_at: i64,
@@ -212,6 +215,7 @@ impl From<GameRow> for Game {
                 missing: row.install_missing.unwrap_or(false),
                 needs_executable: row.install_no_executable.unwrap_or(false),
                 found_by_scan: origin == "scan",
+                update_available: row.update_available,
             }),
             removal: row
                 .removal
@@ -223,12 +227,23 @@ impl From<GameRow> for Game {
     }
 }
 
-const GAME_COLUMNS: &str = "id, steam_appid, igdb_id, title, slug, description, release_date, \
-     release_date_label, genres, images, status, status_detail, release_state, \
+/// Condition of the games that have an update to propose.
+macro_rules! has_update {
+    () => {
+        "EXISTS (SELECT 1 FROM game_updates u WHERE u.game_id = games.id AND u.ignored = 0)"
+    };
+}
+
+const GAME_COLUMNS: &str = concat!(
+    "id, steam_appid, igdb_id, title, slug, description, release_date, release_date_label, \
+     genres, images, status, status_detail, release_state, \
      (SELECT i.origin FROM installations i WHERE i.game_id = games.id) AS install_origin, \
      (SELECT i.missing FROM installations i WHERE i.game_id = games.id) AS install_missing, \
      (SELECT i.executable IS NULL FROM installations i WHERE i.game_id = games.id) \
-     AS install_no_executable, removal, added_at, updated_at";
+     AS install_no_executable, ",
+    has_update!(),
+    " AS update_available, removal, added_at, updated_at"
+);
 
 /// Data of a game to add to the library.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -266,6 +281,8 @@ pub struct LibraryQuery {
     pub status: Option<GameStatus>,
     pub genre: Option<String>,
     pub search: Option<String>,
+    /// Only the installed games that have an update.
+    pub updates_only: bool,
 }
 
 /// URL-friendly identifier derived from a title.
@@ -382,6 +399,10 @@ pub async fn list(db: &Database, query: &LibraryQuery) -> CoreResult<Vec<Game>> 
         QueryBuilder::new(format!("SELECT {GAME_COLUMNS} FROM games WHERE 1 = 1"));
     if let Some(status) = query.status {
         sql.push(" AND status = ").push_bind(status.as_str());
+    }
+    if query.updates_only {
+        sql.push(" AND EXISTS (SELECT 1 FROM installations i WHERE i.game_id = games.id) AND ")
+            .push(has_update!());
     }
     if let Some(genre) = query.genre.as_deref().filter(|g| !g.is_empty()) {
         sql.push(" AND EXISTS (SELECT 1 FROM json_each(games.genres) WHERE json_each.value = ")

@@ -22,6 +22,8 @@ export interface AppSettings {
   /** Search results that are password-protected archives are hidden. */
   hideProtectedReleases: boolean;
   crossSeed: CrossSeedSettings;
+  /** Search the updates of the installed games. */
+  checkGameUpdates: boolean;
 }
 
 /** Sharing the downloads on other trackers. */
@@ -110,6 +112,7 @@ export type ActivityKind =
   | 'uninstallation'
   | 'game_launched'
   | 'game_released'
+  | 'update_found'
   | 'library_scan'
   | 'indexer_changed'
   | 'settings_changed'
@@ -296,6 +299,8 @@ export interface InstallFlags {
   needsExecutable: boolean;
   /** Found by the analysis of the games folder: never tested. */
   foundByScan: boolean;
+  /** A newer version was found, that the user did not leave aside. */
+  updateAvailable: boolean;
 }
 
 /** `upcoming`: not released yet; `released`: released since it was added. */
@@ -309,6 +314,8 @@ export interface LibraryQuery {
   status: GameStatus | null;
   genre: string | null;
   search: string | null;
+  /** Only the installed games that have an update. */
+  updatesOnly?: boolean;
 }
 
 export interface IgdbStatus {
@@ -845,6 +852,47 @@ export interface InstallPreview {
   needsGame: boolean;
   /** Downloaded updates and DLC that can be applied again after the game. */
   then: { downloadId: number; title: string }[];
+}
+
+/** A release newer than the installed version. */
+export interface GameUpdate {
+  release: Release;
+  version: string | null;
+  build: string | null;
+  /** Several results announce this version. */
+  confirmed: boolean;
+  ignored: boolean;
+  foundAt: number;
+}
+
+/** Updates of an installed game. */
+export interface GameUpdates {
+  watched: boolean;
+  checkedAt: number | null;
+  /** The installed version is known and can be compared. */
+  comparable: boolean;
+  /** The newest version first. */
+  updates: GameUpdate[];
+}
+
+export interface UpdateCheck {
+  /** Newest version found; null when there is none. */
+  version: string | null;
+  /** Indexers that did not answer. */
+  unanswered: number;
+}
+
+export interface UpdateStatus {
+  /** Game whose updates are searched. */
+  current: number | null;
+  waiting: number;
+}
+
+/** What the automatic search of the updates represents. */
+export interface UpdatesOverview {
+  games: number;
+  indexers: number;
+  weeklyRequests: number;
 }
 
 /** What an installation does to the installed version of the game. */

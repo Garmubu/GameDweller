@@ -16,6 +16,7 @@
     const list: { key: string; style: string }[] = [];
     if (install.missing) list.push({ key: 'missing', style: 'bg-danger/15 text-danger' });
     if (install.needsExecutable) list.push({ key: 'needsExecutable', style: 'bg-warning/15 text-warning' });
+    if (install.updateAvailable) list.push({ key: 'update', style: 'bg-accent/15 text-accent-strong' });
     if (install.foundByScan) {
       list.push({ key: 'foundByScan', style: 'bg-info/15 text-info' });
       list.push({ key: 'untested', style: 'bg-warning/15 text-warning' });

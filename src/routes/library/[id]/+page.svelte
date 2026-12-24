@@ -38,6 +38,7 @@
   import Spinner from '$lib/components/Spinner.svelte';
   import CrossSeedCard from '$lib/components/games/CrossSeedCard.svelte';
   import InstallBadges from '$lib/components/games/InstallBadges.svelte';
+  import UpdatesCard from '$lib/components/games/UpdatesCard.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { installOf, isRunning } from '$lib/stores/installs.svelte';
@@ -46,7 +47,7 @@
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, releaseLabel } from '$lib/utils/format';
   import { installLabel } from '$lib/utils/installs';
-  import { isPartialRelease } from '$lib/utils/releases';
+  import { isPartialRelease, versionLabel } from '$lib/utils/releases';
   import { isCompleteTest } from '$lib/utils/testing';
 
   const gameId = $derived(Number(page.params.id));
@@ -196,7 +197,7 @@
   }
 
   function requestDownload(release: Release) {
-    if (release.riskFlags.length > 0 || isPartialRelease(release)) {
+    if (release.riskFlags.length > 0 || (isPartialRelease(release) && !installation)) {
       riskyRelease = release;
     } else {
       void sendRelease(release);
@@ -458,6 +459,16 @@
         </section>
       {/if}
 
+      {#if installation}
+        <UpdatesCard
+          {gameId}
+          installed={versionLabel(installation)}
+          downloaded={downloads.map((download) => download.releaseId)}
+          busy={sending !== null}
+          ondownload={requestDownload}
+        />
+      {/if}
+
       {#if downloads.length > 0}
         <section>
           <h2 class="label">{t('downloads.forGame')}</h2>
@@ -566,7 +577,7 @@
     oncancel={() => (riskyRelease = null)}
   >
     {#if riskyRelease}
-      {#if isPartialRelease(riskyRelease)}
+      {#if isPartialRelease(riskyRelease) && !installation}
         <p class="mb-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-sm text-warning">
           {t(`downloads.typeWarning.${riskyRelease.releaseType}`)}
         </p>

@@ -27,6 +27,12 @@ pub const DEFINITIONS_INDEXED: &str = "definitions-indexed";
 /// A game added before its release came out (payload: `{ id, title }`).
 pub const GAME_RELEASED: &str = "game-released";
 
+/// A newer version of an installed game was found (payload: `{ id, title, version }`).
+pub const UPDATE_FOUND: &str = "update-found";
+
+/// Progress of the search of the updates. Payload: [`crate::updates::UpdateStatus`].
+pub const UPDATES_CHANGED: &str = "updates-changed";
+
 /// The analysis of the games folder started or finished (payload: the report).
 pub const SCAN_CHANGED: &str = "scan-changed";
 

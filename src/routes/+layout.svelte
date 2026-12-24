@@ -63,6 +63,15 @@
         },
       });
     });
+    const unlistenUpdates = onEvent('update-found', ({ id, title, version }) => {
+      notify('info', t('update.found', { title, version }), {
+        durationMs: 0,
+        action: {
+          label: t('update.show'),
+          run: () => void goto(resolve('/library/[id]', { id: String(id) })),
+        },
+      });
+    });
     const unlisten = onEvent('downloads-changed', (list) => {
       if (list) {
         countActive(list);
@@ -94,6 +103,7 @@
     return () => {
       unlisten();
       unlistenReleased();
+      unlistenUpdates();
       stopTracking();
       stopTests();
     };

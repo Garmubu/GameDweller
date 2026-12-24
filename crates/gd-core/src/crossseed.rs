@@ -1,11 +1,7 @@
 //! Cross-seed: a game already downloaded is also shared on other trackers, from the files
-//! already there. This holds the strict comparison of two torrents, the pace of the requests
-//! to the trackers, and the records of what was added and searched. Ported from cinearr; the
-//! idea is that of cross-seed (github.com/cross-seed/cross-seed, Apache-2.0), without its
+//! already there. This holds the strict comparison of two torrents and the records of what was
+//! added and searched. Ported from cinearr; the idea is that of cross-seed (github.com/cross-seed/cross-seed, Apache-2.0), without its
 //! code: only torrents with exactly the same files are shared, never a partial match.
-
-use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -13,8 +9,6 @@ use crate::db::Database;
 use crate::error::CoreResult;
 use crate::time::now_ms;
 
-/// Pause between two requests of the cross-seed to the same indexer.
-pub const REQUEST_SPACING: Duration = Duration::from_secs(10);
 /// A torrent is not searched again on an indexer before this long, except when asked.
 pub const SEARCH_AGAIN_MS: i64 = 30 * 24 * 3600 * 1000;
 /// Downloads of the past searched each day, at most.
@@ -142,21 +136,6 @@ pub fn links(source: &[SharedFile], candidate: &[SharedFile]) -> Vec<(String, St
             (file.path.clone(), ours)
         })
         .collect()
-}
-
-/// Spaces the requests to each indexer.
-#[derive(Debug, Default)]
-pub struct Limiter {
-    next: HashMap<i64, Instant>,
-}
-
-impl Limiter {
-    /// Books the next request to an indexer and returns how long to wait before making it.
-    pub fn book(&mut self, indexer_id: i64, now: Instant, spacing: Duration) -> Duration {
-        let at = self.next.get(&indexer_id).map_or(now, |at| (*at).max(now));
-        self.next.insert(indexer_id, at + spacing);
-        at - now
-    }
 }
 
 /// A cross-seed added to the torrent client.

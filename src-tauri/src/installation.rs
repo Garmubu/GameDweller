@@ -16,6 +16,7 @@ use gd_core::installations::{self, Installation, NewInstallation, VersionSource}
 use gd_core::releases::{self, Release};
 use gd_core::security_reports::{self, KIND_SANDBOX, KIND_STATIC, VERDICT_RUNNING};
 use gd_core::settings::AfterInstall;
+use gd_core::updates;
 use gd_core::version::{GameVersion, Relation};
 use gd_install::backup::Backup;
 use gd_install::uninstall::size_of;
@@ -926,6 +927,7 @@ async fn record(
         )
         .await?;
     }
+    updates::prune(&state.db, game_id).await?;
     let installation = installation_of(state, game_id).await?;
     if let Err(error) = crate::backups::settle(state, &installation).await {
         // finished at the next start

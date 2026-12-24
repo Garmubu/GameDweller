@@ -4,6 +4,7 @@
 //! and relays events to the interface. Business logic lives in the `crates/` workspace.
 
 mod analysis;
+mod background;
 mod backups;
 mod commands;
 mod crossseed;
@@ -19,10 +20,12 @@ mod protection;
 mod removal;
 mod sandbox;
 mod scan;
+mod searching;
 mod state;
 mod testing;
 mod torrent;
 mod uninstall;
+mod updates;
 mod workers;
 
 use tauri::Manager;
@@ -166,6 +169,13 @@ pub fn run() {
             commands::testing::test_cancel,
             commands::testing::test_finish_now,
             commands::testing::tests_status,
+            commands::updates::updates_for_game,
+            commands::updates::updates_check,
+            commands::updates::updates_check_all,
+            commands::updates::updates_status,
+            commands::updates::updates_set_ignored,
+            commands::updates::updates_set_watched,
+            commands::updates::updates_overview,
         ]);
 
     match builder.build(tauri::generate_context!()) {

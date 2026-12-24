@@ -2,6 +2,7 @@
 
 pub mod downloads;
 pub mod releases;
+pub mod updates;
 
 use tauri::AppHandle;
 
@@ -9,6 +10,7 @@ use tauri::AppHandle;
 pub fn start(app: &AppHandle) {
     downloads::spawn(app.clone());
     releases::spawn(app.clone());
+    updates::spawn(app.clone());
     crate::torrent::spawn_builtin(app.clone());
     crate::crossseed::spawn(app.clone());
 }

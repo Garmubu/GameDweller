@@ -229,7 +229,9 @@
       "no_backup": "The previous version of this game is not kept any more.",
       "no_backup_folder": "The previous version cannot be kept beside this game.",
       "outside_game": "Choose a folder inside the folder of the game.",
-      "confirm_version": "This update does not suit the installed version: confirm it."
+      "confirm_version": "This update does not suit the installed version: confirm it.",
+      "no_version": "The installed version is not known: write it on the page of the game.",
+      "no_answer": "No indexer answered: the updates could not be searched."
     }
   },
   "settings": {
@@ -1106,7 +1108,8 @@
       "game_released": "Release",
       "library_scan": "Folder analysis",
       "uninstallation": "Uninstallation",
-      "cross_seed": "Cross-seed"
+      "cross_seed": "Cross-seed",
+      "update_found": "Update"
     },
     "message": {
       "game_added": "{title} added to the library",
@@ -1149,7 +1152,8 @@
       "installation_rolled_back": "{title} back to its previous version {version}",
       "installation_interrupted": "Update of {title} interrupted: previous version put back",
       "installation_carriedOver": "{count, plural, one {# saved game taken over} other {# saved games taken over}} ({files}).",
-      "installation_notApplied": "{count, plural, one {# file not applied} other {# files not applied}} ({files}): the decision is yours."
+      "installation_notApplied": "{count, plural, one {# file not applied} other {# files not applied}} ({files}): the decision is yours.",
+      "update_found": "{title}: version {version} found"
     }
   },
   "catalog": {
@@ -1237,7 +1241,8 @@
       "missing": "Missing from the disk",
       "needsExecutable": "Executable to choose",
       "foundByScan": "Found by the analysis",
-      "untested": "Not tested"
+      "untested": "Not tested",
+      "update": "Update"
     },
     "foundByScanHint": "This game was found in the games folder: GameDweller neither downloaded nor tested it."
   },
@@ -1415,6 +1420,33 @@
     "deleteBackupsTitle": "Delete the previous versions?",
     "deleteBackupsMessage": "You will not be able to go back any more. The installed games do not change.",
     "backupsDeleted": "{size} freed.",
-    "destinationNone": "Destination folder: to choose in the game"
+    "destinationNone": "Destination folder: to choose in the game",
+    "section": "Updates",
+    "found": "{title}: version {version} is available.",
+    "show": "Show",
+    "checkAll": "Check all updates",
+    "checkAllHelp": "The installed games whose version is known are searched one by one, sparing the indexers.",
+    "checking": "{count, plural, one {Checking: # game left} other {Checking: # games left}}",
+    "checkStarted": "{count, plural, one {# game to check} other {# games to check}}.",
+    "nothingToCheck": "No game to check: their version must be known.",
+    "filter": "{count, plural, =0 {Updates} one {# update} other {# updates}}",
+    "watch": "Watch this game",
+    "checkNow": "Check now",
+    "versionNeeded": "Enter the installed version so that updates are searched.",
+    "summary": "Version {installed} installed · {version} available",
+    "none": "No update found.",
+    "noneUnanswered": "No update found. {count, plural, one {# indexer did not answer} other {# indexers did not answer}}.",
+    "toConfirm": "To confirm",
+    "toConfirmHelp": "Only one result announces this version: its number may be wrong.",
+    "ignore": "Ignore this version",
+    "upToDate": "No update found (checked on {date}).",
+    "notChecked": "Not checked yet.",
+    "downloaded": "Already downloaded",
+    "showAll": "{count, plural, one {Show # other release} other {Show # other releases}}",
+    "ignoredVersions": "Ignored versions:",
+    "restore": "Propose again",
+    "auto": "Search the updates of the installed games",
+    "autoHelp": "Each game is checked once a week. GameDweller tells you and downloads nothing.",
+    "autoRequests": "With {games, plural, one {# game} other {# games}} and {indexers, plural, one {# indexer} other {# indexers}}: about {requests} requests a week."
   }
 }
