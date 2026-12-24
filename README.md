@@ -41,6 +41,11 @@ Download → Test → Install** — with a strong focus on safety:
 6. **Install** the game if you decide to, then **play** it from your library with play-time
    tracking.
 
+Once a game is installed, GameDweller **looks for its updates and DLC** on your indexers and tells
+you when a newer version exists. It installs the release you choose over the game, after the same
+checks and the same isolated test, and keeps the previous version for 14 days so that you can go
+back.
+
 Optionally, **cross-seed** shares a downloaded release on your other trackers too, without
 downloading it again (off by default; check the rules of your trackers first).
 
@@ -144,8 +149,8 @@ commands and the rules; Claude Code, Gemini CLI and GitHub Copilot read the same
 
 ## Roadmap
 
-Not part of 0.1: Discord Rich Presence, detection of updates and DLC on indexers, a default
-firewall rule for games, emulation support, Windows code signing.
+Not done yet: Discord Rich Presence, a default firewall rule for games, emulation support,
+Windows code signing.
 
 ## License
 

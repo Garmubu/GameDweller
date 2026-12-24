@@ -13,6 +13,22 @@ pub fn installed_version(folder: &Path) -> Option<String> {
         .and_then(|text| clean_version(&text))
 }
 
+/// Names of the DLC of a GOG game installed in `folder`: each installer leaves a
+/// `goggame-<id>.info` file, whose root game is another product for a DLC.
+pub fn installed_dlcs(folder: &Path) -> Vec<String> {
+    game_ids(folder)
+        .iter()
+        .filter_map(|id| {
+            let text = fs::read(folder.join(format!("goggame-{id}.info"))).ok()?;
+            let info: serde_json::Value = serde_json::from_slice(&text).ok()?;
+            let root = info["rootGameId"].as_str()?;
+            (root != id)
+                .then(|| info["name"].as_str().map(str::to_owned))
+                .flatten()
+        })
+        .collect()
+}
+
 /// Identifiers of the `goggame-<id>.info` files: the game, and its DLC.
 fn game_ids(folder: &Path) -> Vec<String> {
     let mut ids: Vec<String> = fs::read_dir(folder)
@@ -79,6 +95,15 @@ mod tests {
             fs::write(dir.join(name), b"{}").unwrap();
         }
         assert_eq!(game_ids(&dir), ["1207658924"]);
+        assert!(installed_dlcs(&dir).is_empty());
+        for (id, name) in [
+            ("1207658924", "Hades"),
+            ("1207658925", "Hades: Blood Price"),
+        ] {
+            let info = format!(r#"{{"gameId":"{id}","rootGameId":"1207658924","name":"{name}"}}"#);
+            fs::write(dir.join(format!("goggame-{id}.info")), info).unwrap();
+        }
+        assert_eq!(installed_dlcs(&dir), ["Hades: Blood Price"]);
         assert_eq!(installed_version(&dir), None);
         fs::remove_dir_all(&dir).unwrap();
         assert!(game_ids(&dir).is_empty());

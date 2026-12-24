@@ -591,7 +591,8 @@
     "downloadAnyway": "Scarica comunque",
     "typeWarning": {
       "update_only": "Questa release contiene solo un aggiornamento: serve il gioco base.",
-      "dlc_only": "Questa release contiene solo un DLC: serve il gioco base."
+      "dlc_only": "Questa release contiene solo un DLC: serve il gioco base.",
+      "unsure": "Questa release porta il nome di un DLC. Forse non contiene il gioco base."
     },
     "rank": "posizione {rank}",
     "details": "Dettagli",
@@ -1448,5 +1449,27 @@
     "auto": "Cerca gli aggiornamenti dei giochi installati",
     "autoHelp": "Ogni gioco viene controllato una volta alla settimana. GameDweller ti avvisa e non scarica nulla.",
     "autoRequests": "Con {games, plural, one {# gioco} other {# giochi}} e {indexers, plural, one {# indexer} other {# indexer}}: circa {requests} richieste alla settimana."
+  },
+  "dlc": {
+    "section": "DLC",
+    "announced": "La release installata annuncia DLC inclusi, senza dire quali.",
+    "state": {
+      "installed": "Installato",
+      "included": "Incluso",
+      "missing": "Non installato"
+    },
+    "includedHelp": "In base al nome, la release installata contiene questo DLC.",
+    "mark": "Segna come installato",
+    "markHelp": "Per un DLC già presente nel gioco. Non viene installato nulla.",
+    "unmark": "Rimuovi il segno",
+    "unmarkHelp": "Hai segnato questo DLC come installato.",
+    "search": "Cerca",
+    "showAll": "{count, plural, one {Mostra # altro DLC} other {Mostra altri # DLC}}",
+    "others": "{count, plural, one {# altro DLC è disponibile su Steam} other {Altri # DLC sono disponibili su Steam}}.",
+    "leave": "Torna alle release del gioco",
+    "unsure": "DLC, con o senza il gioco",
+    "unsureHelp": "Né il nome né la dimensione dicono se il gioco è compreso.",
+    "withGame": "Gioco con DLC",
+    "undecided": "Questa release porta il nome di un DLC, ma forse contiene anche il gioco. Indica che cosa contiene."
   }
 }

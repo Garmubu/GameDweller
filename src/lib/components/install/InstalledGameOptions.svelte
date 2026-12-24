@@ -52,12 +52,15 @@
 
 <fieldset class="space-y-2">
   <legend class="label">{t('update.scope')}</legend>
+  {#if installed.undecided}
+    <p class="rounded-lg bg-warning/10 px-3 py-2 text-warning">{t('dlc.undecided')}</p>
+  {/if}
   {#each [true, false] as over (over)}
     <label class="flex items-start gap-2">
       <input
         type="radio"
         name="install-scope"
-        checked={installed.overGame === over}
+        checked={!installed.undecided && installed.overGame === over}
         onchange={() => onscope(over)}
         class="mt-1"
       />
@@ -69,49 +72,51 @@
   {/each}
 </fieldset>
 
-<p>
-  {t('update.versions', {
-    installed: installed.version ?? unknown,
-    release: installed.releaseVersion ?? unknown,
-  })}
-</p>
+{#if !installed.undecided}
+  <p>
+    {t('update.versions', {
+      installed: installed.version ?? unknown,
+      release: installed.releaseVersion ?? unknown,
+    })}
+  </p>
 
-{#if needsVersionConfirmation(installed)}
-  <div class="rounded-lg bg-warning/10 px-3 py-2 text-warning">
-    {#if installed.wrongBase}
-      <p>{t('update.wrongBase', { needed: installed.wrongBase, installed: installed.version ?? unknown })}</p>
-    {:else}
-      <p>{t('update.notNewer')}</p>
-    {/if}
-    <label class="mt-2 flex items-center gap-2">
-      <input type="checkbox" bind:checked={confirmVersion} />
-      {t('update.confirmVersion')}
-    </label>
-  </div>
-{:else if installed.overGame && installed.relation === 'unknown'}
-  <p class="rounded-lg bg-elevated px-3 py-2 text-muted">{t('update.unknownVersion')}</p>
-{/if}
-
-{#if installed.overGame}
-  {#if installed.files !== null}
-    <p class="text-muted">{t('update.files', { count: installed.files, replaced: installed.replaced })}</p>
-  {/if}
-  {#if placesFiles}
-    <div class="flex min-w-0 items-center gap-2 text-muted">
-      <span class="min-w-0 truncate" title={destination}>{destinationText}</span>
-      <button class="btn btn-sm shrink-0" onclick={chooseFolder}>
-        <Icon name="folder" size={14} />
-        {t('update.chooseDestination')}
-      </button>
-    </div>
-  {/if}
-  {#if installed.mayCopy}
-    <div class={['rounded-lg px-3 py-2', installed.roomForCopy ? 'bg-elevated text-muted' : 'bg-warning/10 text-warning']}>
-      <p>{t(installed.roomForCopy ? 'update.copy' : 'update.noRoomForCopy', { size })}</p>
+  {#if needsVersionConfirmation(installed)}
+    <div class="rounded-lg bg-warning/10 px-3 py-2 text-warning">
+      {#if installed.wrongBase}
+        <p>{t('update.wrongBase', { needed: installed.wrongBase, installed: installed.version ?? unknown })}</p>
+      {:else}
+        <p>{t('update.notNewer')}</p>
+      {/if}
       <label class="mt-2 flex items-center gap-2">
-        <input type="checkbox" bind:checked={withoutCopy} />
-        {t('update.withoutCopy')}
+        <input type="checkbox" bind:checked={confirmVersion} />
+        {t('update.confirmVersion')}
       </label>
     </div>
+  {:else if installed.overGame && installed.relation === 'unknown'}
+    <p class="rounded-lg bg-elevated px-3 py-2 text-muted">{t('update.unknownVersion')}</p>
+  {/if}
+
+  {#if installed.overGame}
+    {#if installed.files !== null}
+      <p class="text-muted">{t('update.files', { count: installed.files, replaced: installed.replaced })}</p>
+    {/if}
+    {#if placesFiles}
+      <div class="flex min-w-0 items-center gap-2 text-muted">
+        <span class="min-w-0 truncate" title={destination}>{destinationText}</span>
+        <button class="btn btn-sm shrink-0" onclick={chooseFolder}>
+          <Icon name="folder" size={14} />
+          {t('update.chooseDestination')}
+        </button>
+      </div>
+    {/if}
+    {#if installed.mayCopy}
+      <div class={['rounded-lg px-3 py-2', installed.roomForCopy ? 'bg-elevated text-muted' : 'bg-warning/10 text-warning']}>
+        <p>{t(installed.roomForCopy ? 'update.copy' : 'update.noRoomForCopy', { size })}</p>
+        <label class="mt-2 flex items-center gap-2">
+          <input type="checkbox" bind:checked={withoutCopy} />
+          {t('update.withoutCopy')}
+        </label>
+      </div>
+    {/if}
   {/if}
 {/if}

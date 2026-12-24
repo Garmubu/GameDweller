@@ -236,6 +236,26 @@ export interface DlcInfo {
   title: string;
   releaseDateLabel: string | null;
   header: string | null;
+  /** Soundtrack, artbook…: nothing that the game uses. */
+  extra: boolean;
+}
+
+/** `included`: held by the installed release, according to its name. */
+export type DlcState = 'installed' | 'included' | 'missing';
+
+export interface GameDlc extends DlcInfo {
+  state: DlcState;
+  /** Marked as installed by the user. */
+  marked: boolean;
+}
+
+/** DLC of a game of the library. */
+export interface GameDlcs {
+  dlcs: GameDlc[];
+  /** DLC of the store that are not listed. */
+  others: number;
+  /** An installed release says that it includes DLC, without naming them. */
+  announced: boolean;
 }
 
 export interface Game {
@@ -460,6 +480,11 @@ export interface ParsedRelease {
   releaseType: ReleaseType;
   group: string | null;
   dlcIncluded: boolean;
+  /**
+   * DLC of the game the release is named after. `unsure`: nothing says whether the game is
+   * there too. Absent from the releases found before 0.5.0.
+   */
+  dlc?: { appid: number; title: string; content: 'only' | 'with_game' | 'unsure' } | null;
 }
 
 export interface Release {
@@ -901,6 +926,8 @@ export interface InstalledPreview {
   overGame: boolean;
   /** The name of the release says that it is an update or a DLC. */
   partial: boolean;
+  /** Named after a DLC, the release may also hold the game: the user must tell. */
+  undecided: boolean;
   version: string | null;
   releaseVersion: string | null;
   /** The release compared with the installed version. */
@@ -951,7 +978,7 @@ export interface Installation {
   versionSource: 'release' | 'gog' | 'user' | null;
 }
 
-export type ComponentKind = 'base' | 'update' | 'dlc';
+type ComponentKind = 'base' | 'update' | 'dlc';
 
 /** A content installed for a game. */
 export interface InstalledComponent {

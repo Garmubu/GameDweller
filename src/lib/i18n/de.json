@@ -591,7 +591,8 @@
     "downloadAnyway": "Trotzdem herunterladen",
     "typeWarning": {
       "update_only": "Dieses Release enthält nur ein Update: Das Hauptspiel wird benötigt.",
-      "dlc_only": "Dieses Release enthält nur einen DLC: Das Hauptspiel wird benötigt."
+      "dlc_only": "Dieses Release enthält nur einen DLC: Das Hauptspiel wird benötigt.",
+      "unsure": "Dieses Release ist nach einem DLC benannt. Vielleicht enthält es das Grundspiel nicht."
     },
     "rank": "Platz {rank}",
     "details": "Details",
@@ -1448,5 +1449,27 @@
     "auto": "Nach Updates der installierten Spiele suchen",
     "autoHelp": "Jedes Spiel wird einmal pro Woche geprüft. GameDweller benachrichtigt dich und lädt nichts herunter.",
     "autoRequests": "Mit {games, plural, one {# Spiel} other {# Spielen}} und {indexers, plural, one {# Indexer} other {# Indexern}}: etwa {requests} Anfragen pro Woche."
+  },
+  "dlc": {
+    "section": "DLC",
+    "announced": "Das installierte Release kündigt enthaltene DLC an, ohne sie zu nennen.",
+    "state": {
+      "installed": "Installiert",
+      "included": "Enthalten",
+      "missing": "Nicht installiert"
+    },
+    "includedHelp": "Laut seinem Namen enthält das installierte Release diesen DLC.",
+    "mark": "Als installiert markieren",
+    "markHelp": "Für einen DLC, der bereits im Spiel ist. Es wird nichts installiert.",
+    "unmark": "Markierung entfernen",
+    "unmarkHelp": "Du hast diesen DLC als installiert markiert.",
+    "search": "Suchen",
+    "showAll": "{count, plural, one {# weiteren DLC anzeigen} other {# weitere DLC anzeigen}}",
+    "others": "{count, plural, one {# weiterer DLC ist auf Steam verfügbar} other {# weitere DLC sind auf Steam verfügbar}}.",
+    "leave": "Zurück zu den Releases des Spiels",
+    "unsure": "DLC, mit oder ohne Spiel",
+    "unsureHelp": "Weder der Name noch die Größe sagt, ob das Spiel enthalten ist.",
+    "withGame": "Spiel mit DLC",
+    "undecided": "Dieses Release ist nach einem DLC benannt, enthält aber vielleicht auch das Spiel. Gib an, was es enthält."
   }
 }

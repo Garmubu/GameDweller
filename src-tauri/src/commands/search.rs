@@ -4,7 +4,9 @@ use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::games::{self, GameStatus, ReleaseState};
 use gd_core::indexers;
 use gd_core::releases::{self, Release};
+use gd_indexers::dlc::Dlc;
 use gd_indexers::search::{self, IndexerOutcome};
+use gd_metadata::{GameSource, MetadataLanguage};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{Emitter, State};
@@ -25,11 +27,13 @@ pub struct ReleaseSearchResponse {
     pub indexers: Vec<IndexerOutcome>,
 }
 
-/// Manual search: queries every enabled indexer and analyses the results.
+/// Manual search of a game, or of one of its DLC: queries every enabled indexer and analyses
+/// the results.
 #[tauri::command]
 pub async fn search_releases(
     state: State<'_, AppState>,
     game_id: i64,
+    dlc_appid: Option<i64>,
 ) -> CommandResult<ReleaseSearchResponse> {
     let game = games::get(&state.db, game_id).await?;
     if game.release_state == Some(ReleaseState::Upcoming) {
@@ -54,7 +58,22 @@ pub async fn search_releases(
     }
 
     let (targets, unavailable) = searching::targets(&state, &enabled).await;
-    let queries = search::search_queries(&game.title);
+    let dlc = match dlc_appid {
+        Some(appid) => {
+            let source = GameSource::Steam;
+            let language = MetadataLanguage::English;
+            let details = state.metadata.details(source, appid, language).await?;
+            Some(Dlc {
+                appid,
+                title: details.title,
+            })
+        }
+        None => None,
+    };
+    let queries = match &dlc {
+        Some(dlc) => search::dlc_queries(&game.title, &dlc.title),
+        None => search::search_queries(&game.title),
+    };
     let query = queries
         .first()
         .and_then(|group| group.first())
@@ -62,24 +81,35 @@ pub async fn search_releases(
         .unwrap_or_default();
     // the user waits: the cross-seed searches let this one go first
     let _first = state.background.user_search();
-    let (found, mut outcomes) = search::search_all(
-        &state.http,
-        &targets,
-        &queries,
-        INDEXER_TIMEOUT,
-        &state.backoff,
-    )
-    .await;
+    let ((found, mut outcomes), mut dlcs) = tokio::join!(
+        search::search_all(
+            &state.http,
+            &targets,
+            &queries,
+            INDEXER_TIMEOUT,
+            &state.backoff,
+        ),
+        searching::dlcs_of(&state, &game),
+    );
     outcomes.extend(unavailable);
 
-    let new_releases = searching::analyse(&state, &Subject::game(&game), &enabled, found).await?;
+    let title = dlc
+        .as_ref()
+        .map_or_else(|| game.title.clone(), |dlc| dlc.title.clone());
+    if let Some(dlc) = dlc
+        && !dlcs.iter().any(|known| known.appid == dlc.appid)
+    {
+        dlcs.push(dlc);
+    }
+    let subject = Subject::read(&state, &game, dlcs).await?;
+    let new_releases = searching::analyse(&state, &subject, &enabled, found).await?;
     let releases = releases::save_search_results(&state.db, game_id, &new_releases).await?;
     let failed = outcomes.iter().filter(|o| o.status != "ok").count();
     activity::record_quietly(
         &state.db,
         NewActivity::new(
             ActivityKind::Search,
-            format!("Search for {}: {} results", game.title, releases.len()),
+            format!("Search for {title}: {} results", releases.len()),
         )
         .game(game_id)
         .level(if failed > 0 && releases.is_empty() {
@@ -88,7 +118,7 @@ pub async fn search_releases(
             ActivityLevel::Info
         })
         .data(json!({
-            "title": game.title,
+            "title": title,
             "query": query,
             "count": releases.len(),
             "indexers": outcomes.len(),

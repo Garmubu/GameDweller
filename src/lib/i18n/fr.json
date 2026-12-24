@@ -591,7 +591,8 @@
     "downloadAnyway": "Télécharger quand même",
     "typeWarning": {
       "update_only": "Cette release ne contient qu'une mise à jour : le jeu de base est nécessaire.",
-      "dlc_only": "Cette release ne contient qu'un DLC : le jeu de base est nécessaire."
+      "dlc_only": "Cette release ne contient qu'un DLC : le jeu de base est nécessaire.",
+      "unsure": "Cette release porte le nom d'un DLC. Elle ne contient peut-être pas le jeu de base."
     },
     "rank": "rang {rank}",
     "details": "Détails",
@@ -1448,5 +1449,27 @@
     "auto": "Chercher les mises à jour des jeux installés",
     "autoHelp": "Chaque jeu est vérifié une fois par semaine. GameDweller vous prévient et ne télécharge rien.",
     "autoRequests": "Avec {games, plural, one {# jeu} other {# jeux}} et {indexers, plural, one {# indexeur} other {# indexeurs}} : environ {requests} requêtes par semaine."
+  },
+  "dlc": {
+    "section": "DLC",
+    "announced": "La release installée annonce des DLC inclus, sans préciser lesquels.",
+    "state": {
+      "installed": "Installé",
+      "included": "Inclus",
+      "missing": "Non installé"
+    },
+    "includedHelp": "D'après son nom, la release installée contient ce DLC.",
+    "mark": "Marquer comme installé",
+    "markHelp": "À utiliser si le DLC est déjà dans le jeu. Rien n'est installé.",
+    "unmark": "Retirer la marque",
+    "unmarkHelp": "Vous avez marqué ce DLC comme installé.",
+    "search": "Chercher",
+    "showAll": "{count, plural, one {Afficher # autre DLC} other {Afficher # autres DLC}}",
+    "others": "{count, plural, one {# autre DLC est disponible sur Steam} other {# autres DLC sont disponibles sur Steam}}.",
+    "leave": "Revenir aux releases du jeu",
+    "unsure": "DLC, avec ou sans le jeu",
+    "unsureHelp": "Ni le nom ni la taille n'indiquent si le jeu est compris.",
+    "withGame": "Jeu avec DLC",
+    "undecided": "Cette release porte le nom d'un DLC, mais elle contient peut-être aussi le jeu. Indiquez ce qu'elle contient."
   }
 }

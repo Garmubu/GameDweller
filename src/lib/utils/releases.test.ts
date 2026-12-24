@@ -7,6 +7,8 @@ import {
   isLowRelevance,
   isPartialRelease,
   isProtected,
+  isUnrelated,
+  mayBeDlc,
   releaseVersion,
   riskLevel,
   sortReleases,
@@ -49,17 +51,17 @@ describe('compareVersions', () => {
   });
 });
 
-describe('releaseVersion', () => {
-  const parsed = {
-    title: 'Game',
-    version: null,
-    build: null,
-    languages: [],
-    releaseType: 'update_only' as const,
-    group: null,
-    dlcIncluded: false,
-  };
+const parsed = {
+  title: 'Game',
+  version: null,
+  build: null,
+  languages: [],
+  releaseType: 'update_only' as const,
+  group: null,
+  dlcIncluded: false,
+};
 
+describe('releaseVersion', () => {
   it('tells where an update starts from, or its number', () => {
     expect(releaseVersion(release({ version: '1.3', parsed: { ...parsed, fromVersion: '1.2' } }))).toBe('1.2 → 1.3');
     expect(releaseVersion(release({ parsed: { ...parsed, updateNumber: 3 } }))).toBe('#3');
@@ -147,5 +149,24 @@ describe('isPartialRelease', () => {
     expect(isPartialRelease(release({ releaseType: 'update_only' }))).toBe(true);
     expect(isPartialRelease(release({ releaseType: 'dlc_only' }))).toBe(true);
     expect(isPartialRelease(release({}))).toBe(false);
+  });
+});
+
+describe('releases of a DLC', () => {
+  const named = (content: 'only' | 'with_game' | 'unsure') =>
+    release({ relevance: 0.9, parsed: { ...parsed, dlc: { appid: 5, title: 'Game: More', content } } });
+
+  it('are the results of the search of the DLC, and also belong to the game', () => {
+    expect(isUnrelated(named('only'), 5)).toBe(false);
+    expect(isUnrelated(named('only'), 6)).toBe(true);
+    expect(isUnrelated(named('only'), null)).toBe(false);
+    expect(isUnrelated(release({ relevance: 1 }), 5)).toBe(true);
+    expect(isUnrelated(release({ relevance: 0.3 }), null)).toBe(true);
+  });
+
+  it('are doubtful when nothing says whether the game is there', () => {
+    expect(mayBeDlc(named('unsure'))).toBe(true);
+    expect(mayBeDlc(named('with_game'))).toBe(false);
+    expect(mayBeDlc(release({}))).toBe(false);
   });
 });

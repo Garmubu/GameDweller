@@ -62,6 +62,7 @@
   const blocked = $derived(
     !preview ||
       preview.kind === null ||
+      (preview.installed?.undecided ?? false) ||
       (needsVersionConfirmation(preview.installed) && !confirmVersion) ||
       preview.check.passwordRequired ||
       preview.check.testRequired ||

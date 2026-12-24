@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, type Snippet, untrack } from 'svelte';
 
   import { resolve } from '$app/paths';
-  import { type IndexerOutcome, type Release, searchApi, toApiError } from '$lib/api';
+  import { type DlcInfo, type IndexerOutcome, type Release, searchApi, toApiError } from '$lib/api';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettings } from '$lib/stores/settings.svelte';
   import { notifyError } from '$lib/stores/toasts.svelte';
   import { formatAge, formatBytes } from '$lib/utils/format';
   import { translateError } from '$lib/utils/errors';
   import {
-    isLowRelevance,
     isPartialRelease,
     isProtected,
+    isUnrelated,
+    mayBeDlc,
     type ReleaseSortKey,
     releaseVersion,
     sortReleases,
@@ -25,12 +26,14 @@
 
   interface Props {
     gameId: number;
+    /** DLC searched instead of the game: its search starts when it is set. */
+    dlc?: DlcInfo | null;
     /** Action cell of each row (download button…). */
     actions?: Snippet<[Release]>;
     onsearched?: () => void;
   }
 
-  let { gameId, actions, onsearched }: Props = $props();
+  let { gameId, dlc = $bindable(null), actions, onsearched }: Props = $props();
 
   let releases = $state<Release[]>([]);
   let outcomes = $state<IndexerOutcome[]>([]);
@@ -41,12 +44,13 @@
   let sortKey = $state<ReleaseSortKey>('seeders');
   let descending = $state(true);
 
-  const unrelatedCount = $derived(releases.filter(isLowRelevance).length);
+  const unrelated = $derived((release: Release) => isUnrelated(release, dlc?.appid ?? null));
+  const unrelatedCount = $derived(releases.filter(unrelated).length);
   const protectedCount = $derived(releases.filter(isProtected).length);
   const hideProtected = $derived(appState.settings.hideProtectedReleases);
   const visible = $derived(
     sortReleases(
-      releases.filter((r) => (showUnrelated || !isLowRelevance(r)) && !(hideProtected && isProtected(r))),
+      releases.filter((r) => (showUnrelated || !unrelated(r)) && !(hideProtected && isProtected(r))),
       sortKey,
       descending,
     ),
@@ -78,36 +82,70 @@
     }
   }
 
+  /** Number of the last search: the answer of an older one is left. */
+  let lastSearch = 0;
+
   async function search() {
+    const id = ++lastSearch;
     searching = true;
     error = null;
     try {
-      const response = await searchApi.search(gameId);
+      const response = await searchApi.search(gameId, dlc?.appid);
+      if (id !== lastSearch) return;
       releases = response.releases;
       outcomes = response.indexers;
       query = response.query;
       onsearched?.();
     } catch (err) {
+      if (id !== lastSearch) return;
       const apiError = toApiError(err);
       error = { code: apiError.code, message: apiError.message };
     } finally {
-      searching = false;
+      if (id === lastSearch) searching = false;
     }
   }
 
-  onMount(async () => {
+  async function loadPrevious() {
     try {
       releases = await searchApi.previous(gameId);
     } catch {
       releases = [];
     }
+  }
+
+  $effect(() => {
+    // the results of the previous search are not those of the DLC
+    if (dlc) {
+      untrack(() => {
+        releases = [];
+        outcomes = [];
+        query = null;
+        void search();
+      });
+    }
   });
+
+  /** Back to the releases of the game. */
+  function leaveDlc() {
+    lastSearch += 1;
+    searching = false;
+    dlc = null;
+    outcomes = [];
+    query = null;
+    error = null;
+    void loadPrevious();
+  }
+
+  onMount(loadPrevious);
 </script>
 
 <section class="card overflow-hidden">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
     <div>
       <h2 class="text-base font-semibold">{t('search.title')}</h2>
+      {#if dlc}
+        <button class="chip mt-1.5 hover:text-fg" title={t('dlc.leave')} onclick={leaveDlc}>{dlc.title} ×</button>
+      {/if}
       {#if query}
         <p class="mt-0.5 text-xs text-muted">{t('search.query', { query })}</p>
       {/if}
@@ -220,7 +258,7 @@
           </thead>
           <tbody class="divide-y divide-line">
             {#each visible as release (release.id)}
-              <tr class={['hover:bg-hover/60', isLowRelevance(release) && 'opacity-55']}>
+              <tr class={['hover:bg-hover/60', unrelated(release) && 'opacity-55']}>
                 <td class="max-w-[28rem] px-3 py-2">
                   <div class="truncate font-medium" title={release.title}>{release.title}</div>
                   <div class="mt-1 flex flex-wrap gap-1">
@@ -239,6 +277,13 @@
                     {/if}
                     {#if release.releaseGroup}<span class="chip">{release.releaseGroup}</span>{/if}
                     {#if release.parsed?.dlcIncluded}<span class="chip">{t('search.dlcIncluded')}</span>{/if}
+                    {#if mayBeDlc(release)}
+                      <span class="chip border-warning/40 text-warning" title={t('dlc.unsureHelp')}>
+                        {t('dlc.unsure')}
+                      </span>
+                    {:else if release.parsed?.dlc?.content === 'with_game'}
+                      <span class="chip" title={release.parsed.dlc.title}>{t('dlc.withGame')}</span>
+                    {/if}
                     {#if release.parsed?.build}<span class="chip">Build {release.parsed.build}</span>{/if}
                   </div>
                 </td>

@@ -8,6 +8,7 @@ mod background;
 mod backups;
 mod commands;
 mod crossseed;
+mod dlc;
 mod elevate;
 mod error;
 mod events;
@@ -89,6 +90,8 @@ pub fn run() {
             commands::discover::discover_featured,
             commands::discover::game_details,
             commands::discover::game_dlcs,
+            commands::dlc::dlcs_for_game,
+            commands::dlc::dlc_set_installed,
             commands::library::library_add,
             commands::library::library_list,
             commands::library::library_get,

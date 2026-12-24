@@ -18,4 +18,4 @@ pub mod text;
 
 pub use error::{MetadataError, MetadataResult};
 pub use models::*;
-pub use service::MetadataService;
+pub use service::{MAX_DLC, MetadataService};

@@ -22,6 +22,7 @@ import type {
   Game,
   GameCrossSeed,
   GameDetails,
+  GameDlcs,
   GameUpdates,
   GameSource,
   IgdbStatus,
@@ -131,7 +132,9 @@ export const definitionsApi = {
 };
 
 export const searchApi = {
-  search: (gameId: number) => call<ReleaseSearchResponse>('search_releases', { gameId }),
+  /** Searches the game, or one of its DLC. */
+  search: (gameId: number, dlcAppid: number | null = null) =>
+    call<ReleaseSearchResponse>('search_releases', { gameId, dlcAppid }),
   previous: (gameId: number) => call<Release[]>('releases_for_game', { gameId }),
 };
 
@@ -205,6 +208,12 @@ export const installApi = {
   deleteBackups: () => call<number>('backups_delete'),
   launch: (gameId: number) => call<void>('game_launch', { gameId }),
   running: () => call<number[]>('games_running'),
+};
+
+export const dlcApi = {
+  forGame: (gameId: number) => call<GameDlcs>('dlcs_for_game', { gameId }),
+  setInstalled: (gameId: number, dlc: DlcInfo, installed: boolean) =>
+    call<void>('dlc_set_installed', { gameId, appid: dlc.appid, title: dlc.title, installed }),
 };
 
 export const updatesApi = {
