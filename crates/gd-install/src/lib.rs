@@ -8,6 +8,7 @@ pub mod error;
 pub mod executables;
 pub mod extract;
 pub mod fsops;
+pub mod gog;
 pub mod install;
 pub mod installer;
 pub mod platform;

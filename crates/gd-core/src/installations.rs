@@ -2,12 +2,27 @@
 
 use serde::Serialize;
 
+use crate::components::{self, ComponentKind, NewComponent};
 use crate::db::Database;
 use crate::downloads;
 use crate::error::{CoreError, CoreResult};
 use crate::games::{self, GameStatus};
 use crate::security_reports;
 use crate::time::now_ms;
+use crate::version::GameVersion;
+
+/// Where the installed version is known from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum VersionSource {
+    /// Name of the installed release.
+    Release,
+    /// Written by the GOG installer.
+    Gog,
+    /// Given by the user.
+    User,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +45,15 @@ pub struct Installation {
     pub origin: String,
     /// The folder was not found by the last analysis of the games folder.
     pub missing: bool,
+    pub version: Option<String>,
+    pub build: Option<String>,
+    pub version_source: Option<VersionSource>,
+}
+
+impl Installation {
+    pub fn game_version(&self) -> GameVersion {
+        GameVersion::new(self.version.clone(), self.build.clone())
+    }
 }
 
 /// Origin of an installation.
@@ -44,28 +68,37 @@ pub struct NewInstallation {
     pub path: String,
     pub executable: Option<String>,
     pub installer_kind: Option<String>,
+    /// Name of the installed release, or of the folder found.
+    pub title: String,
+    pub version: GameVersion,
+    pub version_source: Option<VersionSource>,
     /// Found by the analysis of the games folder (instead of installed by GameDweller).
     pub found_by_scan: bool,
 }
 
 const SELECT: &str = "SELECT id, game_id, download_id, path, executable, arguments, \
-     installer_kind, installed_at, playtime_seconds, last_played_at, origin, missing \
-     FROM installations";
+     installer_kind, installed_at, playtime_seconds, last_played_at, origin, missing, version, \
+     build, version_source FROM installations";
 
-/// Saves the installation of a game, replacing a previous one (the play time is kept).
+/// Saves the installation of a game, replacing a previous one with its updates and DLC (the
+/// play time is kept).
 pub async fn save(db: &Database, installation: &NewInstallation) -> CoreResult<Installation> {
     if installation.path.trim().is_empty() {
         return Err(CoreError::Invalid(
             "an installation needs a folder".to_owned(),
         ));
     }
+    let version = &installation.version;
+    let mut tx = db.pool().begin().await?;
     sqlx::query(
         "INSERT INTO installations (game_id, download_id, path, executable, installer_kind, \
-         installed_at, origin) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+         installed_at, origin, version, build, version_source) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
          ON CONFLICT (game_id) DO UPDATE SET download_id = excluded.download_id, \
          path = excluded.path, executable = excluded.executable, arguments = NULL, \
          installer_kind = excluded.installer_kind, installed_at = excluded.installed_at, \
-         origin = excluded.origin, missing = 0",
+         origin = excluded.origin, missing = 0, version = excluded.version, \
+         build = excluded.build, version_source = excluded.version_source",
     )
     .bind(installation.game_id)
     .bind(installation.download_id)
@@ -78,13 +111,54 @@ pub async fn save(db: &Database, installation: &NewInstallation) -> CoreResult<I
     } else {
         ORIGIN_INSTALLED
     })
+    .bind(&version.version)
+    .bind(&version.build)
+    .bind(installation.version_source.filter(|_| version.is_known()))
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM installed_components WHERE installation_id = \
+         (SELECT id FROM installations WHERE game_id = ?1)",
+    )
+    .bind(installation.game_id)
+    .execute(&mut *tx)
+    .await?;
+    let base = NewComponent {
+        kind: ComponentKind::Base,
+        title: installation.title.clone(),
+        version: version.clone(),
+        dlc_appid: None,
+        download_id: installation.download_id,
+    };
+    components::insert(&mut tx, installation.game_id, &base).await?;
+    tx.commit().await?;
+    required(db, installation.game_id).await
+}
+
+/// The installation of a game that must have one.
+async fn required(db: &Database, game_id: i64) -> CoreResult<Installation> {
+    get_for_game(db, game_id)
+        .await?
+        .ok_or_else(|| CoreError::NotFound(format!("installation of game #{game_id}")))
+}
+
+/// Changes the installed version; an unknown one has no source.
+pub async fn set_version(
+    db: &Database,
+    game_id: i64,
+    version: &GameVersion,
+    source: VersionSource,
+) -> CoreResult<Installation> {
+    sqlx::query(
+        "UPDATE installations SET version = ?1, build = ?2, version_source = ?3 WHERE game_id = ?4",
+    )
+    .bind(&version.version)
+    .bind(&version.build)
+    .bind(version.is_known().then_some(source))
+    .bind(game_id)
     .execute(db.pool())
     .await?;
-    get_for_game(db, installation.game_id)
-        .await?
-        .ok_or_else(|| {
-            CoreError::NotFound(format!("installation of game #{}", installation.game_id))
-        })
+    required(db, game_id).await
 }
 
 pub async fn get_for_game(db: &Database, game_id: i64) -> CoreResult<Option<Installation>> {
@@ -103,21 +177,13 @@ pub async fn set_executable(
     arguments: Option<&str>,
 ) -> CoreResult<Installation> {
     let arguments = arguments.map(str::trim).filter(|value| !value.is_empty());
-    let result =
-        sqlx::query("UPDATE installations SET executable = ?1, arguments = ?2 WHERE game_id = ?3")
-            .bind(executable)
-            .bind(arguments)
-            .bind(game_id)
-            .execute(db.pool())
-            .await?;
-    if result.rows_affected() == 0 {
-        return Err(CoreError::NotFound(format!(
-            "installation of game #{game_id}"
-        )));
-    }
-    get_for_game(db, game_id)
-        .await?
-        .ok_or_else(|| CoreError::NotFound(format!("installation of game #{game_id}")))
+    sqlx::query("UPDATE installations SET executable = ?1, arguments = ?2 WHERE game_id = ?3")
+        .bind(executable)
+        .bind(arguments)
+        .bind(game_id)
+        .execute(db.pool())
+        .await?;
+    required(db, game_id).await
 }
 
 /// Adds play time and records the moment the game was last played.
@@ -343,6 +409,55 @@ mod tests {
         .unwrap();
         assert_eq!(installed.origin, ORIGIN_INSTALLED);
         assert!(!installed.missing);
+    }
+
+    #[tokio::test]
+    async fn the_version_and_the_contents_are_recorded() {
+        let (db, game_id) = setup().await;
+        let mut installed = NewInstallation {
+            game_id,
+            path: r"D:\Jeux\Hades".into(),
+            title: "Hades.v1.2-GRP".into(),
+            version: GameVersion::new(Some("1.2".into()), None),
+            version_source: Some(VersionSource::Release),
+            ..NewInstallation::default()
+        };
+        let saved = save(&db, &installed).await.unwrap();
+        assert_eq!(saved.version.as_deref(), Some("1.2"));
+        assert_eq!(saved.version_source, Some(VersionSource::Release));
+        let update = NewComponent {
+            kind: ComponentKind::Update,
+            title: "Hades.Update.v1.3-GRP".into(),
+            version: GameVersion::new(Some("1.3".into()), None),
+            ..NewComponent::default()
+        };
+        components::add(&db, game_id, &update).await.unwrap();
+        let kinds = async || {
+            let list = components::list(&db, game_id).await.unwrap();
+            list.into_iter().map(|c| c.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds().await, [ComponentKind::Base, ComponentKind::Update]);
+
+        let typed = GameVersion::from_input("Build 12345").unwrap();
+        let changed = set_version(&db, game_id, &typed, VersionSource::User)
+            .await
+            .unwrap();
+        assert_eq!(changed.version, None);
+        assert_eq!(changed.game_version(), typed);
+        assert_eq!(changed.version_source, Some(VersionSource::User));
+        let unknown = set_version(&db, game_id, &GameVersion::default(), VersionSource::User)
+            .await
+            .unwrap();
+        assert_eq!(unknown.version_source, None);
+
+        // Installed again: only the base game is there.
+        installed.version = GameVersion::default();
+        let saved = save(&db, &installed).await.unwrap();
+        assert_eq!(saved.version_source, None);
+        assert_eq!(kinds().await, [ComponentKind::Base]);
+        delete_for_game(&db, game_id).await.unwrap();
+        assert!(kinds().await.is_empty());
+        assert!(components::add(&db, game_id, &update).await.is_err());
     }
 
     #[tokio::test]

@@ -10,6 +10,7 @@ import {
   releaseVersion,
   riskLevel,
   sortReleases,
+  versionLabel,
 } from './releases';
 
 function release(overrides: Partial<Release>): Release {
@@ -64,6 +65,14 @@ describe('releaseVersion', () => {
     expect(releaseVersion(release({ parsed: { ...parsed, updateNumber: 3 } }))).toBe('#3');
     expect(releaseVersion(release({ version: '1.3', parsed }))).toBe('1.3');
     expect(releaseVersion(release({}))).toBeNull();
+  });
+});
+
+describe('versionLabel', () => {
+  it('prefers the version, then the build', () => {
+    expect(versionLabel({ version: '1.2', build: '3' })).toBe('1.2');
+    expect(versionLabel({ version: null, build: '3' })).toBe('Build 3');
+    expect(versionLabel({ version: null, build: null })).toBeNull();
   });
 });
 

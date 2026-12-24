@@ -122,6 +122,12 @@ fn is_nsis_uninstaller(name: &str) -> bool {
     matches!(name, "uninst.exe" | "uninstall.exe")
 }
 
+/// Views of the registry: `KEY_WOW64_64KEY` and `KEY_WOW64_32KEY`.
+#[cfg(windows)]
+const VIEW_64: u32 = 0x0100;
+#[cfg(windows)]
+pub(crate) const VIEW_32: u32 = 0x0200;
+
 /// Product code of the Windows Installer package installed in `folder`: the uninstall
 /// entry (machine, 32 and 64 bits, then user) whose `InstallLocation` is the folder.
 #[cfg(windows)]
@@ -129,10 +135,6 @@ fn msi_product_code(folder: &Path) -> Option<String> {
     use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
     const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-    /// `KEY_WOW64_64KEY` and `KEY_WOW64_32KEY`.
-    const VIEW_64: u32 = 0x0100;
-    const VIEW_32: u32 = 0x0200;
-
     let folder = folder.display().to_string();
     let roots: [(&Key, u32); 3] = [
         (LOCAL_MACHINE, VIEW_64),
@@ -185,7 +187,7 @@ fn is_product_code(name: &str) -> bool {
 
 /// Same folder, ignoring the case and a trailing separator.
 #[cfg(any(windows, test))]
-fn same_folder(a: &str, b: &str) -> bool {
+pub(crate) fn same_folder(a: &str, b: &str) -> bool {
     gd_common::win::path_in_folder(a, b) && gd_common::win::path_in_folder(b, a)
 }
 

@@ -86,6 +86,11 @@ export function isLowRelevance(release: Release): boolean {
   return release.relevance !== null && release.relevance < LOW_RELEVANCE;
 }
 
+/** `1.2.3` or `Build 12345`, null when neither is known. */
+export function versionLabel(of: { version: string | null; build: string | null }): string | null {
+  return of.version ?? (of.build ? `Build ${of.build}` : null);
+}
+
 /** Version shown for a release: `1.2 → 1.3` for an update that says where it starts from. */
 export function releaseVersion(release: Release): string | null {
   const from = release.parsed?.fromVersion;

@@ -6,7 +6,10 @@
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
   import { formatDateTime, formatPlaytime } from '$lib/utils/format';
 
+  import { versionLabel } from '$lib/utils/releases';
+
   import ExecutableDialog from './ExecutableDialog.svelte';
+  import VersionDialog from './VersionDialog.svelte';
 
   interface Props {
     installation: InstallationView;
@@ -21,6 +24,7 @@
   let confirmForget = $state(false);
   let forgetting = $state(false);
   let menuOpen = $state(false);
+  let editingVersion = $state(false);
   let menu = $state<HTMLDivElement | null>(null);
 
   /** Closes the menu on a click outside it or on Escape. */
@@ -63,6 +67,20 @@
 
 <div class="card p-4">
   <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2.5 text-sm">
+    <dt class="text-muted">{t('install.version')}</dt>
+    <dd class="flex min-w-0 items-center gap-2">
+      <span class={installation.versionSource ? 'font-medium' : 'text-muted'}>
+        {versionLabel(installation) ?? t('install.versionUnknown')}
+      </span>
+      {#if installation.versionSource}
+        <span class="text-xs text-muted">{t(`install.versionSource.${installation.versionSource}`)}</span>
+      {/if}
+      <button class="btn btn-sm btn-ghost shrink-0" onclick={() => (editingVersion = true)}>
+        <Icon name="edit" size={14} />
+        {t('common.edit')}
+      </button>
+    </dd>
+
     <dt class="text-muted">{t('install.folder')}</dt>
     <dd class="flex min-w-0 items-center gap-2">
       <span class="truncate font-mono text-xs" title={installation.path}>{installation.path}</span>
@@ -119,6 +137,19 @@
         <span class="text-muted">· {steps.join(' → ')}</span>
       {/if}
     </dd>
+
+    {#if installation.components.length > 1}
+      <dt class="text-muted">{t('install.contents')}</dt>
+      <dd class="space-y-1">
+        {#each installation.components as component (component.id)}
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="chip shrink-0">{t(`install.componentKind.${component.kind}`)}</span>
+            <span class="truncate" title={component.title}>{component.title}</span>
+            <span class="shrink-0 text-xs text-muted">{formatDateTime(component.installedAt, getLocale())}</span>
+          </div>
+        {/each}
+      </dd>
+    {/if}
   </dl>
 
   <div class="relative mt-4 flex justify-end" bind:this={menu}>
@@ -156,6 +187,13 @@
 <svelte:window onclick={closeMenu} onkeydown={closeMenu} />
 
 <ExecutableDialog open={choosing} {installation} onclose={() => (choosing = false)} onsaved={onchanged} />
+
+<VersionDialog
+  open={editingVersion}
+  {installation}
+  onclose={() => (editingVersion = false)}
+  onsaved={onchanged}
+/>
 
 <ConfirmDialog
   open={confirmForget}

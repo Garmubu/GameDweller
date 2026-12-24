@@ -182,6 +182,9 @@ export const installApi = {
   executables: (gameId: number) => call<ExeSelection>('installation_executables', { gameId }),
   setExecutable: (gameId: number, executable: string, args: string | null) =>
     call<Installation>('installation_set_executable', { gameId, executable, arguments: args }),
+  /** An empty text means that the version is not known. */
+  setVersion: (gameId: number, version: string) =>
+    call<Installation>('installation_set_version', { gameId, version }),
   openFolder: (gameId: number) => call<void>('installation_open_folder', { gameId }),
   forget: (gameId: number) => call<void>('installation_forget', { gameId }),
   uninstallPreview: (gameId: number) => call<UninstallPreview>('installation_uninstall_preview', { gameId }),

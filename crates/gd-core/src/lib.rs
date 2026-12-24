@@ -7,6 +7,7 @@
 
 pub mod activity;
 pub mod builtin_torrents;
+pub mod components;
 pub mod crossseed;
 pub mod db;
 pub mod download_clients;
@@ -25,6 +26,7 @@ pub mod settings;
 #[cfg(test)]
 mod test_support;
 pub mod time;
+pub mod version;
 
 pub use db::Database;
 pub use error::{CoreError, CoreResult};
