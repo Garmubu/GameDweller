@@ -67,6 +67,20 @@ impl Release {
     pub fn game_version(&self) -> GameVersion {
         GameVersion::new(self.version.clone(), parsed_text(&self.parsed, "build"))
     }
+
+    /// DLC of the game the release is named after.
+    pub fn dlc_appid(&self) -> Option<i64> {
+        self.parsed.get("dlc")?.get("appid")?.as_i64()
+    }
+
+    /// Named after a DLC, without a hint about the game being there too.
+    pub fn may_be_dlc(&self) -> bool {
+        is_unsure(&self.parsed)
+    }
+}
+
+fn is_unsure(parsed: &Value) -> bool {
+    parsed["dlc"]["content"] == "unsure"
 }
 
 fn parsed_text(parsed: &Value, field: &str) -> Option<String> {
@@ -167,6 +181,11 @@ impl NewRelease {
     /// Version an update starts from (`v1.2.to.v1.3`).
     pub fn from_version(&self) -> Option<String> {
         parsed_text(&self.parsed, "fromVersion")
+    }
+
+    /// Named after a DLC, without a hint about the game being there too.
+    pub fn may_be_dlc(&self) -> bool {
+        is_unsure(&self.parsed)
     }
 }
 

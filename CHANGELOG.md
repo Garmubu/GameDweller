@@ -21,6 +21,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the game, even when it has no program, and a complete newer version takes the place of the old one
   with the saved games kept in its folder. The program chosen, its arguments and the play time are
   kept. An update made for another version, or not newer, asks for a confirmation.
+- DLC of a game on its page: installed, included in the release or not installed, with a search for
+  each one. A release named after a DLC is recognised even without the word "DLC", and its size tells
+  whether the game is there too; in doubt, the installation asks. A DLC installed another way can be
+  marked as installed. Soundtracks and artbooks are left out.
 - Isolated test of an update or a DLC over the installed game, as seen from the sandbox: the real
   folder is never touched, and this is checked after each test. The report tells the files added and
   modified and the programs replaced. The game can be played during the test.

@@ -9,6 +9,7 @@
 
   import Cover from './Cover.svelte';
   import Icon from './Icon.svelte';
+  import DlcRow from '$lib/components/games/DlcRow.svelte';
   import ImageZoom from './ImageZoom.svelte';
   import Modal from './Modal.svelte';
   import ScreenshotStrip from './ScreenshotStrip.svelte';
@@ -178,15 +179,7 @@
             {:else}
               <ul class="divide-y divide-line rounded-xl border border-line">
                 {#each dlcs as dlc (dlc.appid)}
-                  <li class="flex items-center gap-3 px-3 py-2">
-                    {#if dlc.header}
-                      <img src={dlc.header} alt="" loading="lazy" class="h-9 w-20 rounded object-cover" />
-                    {/if}
-                    <span class="min-w-0 flex-1 truncate text-sm">{dlc.title}</span>
-                    {#if dlc.releaseDateLabel}
-                      <span class="text-xs text-subtle">{dlc.releaseDateLabel}</span>
-                    {/if}
-                  </li>
+                  <DlcRow {dlc} />
                 {/each}
               </ul>
             {/if}

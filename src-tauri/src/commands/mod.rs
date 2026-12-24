@@ -6,6 +6,7 @@ pub mod app;
 pub mod client;
 pub mod crossseed;
 pub mod discover;
+pub mod dlc;
 pub mod downloads;
 pub mod indexers;
 pub mod install;

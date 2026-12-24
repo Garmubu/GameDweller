@@ -73,6 +73,8 @@ pub struct NewInstallation {
     pub title: String,
     pub version: GameVersion,
     pub version_source: Option<VersionSource>,
+    /// DLC that the release holds with the game.
+    pub dlc_appid: Option<i64>,
     /// Backup of the version it replaces.
     pub backup: Option<(String, Snapshot)>,
     /// Found by the analysis of the games folder (instead of installed by GameDweller).
@@ -125,7 +127,7 @@ pub async fn save(db: &Database, installation: &NewInstallation) -> CoreResult<I
         kind: ComponentKind::Base,
         title: installation.title.clone(),
         version: version.clone(),
-        dlc_appid: None,
+        dlc_appid: installation.dlc_appid,
         download_id: installation.download_id,
         backup: installation.backup.clone(),
     };
@@ -578,6 +580,48 @@ mod tests {
         assert_eq!(contents.len(), 1);
         assert_eq!(contents[0].title, "Hades.v1.2-GRP");
         assert_eq!(contents[0].installed_at, before.contents[0].installed_at);
+    }
+
+    #[tokio::test]
+    async fn a_dlc_is_marked_once_and_only_a_mark_is_removed() {
+        let (db, game_id) = setup().await;
+        assert!(components::mark_dlc(&db, game_id, 7, "DLC").await.is_err());
+        let installed = NewInstallation {
+            game_id,
+            path: r"D:\Jeux\Hades".into(),
+            dlc_appid: Some(5),
+            ..NewInstallation::default()
+        };
+        save(&db, &installed).await.unwrap();
+        let own = NewComponent {
+            kind: ComponentKind::Dlc,
+            title: "Hades.DLC-GRP".into(),
+            dlc_appid: Some(6),
+            ..NewComponent::default()
+        };
+        let id = components::add(&db, game_id, &own).await.unwrap();
+        components::set_files(&db, id, &["dlc.pak".into()])
+            .await
+            .unwrap();
+        for appid in [6, 7, 7] {
+            components::mark_dlc(&db, game_id, appid, "DLC")
+                .await
+                .unwrap();
+        }
+        let dlcs = async || {
+            let list = components::list(&db, game_id).await.unwrap();
+            list.into_iter()
+                .map(|c| (c.dlc_appid, c.is_mark()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            dlcs().await,
+            [(Some(5), false), (Some(6), false), (Some(7), true)]
+        );
+        for appid in [5, 6, 7] {
+            components::unmark_dlc(&db, game_id, appid).await.unwrap();
+        }
+        assert_eq!(dlcs().await, [(Some(5), false), (Some(6), false)]);
     }
 
     #[tokio::test]

@@ -1,35 +1,97 @@
 //! What the searches share: the indexers to query and the analysis of their results.
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use gd_core::games::Game;
 use gd_core::indexers::Indexer;
 use gd_core::protected_releases::{self, Protection};
-use gd_core::releases::NewRelease;
+use gd_core::releases::{self, NewRelease};
 use gd_core::time::now_ms;
+use gd_indexers::dlc::{Dlc, DlcContent, find_dlc};
 use gd_indexers::links::redact_api_key;
 use gd_indexers::magnet::magnet_info_hash;
 use gd_indexers::search::{Found, IndexerOutcome, SearchTarget};
 use gd_indexers::{LOW_RELEVANCE, ReleaseType, parse_release_name, release_relevance, year_of};
+use gd_metadata::DlcInfo;
 use gd_security::release_checks::{ReleaseFacts, median_size, release_risks};
 
 use crate::error::CommandResult;
 use crate::indexing;
 use crate::state::AppState;
 
-/// What is searched.
+/// Relevance of the release of a DLC of the game: below the game itself, above the results
+/// that are something else.
+const DLC_RELEVANCE: f64 = 0.9;
+/// Longest wait for the names of the DLC: the results are shown without them.
+const DLC_NAMES_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The game the results are compared with.
 pub struct Subject {
-    /// Title the results are compared with.
-    pub title: String,
-    pub year: Option<i32>,
+    title: String,
+    year: Option<i32>,
+    /// DLC whose releases are recognised.
+    dlcs: Vec<Dlc>,
+    /// Usual size of the complete game, from the previous searches.
+    size: Option<i64>,
 }
 
 impl Subject {
-    pub fn game(game: &Game) -> Self {
-        Self {
+    pub async fn read(state: &AppState, game: &Game, dlcs: Vec<Dlc>) -> CommandResult<Self> {
+        let sizes: Vec<i64> = releases::list_for_game(&state.db, game.id)
+            .await?
+            .iter()
+            .filter(|release| {
+                matches!(release.release_type.as_deref(), Some("full" | "repack"))
+                    && release.dlc_appid().is_none()
+                    && release
+                        .relevance
+                        .is_some_and(|score| score >= LOW_RELEVANCE)
+            })
+            .filter_map(|release| release.size)
+            .collect();
+        Ok(Self {
             title: game.title.clone(),
             year: game.release_date.as_deref().and_then(year_of),
+            dlcs,
+            size: median_size(&sizes),
+        })
+    }
+}
+
+fn named(dlcs: Vec<DlcInfo>) -> Vec<Dlc> {
+    dlcs.into_iter()
+        .filter(|dlc| !dlc.extra)
+        .map(|dlc| Dlc {
+            appid: dlc.appid,
+            title: dlc.title,
+        })
+        .collect()
+}
+
+/// The DLC of a game, as its releases name them. None when Steam does not answer in time.
+pub async fn dlcs_of(state: &AppState, game: &Game) -> Vec<Dlc> {
+    let Some(appid) = game.steam_appid else {
+        return Vec::new();
+    };
+    match tokio::time::timeout(DLC_NAMES_TIMEOUT, state.metadata.dlc_names(appid)).await {
+        Ok(Ok(dlcs)) => named(dlcs),
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "the DLC of the game are not known");
+            Vec::new()
         }
+        Err(_) => {
+            tracing::warn!("the DLC of the game are not known: Steam is too slow");
+            Vec::new()
+        }
+    }
+}
+
+/// The DLC of a game already read by a search of the user, without any request.
+pub async fn known_dlcs_of(state: &AppState, game: &Game) -> Vec<Dlc> {
+    match game.steam_appid {
+        Some(appid) => named(state.metadata.known_dlc_names(appid).await),
+        None => Vec::new(),
     }
 }
 
@@ -98,6 +160,24 @@ pub async fn analyse(
         .filter_map(|(_, item, _, _)| item.size)
         .collect();
     let median = median_size(&full_game_sizes);
+    for (_, item, parsed, score) in &mut analysed {
+        let found = find_dlc(
+            &subject.title,
+            &subject.dlcs,
+            parsed,
+            &item.title,
+            *score >= LOW_RELEVANCE,
+            item.size,
+            median.or(subject.size),
+        );
+        if let Some(found) = found {
+            if found.content == DlcContent::Only {
+                parsed.release_type = ReleaseType::DlcOnly;
+            }
+            *score = score.max(DLC_RELEVANCE);
+            parsed.dlc = Some(found);
+        }
+    }
     let now = now_ms();
     // Releases already found protected (password note, encrypted archive).
     let known_protected = protected_releases::list(&state.db)

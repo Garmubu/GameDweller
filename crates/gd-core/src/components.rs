@@ -47,6 +47,14 @@ impl Component {
     pub fn game_version(&self) -> GameVersion {
         GameVersion::new(self.version.clone(), self.build.clone())
     }
+
+    /// A DLC that the user marked as installed: GameDweller did not install it.
+    pub fn is_mark(&self) -> bool {
+        self.kind == ComponentKind::Dlc
+            && self.download_id.is_none()
+            && self.backup.is_none()
+            && self.files.is_empty()
+    }
 }
 
 /// A content to record.
@@ -153,6 +161,37 @@ pub(crate) async fn insert(
     .fetch_optional(connection)
     .await?
     .ok_or_else(|| CoreError::NotFound(format!("installation of game #{game_id}")))
+}
+
+/// Marks a DLC of a game as installed (by another way than GameDweller), once.
+pub async fn mark_dlc(db: &Database, game_id: i64, appid: i64, title: &str) -> CoreResult<()> {
+    let known = list(db, game_id).await?;
+    if known
+        .iter()
+        .any(|content| content.kind == ComponentKind::Dlc && content.dlc_appid == Some(appid))
+    {
+        return Ok(());
+    }
+    let mark = NewComponent {
+        kind: ComponentKind::Dlc,
+        title: title.to_owned(),
+        dlc_appid: Some(appid),
+        ..NewComponent::default()
+    };
+    add(db, game_id, &mark).await.map(|_| ())
+}
+
+/// Removes the mark of a DLC. A DLC that GameDweller installed stays.
+pub async fn unmark_dlc(db: &Database, game_id: i64, appid: i64) -> CoreResult<()> {
+    for content in list(db, game_id).await? {
+        if content.is_mark() && content.dlc_appid == Some(appid) {
+            sqlx::query("DELETE FROM installed_components WHERE id = ?1")
+                .bind(content.id)
+                .execute(db.pool())
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 /// Records the files a content added to the game.

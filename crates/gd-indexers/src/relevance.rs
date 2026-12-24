@@ -109,7 +109,7 @@ const PARTIAL_SUBTITLE: f64 = 0.4;
 const NOT_AT_START: f64 = 0.5;
 
 /// Words that may follow the title without naming another product.
-const NEUTRAL_WORDS: &[&str] = &[
+pub(crate) const NEUTRAL_WORDS: &[&str] = &[
     "edition",
     "editions",
     "deluxe",
@@ -148,7 +148,7 @@ const NEUTRAL_WORDS: &[&str] = &[
 ];
 
 /// Technical tags: ignored after the title and before it.
-const TAG_WORDS: &[&str] = &[
+pub(crate) const TAG_WORDS: &[&str] = &[
     "pc",
     "win",
     "windows",
@@ -202,7 +202,7 @@ const TAG_WORDS: &[&str] = &[
 const STOP_WORDS: &[&str] = &["by", "from", "incl", "including", "with", "plus", "от"];
 
 /// Words of add-ons named after a game.
-const ADD_ON_WORDS: &[&str] = &[
+pub(crate) const ADD_ON_WORDS: &[&str] = &[
     "dlc",
     "dlcs",
     "soundtrack",
@@ -228,14 +228,14 @@ const ADD_ON_WORDS: &[&str] = &[
 
 const ARTICLES: &[&str] = &["a", "an"];
 
-fn strip_article(mut words: Vec<String>) -> Vec<String> {
+pub(crate) fn strip_article(mut words: Vec<String>) -> Vec<String> {
     if words.len() > 1 && ARTICLES.contains(&words[0].as_str()) {
         words.remove(0);
     }
     words
 }
 
-fn strip_leading_tags(words: Vec<String>) -> Vec<String> {
+pub(crate) fn strip_leading_tags(words: Vec<String>) -> Vec<String> {
     let skip = words
         .iter()
         .take_while(|word| TAG_WORDS.contains(&word.as_str()))
@@ -247,14 +247,14 @@ fn strip_leading_tags(words: Vec<String>) -> Vec<String> {
 }
 
 /// A way the game may be named at the start of a release, with its weight.
-struct Candidate {
-    words: Vec<String>,
+pub(crate) struct Candidate {
+    pub words: Vec<String>,
     weight: f64,
     /// Words of the subtitle left out of this name (main title only).
     subtitle: Vec<String>,
 }
 
-fn candidates(game_title: &str, game: &[String]) -> Vec<Candidate> {
+pub(crate) fn candidates(game_title: &str, game: &[String]) -> Vec<Candidate> {
     let mut list = vec![Candidate {
         words: game.to_vec(),
         weight: 1.0,
@@ -426,7 +426,7 @@ pub fn year_of(date: &str) -> Option<i32> {
         .filter(|year| (1970..=2100).contains(year))
 }
 
-fn is_number(word: &str) -> bool {
+pub(crate) fn is_number(word: &str) -> bool {
     !word.is_empty() && word.chars().all(|c| c.is_ascii_digit())
 }
 

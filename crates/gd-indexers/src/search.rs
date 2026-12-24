@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::backoff::Backoff;
 use crate::cardigann::{self, CardigannIndexer};
+use crate::dlc::own_words;
 use crate::error::IndexerError;
 use crate::links::mask_secret;
 use crate::title::clean_title;
@@ -77,32 +78,35 @@ pub struct Found {
     pub item: TorznabItem,
 }
 
-/// Search terms for a game title, by groups: the title without punctuation, then its main
-/// part (before a subtitle) as a fallback. A group holds the terms without accents, then as
-/// written when they differ: release names rarely have accents and many sites do not find
-/// `Pokemon` with `Pokémon`, while some index the accented names.
-pub fn search_queries(title: &str) -> Vec<Vec<String>> {
-    let clean = |text: &str| -> String {
-        text.chars()
-            .filter_map(|c| match c {
-                '\'' | '’' | '®' | '™' | '©' => None,
-                // a combining accent belongs to the letter before it
-                c if c.is_alphanumeric() || ('\u{0300}'..='\u{036F}').contains(&c) => Some(c),
-                _ => Some(' '),
-            })
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let mut titles = vec![clean(title)];
+/// A title as the sites search it: without punctuation.
+fn search_text(title: &str) -> String {
+    title
+        .chars()
+        .filter_map(|c| match c {
+            '\'' | '’' | '®' | '™' | '©' => None,
+            // a combining accent belongs to the letter before it
+            c if c.is_alphanumeric() || ('\u{0300}'..='\u{036F}').contains(&c) => Some(c),
+            _ => Some(' '),
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Part of a title before its subtitle, when it has one.
+fn main_title(title: &str) -> Option<&str> {
     let end = [":", " - ", " – ", " — "]
         .iter()
         .filter_map(|separator| title.find(separator))
-        .min();
-    if let Some(end) = end {
-        titles.push(clean(&title[..end]));
-    }
+        .min()?;
+    Some(&title[..end])
+}
+
+/// Groups of search terms, tried one after the other: each holds a title without accents,
+/// then as written when they differ. Release names rarely have accents and many sites do not
+/// find `Pokemon` with `Pokémon`, while some index the accented names.
+fn query_groups(titles: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
     let mut seen = HashSet::new();
     titles
         .into_iter()
@@ -114,6 +118,37 @@ pub fn search_queries(title: &str) -> Vec<Vec<String>> {
         })
         .filter(|group| !group.is_empty())
         .collect()
+}
+
+/// Search terms for a game title: the title without punctuation, then its main part (before
+/// a subtitle) as a fallback.
+pub fn search_queries(title: &str) -> Vec<Vec<String>> {
+    query_groups(
+        std::iter::once(title)
+            .chain(main_title(title))
+            .map(search_text),
+    )
+}
+
+/// Search terms for a DLC: its name with the one of the game, then with the main title of the
+/// game only.
+pub fn dlc_queries(game_title: &str, dlc_title: &str) -> Vec<Vec<String>> {
+    let name = search_text(dlc_title);
+    let game = search_text(main_title(game_title).unwrap_or(game_title));
+    let own = own_words(game_title, dlc_title).map(|words| words.join(" "));
+    let is_complete = name.to_lowercase().starts_with(&game.to_lowercase());
+    query_groups(
+        [
+            Some(if is_complete {
+                name
+            } else {
+                format!("{game} {name}")
+            }),
+            own.map(|own| format!("{game} {own}")),
+        ]
+        .into_iter()
+        .flatten(),
+    )
 }
 
 async fn query_target(
@@ -294,6 +329,28 @@ mod tests {
             name: name.to_owned(),
             source: Source::Torznab(config),
         }
+    }
+
+    #[test]
+    fn queries_of_a_dlc_name_its_game() {
+        assert_eq!(
+            dlc_queries("ELDEN RING", "ELDEN RING Shadow of the Erdtree"),
+            [
+                ["ELDEN RING Shadow of the Erdtree"],
+                ["ELDEN RING shadow of erdtree"],
+            ]
+        );
+        assert_eq!(
+            dlc_queries(
+                "The Witcher 3: Wild Hunt",
+                "The Witcher 3: Wild Hunt - Blood and Wine",
+            ),
+            [
+                ["The Witcher 3 Wild Hunt Blood and Wine"],
+                ["The Witcher 3 blood and wine"],
+            ]
+        );
+        assert_eq!(dlc_queries("Hades", "Season Pass"), [["Hades Season Pass"]]);
     }
 
     #[test]

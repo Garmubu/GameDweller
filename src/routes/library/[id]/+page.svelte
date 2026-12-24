@@ -5,6 +5,7 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import {
+    type DlcInfo,
     type Download,
     downloadsApi,
     type Game,
@@ -37,6 +38,7 @@
   import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import CrossSeedCard from '$lib/components/games/CrossSeedCard.svelte';
+  import DlcCard from '$lib/components/games/DlcCard.svelte';
   import InstallBadges from '$lib/components/games/InstallBadges.svelte';
   import UpdatesCard from '$lib/components/games/UpdatesCard.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -47,7 +49,7 @@
   import { errorMessage } from '$lib/utils/errors';
   import { formatDateTime, releaseLabel } from '$lib/utils/format';
   import { installLabel } from '$lib/utils/installs';
-  import { isPartialRelease, versionLabel } from '$lib/utils/releases';
+  import { isPartialRelease, mayBeDlc, versionLabel } from '$lib/utils/releases';
   import { isCompleteTest } from '$lib/utils/testing';
 
   const gameId = $derived(Number(page.params.id));
@@ -135,6 +137,14 @@
     }
   }
 
+  /** DLC searched in the manual search, instead of the game. */
+  let searchedDlc = $state<DlcInfo | null>(null);
+
+  function searchDlc(dlc: DlcInfo) {
+    searchedDlc = dlc;
+    searchAnotherRelease();
+  }
+
   function searchAnotherRelease() {
     document.getElementById('manual-search')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -196,8 +206,15 @@
     }
   }
 
+  /** Text about a release that is not enough to play a game that is not installed. */
+  function typeWarning(release: Release): string | null {
+    if (installation) return null;
+    if (isPartialRelease(release)) return t(`downloads.typeWarning.${release.releaseType}`);
+    return mayBeDlc(release) ? t('downloads.typeWarning.unsure') : null;
+  }
+
   function requestDownload(release: Release) {
-    if (release.riskFlags.length > 0 || (isPartialRelease(release) && !installation)) {
+    if (release.riskFlags.length > 0 || typeWarning(release)) {
       riskyRelease = release;
     } else {
       void sendRelease(release);
@@ -262,6 +279,7 @@
     reports = [];
     installation = null;
     chooseExecutable = false;
+    searchedDlc = null;
     void load(gameId);
     void loadDownloads(gameId);
     void loadReports(gameId);
@@ -469,6 +487,8 @@
         />
       {/if}
 
+      <DlcCard {gameId} installed={installation !== null} onsearch={searchDlc} />
+
       {#if downloads.length > 0}
         <section>
           <h2 class="label">{t('downloads.forGame')}</h2>
@@ -546,7 +566,7 @@
             {t('game.releasedHint')}
           </p>
         {/if}
-        <ManualSearch gameId={game.id} onsearched={() => game && load(game.id)}>
+        <ManualSearch gameId={game.id} bind:dlc={searchedDlc} onsearched={() => game && load(game.id)}>
           {#snippet actions(release: Release)}
             <button
               class="btn btn-primary btn-sm whitespace-nowrap"
@@ -577,10 +597,9 @@
     oncancel={() => (riskyRelease = null)}
   >
     {#if riskyRelease}
-      {#if isPartialRelease(riskyRelease) && !installation}
-        <p class="mb-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-sm text-warning">
-          {t(`downloads.typeWarning.${riskyRelease.releaseType}`)}
-        </p>
+      {@const warning = typeWarning(riskyRelease)}
+      {#if warning}
+        <p class="mb-2 rounded-lg bg-warning/10 px-2.5 py-1.5 text-sm text-warning">{warning}</p>
       {/if}
       <RiskBadges flags={riskyRelease.riskFlags} detailed />
     {/if}

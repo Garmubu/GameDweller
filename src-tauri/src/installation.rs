@@ -236,6 +236,8 @@ pub struct InstalledPreview {
     pub over_game: bool,
     /// The name of the release says that it is an update or a DLC.
     pub partial: bool,
+    /// Named after a DLC, the release may also hold the game: the user must tell.
+    pub undecided: bool,
     /// Installed version and version of the release, when known.
     pub version: Option<String>,
     pub release_version: Option<String>,
@@ -424,13 +426,16 @@ impl Subject {
     }
 
     /// Whether the release goes over the installed game: the choice of the user, or what
-    /// the name of the release says.
+    /// the name of the release says. In doubt it does, which keeps the game.
     pub fn over_game(&self, choice: Option<bool>) -> bool {
-        self.installed.is_some() && choice.unwrap_or_else(|| self.release.is_partial())
+        self.installed.is_some()
+            && choice.unwrap_or_else(|| self.release.is_partial() || self.release.may_be_dlc())
     }
 
+    /// Kind of the release applied over the game.
     fn kind(&self) -> ComponentKind {
-        if self.release.release_type.as_deref() == Some("dlc_only") {
+        let is_dlc = self.release.release_type.as_deref() == Some("dlc_only");
+        if is_dlc || self.release.may_be_dlc() {
             ComponentKind::Dlc
         } else {
             ComponentKind::Update
@@ -489,6 +494,7 @@ pub async fn preview(
     let check = check(state, download_id).await?;
     let (content, excluded) = download_paths(&subject.download)?;
     let target = subject.target(state).await?;
+    let is_chosen = over_game.is_some();
     let over_game = subject.over_game(over_game);
     let destination = chosen_folder(&target, destination.as_deref())?;
     let folder = target.clone();
@@ -519,6 +525,7 @@ pub async fn preview(
         InstalledPreview {
             over_game,
             partial: subject.release.is_partial(),
+            undecided: !is_chosen && subject.release.may_be_dlc(),
             relation: version.relation(&released),
             version: version.label(),
             release_version: released.label(),
@@ -891,7 +898,7 @@ async fn record(
             kind,
             title: subject.download.release_title.clone(),
             version: version.clone(),
-            dlc_appid: None,
+            dlc_appid: release.dlc_appid().filter(|_| kind == ComponentKind::Dlc),
             download_id: Some(subject.download.id),
             backup,
         };
@@ -921,6 +928,7 @@ async fn record(
                 title: subject.download.release_title.clone(),
                 version,
                 version_source: Some(source),
+                dlc_appid: release.dlc_appid().filter(|_| !release.is_partial()),
                 backup,
                 found_by_scan: false,
             },

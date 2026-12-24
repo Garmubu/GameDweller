@@ -155,6 +155,8 @@ pub struct DlcInfo {
     pub title: String,
     pub release_date_label: Option<String>,
     pub header: Option<String>,
+    /// Soundtrack, artbook…: nothing that the game uses.
+    pub extra: bool,
 }
 
 /// State of the optional IGDB source for a request.

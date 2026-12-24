@@ -8,6 +8,7 @@
 pub mod backoff;
 pub mod cardigann;
 pub mod catalog;
+pub mod dlc;
 pub mod download;
 pub mod error;
 pub mod links;

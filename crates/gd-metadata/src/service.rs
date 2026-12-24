@@ -50,8 +50,13 @@ pub fn retain_games(items: &mut Vec<GameSummary>, kinds: &HashMap<i64, Option<Ap
         GameSource::Igdb => !app_types::is_non_game_name(&item.title),
     });
 }
-/// Maximum number of DLC names fetched for a game.
-const MAX_DLC: usize = 30;
+/// Maximum number of DLCs fetched for a game.
+pub const MAX_DLC: usize = 30;
+const DLC_NAMES_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+fn dlc_names_key(appid: i64) -> String {
+    format!("steam:dlc-names:{appid}")
+}
 
 pub struct MetadataService {
     db: Database,
@@ -453,27 +458,63 @@ impl MetadataService {
         Ok(details)
     }
 
-    /// Names of the DLCs of a Steam game. DLCs that cannot be fetched are skipped.
+    /// The DLCs of a Steam game. DLCs that cannot be fetched are skipped.
     pub async fn dlcs(
         &self,
         appid: i64,
         language: MetadataLanguage,
     ) -> MetadataResult<Vec<DlcInfo>> {
+        Ok(self.read_dlcs(appid, language).await?.0)
+    }
+
+    /// The DLCs of a Steam game that can be fetched, with the error that left some out.
+    async fn read_dlcs(
+        &self,
+        appid: i64,
+        language: MetadataLanguage,
+    ) -> MetadataResult<(Vec<DlcInfo>, Option<MetadataError>)> {
         let details = self.details(GameSource::Steam, appid, language).await?;
         let mut dlcs = Vec::new();
+        let mut failure = None;
         for dlc_appid in details.dlc_appids.into_iter().take(MAX_DLC) {
             match self.details(GameSource::Steam, dlc_appid, language).await {
                 Ok(dlc) => dlcs.push(steam::dlc_info(&dlc)),
                 Err(MetadataError::NotFound(_)) => {}
                 Err(error) => {
                     tracing::debug!(%error, dlc_appid, "skipping DLC");
-                    if matches!(error, MetadataError::RateLimited) {
+                    let is_limit = matches!(error, MetadataError::RateLimited);
+                    failure = Some(error);
+                    if is_limit {
                         break;
                     }
                 }
             }
         }
-        Ok(dlcs)
+        Ok((dlcs, failure))
+    }
+
+    /// The DLCs of a Steam game with their English names, those of the releases. The list is
+    /// kept for a week once it is complete.
+    pub async fn dlc_names(&self, appid: i64) -> MetadataResult<Vec<DlcInfo>> {
+        let names = self
+            .cached(&dlc_names_key(appid), "steam", DLC_NAMES_TTL, || async {
+                match self.read_dlcs(appid, MetadataLanguage::English).await? {
+                    (dlcs, None) => Ok(dlcs),
+                    (_, Some(error)) => Err(error),
+                }
+            })
+            .await?;
+        Ok(names.value)
+    }
+
+    /// The list of [`Self::dlc_names`] when it was already read, without asking the store.
+    pub async fn known_dlc_names(&self, appid: i64) -> Vec<DlcInfo> {
+        metadata_cache::get(&self.db, &dlc_names_key(appid))
+            .await
+            .ok()
+            .flatten()
+            .and_then(|entry| serde_json::from_str(&entry.content).ok())
+            .unwrap_or_default()
     }
 
     // ----- Games waiting for their release -----
@@ -588,6 +629,25 @@ mod tests {
             .unwrap();
         assert_eq!(fetched.value, [4]);
         assert!(fetched.stale);
+    }
+
+    #[tokio::test]
+    async fn dlc_names_already_read_need_no_request() {
+        let service = service().await;
+        assert!(service.known_dlc_names(1245620).await.is_empty());
+        let dlc = DlcInfo {
+            appid: 2778580,
+            title: "ELDEN RING Shadow of the Erdtree".into(),
+            release_date_label: None,
+            header: None,
+            extra: false,
+        };
+        let content = serde_json::to_string(&[&dlc]).unwrap();
+        // expired: still good enough to recognise the releases
+        metadata_cache::put(&service.db, &dlc_names_key(1245620), "steam", &content, -1)
+            .await
+            .unwrap();
+        assert_eq!(service.known_dlc_names(1245620).await, [dlc]);
     }
 
     #[tokio::test]

@@ -357,7 +357,19 @@ pub fn dlc_info(details: &GameDetails) -> DlcInfo {
         title: details.title.clone(),
         release_date_label: details.release_date_label.clone(),
         header: details.images.header.clone(),
+        extra: details.app_type == Some(AppType::Music) || names_an_extra(&details.title),
     }
+}
+
+/// Whether a title is the one of a soundtrack, an artbook or a wallpaper: the store also sells
+/// them as DLC.
+fn names_an_extra(title: &str) -> bool {
+    const WORDS: &[&str] = &["soundtrack", "ost", "artbook", "wallpaper", "wallpapers"];
+    let title = title.to_lowercase();
+    title.contains("art book")
+        || title
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| WORDS.contains(&word))
 }
 
 #[derive(Deserialize)]
@@ -438,6 +450,24 @@ pub fn parse_featured(json: &Value) -> MetadataResult<Vec<FeaturedSection>> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn extras_are_told_apart_from_the_dlc() {
+        for title in [
+            "ELDEN RING Shadow of the Erdtree Digital Artbook & Original Soundtrack",
+            "Hades OST",
+            "Celeste - Art Book",
+        ] {
+            assert!(names_an_extra(title), "{title}");
+        }
+        for title in [
+            "ELDEN RING Shadow of the Erdtree",
+            "Lost Legacy",
+            "Ghost Pack",
+        ] {
+            assert!(!names_an_extra(title), "{title}");
+        }
+    }
 
     #[test]
     fn search_keeps_windows_applications() {

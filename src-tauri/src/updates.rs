@@ -106,6 +106,7 @@ impl Installed {
                 self.version.relation(&from) == Relation::Same
             });
         matches!(kind, Some("full" | "repack" | "update_only"))
+            && !release.may_be_dlc()
             && applies
             && !risky
             && release
@@ -191,7 +192,9 @@ pub async fn check_game(app: &AppHandle, game_id: i64) -> CommandResult<UpdateCh
         ));
     }
     let found = answers.into_iter().flatten().flatten().collect();
-    let results = searching::analyse(&state, &Subject::game(&game), &enabled, found).await?;
+    let dlcs = searching::known_dlcs_of(&state, &game).await;
+    let subject = Subject::read(&state, &game, dlcs).await?;
+    let results = searching::analyse(&state, &subject, &enabled, found).await?;
     let (proposed, confirmed): (Vec<NewRelease>, Vec<bool>) =
         newer(&installed, results).into_iter().unzip();
     let saved = releases::save_search_results(&state.db, game_id, &proposed).await?;
@@ -377,6 +380,10 @@ mod tests {
         assert!(!accepts(|r| r.seeders = None));
         assert!(!accepts(|r| r.relevance = Some(0.45)));
         assert!(!accepts(|r| r.protection = Some("probable".into())));
+        // maybe a DLC without the game
+        assert!(!accepts(
+            |r| r.parsed["dlc"] = json!({ "appid": 1, "content": "unsure" })
+        ));
     }
 
     #[test]

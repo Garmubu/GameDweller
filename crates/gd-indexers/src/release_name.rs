@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::dlc::DlcMatch;
+
 /// Kind of content of a release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +59,12 @@ pub struct ParsedRelease {
     pub group: Option<String>,
     /// The release mentions included DLCs.
     pub dlc_included: bool,
+    /// The name lists what comes with the game (`incl.`, `+`).
+    #[serde(skip)]
+    pub lists_contents: bool,
+    /// DLC of the game the release is named after ([`crate::dlc::find_dlc`]).
+    #[serde(default)]
+    pub dlc: Option<DlcMatch>,
     /// The title says that the archive is protected by a password (`[Password]`).
     #[serde(default)]
     pub password_protected: bool,
@@ -463,6 +471,7 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
     // `Update.v1.10.incl.DLC` is an update, `Game.incl.Update.3` a complete game.
     let is_update =
         update_at.is_some_and(|update| inclusion_at.is_none_or(|inclusion| update < inclusion));
+    parsed.lists_contents = inclusion_at.is_some();
     parsed.dlc_included = has_dlc && (inclusion_at.is_some() || has_repack);
     parsed.release_type = if is_update && !has_repack {
         ReleaseType::UpdateOnly

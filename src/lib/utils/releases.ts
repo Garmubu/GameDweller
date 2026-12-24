@@ -99,6 +99,16 @@ export function releaseVersion(release: Release): string | null {
   return release.version ?? (number ? `#${number}` : null);
 }
 
+/** Whether a release may hold a DLC without the game: its name does not tell. */
+export function mayBeDlc(release: Release): boolean {
+  return release.parsed?.dlc?.content === 'unsure';
+}
+
+/** Whether a result is something else than what was searched: the game, or one of its DLC. */
+export function isUnrelated(release: Release, dlcAppid: number | null): boolean {
+  return dlcAppid === null ? isLowRelevance(release) : release.parsed?.dlc?.appid !== dlcAppid;
+}
+
 /** An update or a DLC without the game. */
 export function isPartialRelease(release: Release): boolean {
   return release.releaseType === 'update_only' || release.releaseType === 'dlc_only';

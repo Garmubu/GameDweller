@@ -222,6 +222,17 @@ a password, and in a language compatible with the installed release. Only these 
 (`game_updates`); a version announced by a single result is "To confirm". A new version is announced
 once. Nothing is downloaded: the user chooses the release. "Check all updates" uses the same queue.
 
+**DLC** (`src-tauri/src/dlc.rs`, `gd-indexers/src/dlc.rs`). The page of a game lists its DLC on
+Steam, without the soundtracks and artbooks: installed (`installed_components.dlc_appid`, from the
+releases, a mark of the user, or the `goggame-*.info` files of GOG), included in the release of the
+game, or not installed. In every search, the results are compared with the English names of these
+DLC (read once a week; a background search only uses those already read). A release named after a
+DLC counts as a result of the game, and holds the DLC alone, or the game with it when its name says
+so. Without such a hint its size decides, against the median of the complete releases: less than
+half is a DLC, three quarters or more is the game with the DLC. In between, or without a size, the
+user is asked at the installation, and the background search leaves the release. The search of a DLC
+uses its name and shows the releases named after it.
+
 **Uninstallation** (`src-tauri/src/uninstall.rs`, `gd-install/src/uninstall.rs`). The
 folder is first checked (`folders::check_removal`): never a system, user, data, program or
 download folder, nor the games folder or a folder containing it; a folder outside the games

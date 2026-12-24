@@ -7,6 +7,7 @@ import { installLabel, needsVersionConfirmation } from './installs';
 const preview: InstalledPreview = {
   overGame: true,
   partial: true,
+  undecided: false,
   version: '1.2',
   releaseVersion: '1.3',
   relation: 'newer',
