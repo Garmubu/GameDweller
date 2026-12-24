@@ -37,10 +37,11 @@ License: GPL-3.0-only.
 | `crates/gd-monitor` | ETW collection, box analysis, rule engine, test report |
 | `crates/gd-install` | Release type detection, extraction, silent installation, executable detection |
 | `crates/gd-probe` | Helper binary bundled with the application (runs inside the box and as ETW collector) |
+| `vendor/librqbit-tracker-comms` | Modified copy of the part of `librqbit` that talks to the trackers, which also keeps the seeds and peers they announce; read its `README.md` before updating `librqbit` |
 | `migrations/` | SQLite migrations, numbered; applied in order at startup |
 | `src/routes/` | Pages (Discover, Library, Downloads, Indexers, Activity, Settings, first-launch assistant) |
 | `src/lib/api/` | Typed wrappers of the Tauri commands (`index.ts`) and the types mirroring the Rust structures (`types.ts`) |
-| `src/lib/components/` | Svelte components, grouped by area (`indexers/`, `install/`, `security/`, `settings/`, `games/`) |
+| `src/lib/components/` | Svelte components, grouped by area (`downloads/`, `indexers/`, `install/`, `security/`, `settings/`, `games/`) |
 | `src/lib/stores/`, `src/lib/utils/` | Shared state (`*.svelte.ts`) and pure helpers (tested with Vitest) |
 | `src/lib/i18n/` | Dictionaries `en.json`, `fr.json`, `es.json`, `it.json`, `de.json` |
 | `docs/` | Architecture, security rules, Sandboxie, releasing, contributing |
@@ -82,7 +83,8 @@ compiled: only the CI checks it.
   a clear message.
 - **No secret in clear**: passwords, API keys, cookies and passkeys go to the Windows
   Credential Manager (`gd_core::secrets`); the database stores the name of the entry only.
-  Never write a secret, or a URL that contains one, in a log.
+  Never write a secret, or a URL that contains one, in a log. The address of a tracker holds a
+  passkey: only its site is shown (`gd_clients::Tracker`, `gd_clients::redact_links`).
 - **Nothing downloaded is executed on the real machine** without an explicit action of the
   user. Tests run in the Sandboxie box.
 - **Every outgoing network request has a timeout** and a fallback (cached data, partial
@@ -128,8 +130,8 @@ compiled: only the CI checks it.
 - Texts: `t('area.key', { placeholder })`; plural forms use the ICU-like syntax already in
   the dictionaries (`{count, plural, one {…} other {…}}`).
 - Reuse the shared components (`Modal`, `ConfirmDialog`, `EmptyState`, `Spinner`, `Icon`,
-  `Toggle`, `ImageZoom`, `LoadingState`, `ResultLine`, `IndexerDialogs`…) and the CSS classes of `src/app.css` (`btn`,
-  `btn-primary`, `btn-sm`, `chip`, `input`, `label`) with the theme colours (`text-muted`,
+  `Toggle`, `ImageZoom`, `LoadingState`, `ResultLine`, `SortButton`, `IndexerDialogs`…) and the
+  CSS classes of `src/app.css` (`btn`, `btn-primary`, `btn-sm`, `chip`, `input`, `label`) with the theme colours (`text-muted`,
   `border-line`, `bg-elevated`, `text-accent`…).
 - Settings are read from `appState.settings` and saved with `saveSettings` or
   `saveSettingsWithNotice` (`src/lib/stores/settings.svelte.ts`).

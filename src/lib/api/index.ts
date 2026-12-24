@@ -8,7 +8,7 @@ import type {
   ClientDescription,
   ClientForm,
   BuiltinAction,
-  BuiltinTorrent,
+  BuiltinOverview,
   ClientInfo,
   ClientKind,
   ClientSettings,
@@ -42,6 +42,8 @@ import type {
   SearchResponse,
   SecurityReport,
   TestStatus,
+  TorrentFile,
+  Tracker,
   UninstallOutcome,
   UninstallPreview,
 } from './types';
@@ -153,8 +155,10 @@ export const downloadsApi = {
   /** Checks the password of a protected download; returns the report of the extracted files. */
   unlock: (id: number, password: string) => call<number>('downloads_unlock', { id, password }),
   passwordNote: (id: number) => call<string | null>('downloads_password_note', { id }),
-  /** The torrents of the integrated client. */
-  builtin: () => call<BuiltinTorrent[]>('builtin_torrents'),
+  files: (id: number) => call<TorrentFile[]>('download_files', { id }),
+  trackers: (id: number) => call<Tracker[]>('download_trackers', { id }),
+  /** The integrated client and its torrents. */
+  builtin: () => call<BuiltinOverview>('builtin_overview'),
   builtinAction: (infoHash: string, action: BuiltinAction) =>
     call<void>('builtin_action', { infoHash, action }),
   deleteSharedFiles: (id: number) => call<void>('download_delete_shared_files', { id }),

@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use librqbit::spawn_utils::BlockingSpawner;
 use librqbit::{CreateTorrentOptions, create_torrent};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::task::{JoinHandle, JoinSet};
 
 use super::*;
@@ -358,18 +358,19 @@ async fn the_file_list_of_a_magnet_is_read_without_downloading() {
     seed.stop().await;
 }
 
-/// An HTTP tracker without peers, counting the announces it receives.
-async fn tracker() -> (String, Arc<AtomicUsize>) {
+/// An HTTP tracker without peers, announcing `counts` (bencoded), and the number of
+/// announces it received.
+pub(crate) async fn tracker(counts: &str) -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/announce", listener.local_addr().unwrap());
     let announces = Arc::new(AtomicUsize::new(0));
     let counter = announces.clone();
+    let body = format!("d{counts}8:intervali1800e5:peers0:e");
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             counter.fetch_add(1, Ordering::Relaxed);
             let mut buffer = [0u8; 2048];
             let _read = socket.read(&mut buffer).await;
-            let body = "d8:intervali1800e5:peers0:e";
             let answer = format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -380,11 +381,33 @@ async fn tracker() -> (String, Arc<AtomicUsize>) {
     (url, announces)
 }
 
+/// A UDP tracker without peers, announcing 7 seeds and 9 other peers.
+pub(crate) async fn udp_tracker() -> String {
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("udp://{}/announce", socket.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut request = [0u8; 2048];
+        while let Ok((_, from)) = socket.recv_from(&mut request).await {
+            // the action (connect, then announce) and the transaction are sent back
+            let mut answer = request[8..16].to_vec();
+            if request[11] == 0 {
+                answer.extend_from_slice(&1u64.to_be_bytes());
+            } else {
+                for value in [1800u32, 9, 7] {
+                    answer.extend_from_slice(&value.to_be_bytes());
+                }
+            }
+            socket.send_to(&answer, from).await.ok();
+        }
+    });
+    url
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_private_torrent_uses_its_first_tracker_only() {
     let (source, meta) = source().await;
-    let (first, first_announces) = tracker().await;
-    let (second, second_announces) = tracker().await;
+    let (first, first_announces) = tracker("").await;
+    let (second, second_announces) = tracker("").await;
     // the same files, marked private
     let mut bytes = meta.with_trackers(|_| true);
     bytes.truncate(bytes.len() - 2);

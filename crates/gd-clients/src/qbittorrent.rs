@@ -15,8 +15,10 @@ use url::Url;
 use crate::error::{ClientError, ClientResult};
 use crate::http;
 use crate::seed::{self, SEED_CATEGORY, SeedRequest, SeedSteps};
+use crate::tracker::{known, known_ratio};
 use crate::{
-    AddOptions, ClientInfo, TorrentClient, TorrentFile, TorrentSource, TorrentStatus, TransferState,
+    AddOptions, ClientInfo, TorrentClient, TorrentFile, TorrentSource, TorrentStatus, Tracker,
+    TrackerState, TransferState,
 };
 
 /// First Web API version of qBittorrent 5 (`stopped`, `start`, `stop`).
@@ -119,6 +121,29 @@ struct RawTorrent {
     category: String,
     #[serde(default)]
     ratio: Option<f64>,
+    #[serde(default)]
+    upspeed: Option<i64>,
+    #[serde(default)]
+    num_seeds: Option<i64>,
+    #[serde(default)]
+    num_leechs: Option<i64>,
+    #[serde(default)]
+    num_complete: Option<i64>,
+    #[serde(default)]
+    num_incomplete: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTracker {
+    url: String,
+    #[serde(default)]
+    status: i64,
+    #[serde(default)]
+    num_seeds: Option<i64>,
+    #[serde(default)]
+    num_leeches: Option<i64>,
+    #[serde(default)]
+    msg: String,
 }
 
 pub fn parse_files(json: &str) -> ClientResult<Vec<TorrentFile>> {
@@ -157,8 +182,36 @@ pub fn parse_torrents(json: &str) -> ClientResult<Vec<TorrentStatus>> {
             save_path: torrent.save_path,
             content_path: torrent.content_path.filter(|path| !path.is_empty()),
             category: torrent.category,
-            ratio: torrent.ratio,
+            ratio: known_ratio(torrent.ratio),
+            upload_speed: known(torrent.upspeed),
+            seeds: known(torrent.num_seeds),
+            peers: known(torrent.num_leechs),
+            swarm_seeds: known(torrent.num_complete),
+            swarm_peers: known(torrent.num_incomplete),
             stopped,
+        })
+        .collect())
+}
+
+fn parse_trackers(json: &str) -> ClientResult<Vec<Tracker>> {
+    let raw: Vec<RawTracker> =
+        serde_json::from_str(json).map_err(|e| ClientError::Parse(e.to_string()))?;
+    Ok(raw
+        .into_iter()
+        // the other sources of peers: "** [DHT] **", "** [PeX] **", "** [LSD] **"
+        .filter(|tracker| !tracker.url.starts_with("**"))
+        .map(|raw| {
+            let mut tracker = Tracker::new(&raw.url);
+            match raw.status {
+                1 => tracker.state = Some(TrackerState::Waiting),
+                // 3: being updated
+                2 | 3 => tracker.state = Some(TrackerState::Working),
+                4.. => tracker.failed(&raw.msg),
+                _ => {}
+            }
+            tracker.seeds = known(raw.num_seeds);
+            tracker.peers = known(raw.num_leeches);
+            tracker
         })
         .collect())
 }
@@ -289,6 +342,20 @@ impl QBittorrent {
         Err(ClientError::Forbidden)
     }
 
+    /// Reads something of a torrent.
+    async fn get_of(&self, path: &str, hash: &str) -> ClientResult<String> {
+        let url = self.endpoint(path)?;
+        Ok(self
+            .send(|this, _| Ok(this.http.get(url.clone()).query(&[("hash", hash)])))
+            .await
+            .map_err(|error| match error {
+                ClientError::Status(404) => ClientError::Missing,
+                error => error,
+            })?
+            .text()
+            .await?)
+    }
+
     async fn post_form(&self, path: &str, form: Vec<(&'static str, String)>) -> ClientResult<()> {
         let url = self.endpoint(path)?;
         self.send(|this, _| Ok(this.http.post(url.clone()).form(&form)))
@@ -385,14 +452,11 @@ impl TorrentClient for QBittorrent {
     }
 
     async fn files(&self, hash: &str) -> ClientResult<Vec<TorrentFile>> {
-        let url = self.endpoint("torrents/files")?;
-        let hash = hash.to_owned();
-        let text = self
-            .send(|this, _| Ok(this.http.get(url.clone()).query(&[("hash", hash.as_str())])))
-            .await?
-            .text()
-            .await?;
-        parse_files(&text)
+        parse_files(&self.get_of("torrents/files", hash).await?)
+    }
+
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>> {
+        parse_trackers(&self.get_of("torrents/trackers", hash).await?)
     }
 
     async fn set_file_priority(

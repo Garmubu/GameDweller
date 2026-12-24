@@ -607,6 +607,15 @@ export interface Download {
   installed: boolean;
   /** Given to the integrated client. */
   integrated: boolean;
+  // What the client tells while the download runs, `null` for what it does not tell.
+  uploadSpeed: number | null;
+  ratio: number | null;
+  /** Connected peers that have the whole torrent, and the others. */
+  seeds: number | null;
+  peers: number | null;
+  /** The same ones, as announced by the trackers. */
+  swarmSeeds: number | null;
+  swarmPeers: number | null;
 }
 
 export type BuiltinState =
@@ -633,13 +642,47 @@ export interface BuiltinTorrent {
   etaSeconds: number | null;
   uploaded: number;
   ratio: number;
-  peersConnected: number;
-  peersKnown: number;
+  /** Connected peers that have the whole torrent, and the others; `null` when it does not run. */
+  seeds: number | null;
+  peers: number | null;
+  /** The same ones, as announced by the trackers. */
+  swarmSeeds: number | null;
+  swarmPeers: number | null;
+  /** Last error of a tracker, without its address. */
+  trackerError: string | null;
   private: boolean;
   folder: string;
   addedAt: number;
   finishedAt: number | null;
   error: string | null;
+}
+
+/** The integrated client, for the Downloads page. */
+export interface BuiltinOverview {
+  running: boolean;
+  /** Port of incoming connections; `null` through a proxy. */
+  port: number | null;
+  proxy: boolean;
+  torrents: BuiltinTorrent[];
+}
+
+/** A file of a torrent, as its client lists it. */
+export interface TorrentFile {
+  index: number;
+  name: string;
+  size: number;
+  /** 0 for a file left out. */
+  priority: number;
+}
+
+/** A tracker of a torrent, `null` for what the client does not tell. */
+export interface Tracker {
+  /** Its address without the passkey. */
+  site: string;
+  state: 'working' | 'waiting' | 'error' | null;
+  seeds: number | null;
+  peers: number | null;
+  message: string | null;
 }
 
 export type BuiltinAction = 'pause' | 'resume' | 'downloadNow' | 'share' | 'stopSharing';

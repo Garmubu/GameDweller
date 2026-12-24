@@ -102,7 +102,8 @@
       "whitelist": "Transmission lehnt die Verbindung ab: Füge die Adresse dieses Computers zur Whitelist („rpc-whitelist“) hinzu oder deaktiviere sie.",
       "no_daemon": "Deluge: Die Weboberfläche ist mit keinem Daemon verbunden; öffne sie in einem Browser und verbinde sie im Verbindungsmanager.",
       "incomplete": "Die Dateien passen nicht zum Torrent.",
-      "already_there": "Dieser Torrent ist bereits im Torrent-Client."
+      "already_there": "Dieser Torrent ist bereits im Torrent-Client.",
+      "missing": "Dieser Torrent ist nicht mehr im Torrent-Client."
     },
     "download": {
       "invalid_magnet": "Ungültiger Magnet-Link.",
@@ -564,8 +565,6 @@
     "subtitle": "Von GameDweller an deinen Torrent-Client gesendete Releases.",
     "empty": "Keine Downloads",
     "emptyHint": "Öffne ein Spiel der Bibliothek, starte eine manuelle Suche und wähle dann ein Release.",
-    "active": "Laufend ({count})",
-    "finished": "Abgeschlossen",
     "forGame": "Downloads",
     "excluded": "{count, plural, =0 {Sicherheitshinweise} one {# Datei ausgeschlossen} other {# Dateien ausgeschlossen}}",
     "remove": "Entfernen",
@@ -573,7 +572,7 @@
     "removeMessage": "{title} wird von GameDweller nicht mehr verfolgt.",
     "removeFromClient": "Torrent auch aus dem Torrent-Client entfernen",
     "deleteFiles": "Heruntergeladene Dateien löschen",
-    "sent": "{title} wurde an den Torrent-Client gesendet.",
+    "sent": "Gesendet",
     "riskyTitle": "Trotz der Warnungen herunterladen?",
     "riskyMessage": "{title} weist Risikoanzeichen auf. Gefährliche Dateien werden, falls vorhanden, automatisch ausgeschlossen.",
     "downloadAnyway": "Trotzdem herunterladen",
@@ -582,9 +581,6 @@
       "dlc_only": "Dieses Release enthält nur einen DLC: Das Hauptspiel wird benötigt."
     },
     "rank": "Platz {rank}",
-    "sentAmount": "{size} gesendet",
-    "ratio": "Verhältnis {ratio}",
-    "peers": "Peers: {connected} / {known}",
     "details": "Details",
     "added": "Hinzugefügt",
     "completedAt": "Heruntergeladen",
@@ -603,7 +599,56 @@
     "deleteShared": "Geteilte Dateien löschen",
     "deleteSharedTitle": "Geteilte Dateien löschen?",
     "deleteSharedMessage": "Die heruntergeladenen Dateien von {title} werden gelöscht und {size} freigegeben. Das installierte Spiel bleibt unberührt.",
-    "privateReminder": "Privater Tracker: Ihr Verhältnis steigt nicht mehr."
+    "privateReminder": "Privater Tracker: Ihr Verhältnis steigt nicht mehr.",
+    "columns": {
+      "name": "Name",
+      "size": "Größe",
+      "progress": "Fortschritt",
+      "state": "Status",
+      "seeds": "Seeds",
+      "peers": "Peers",
+      "downloadSpeed": "Empfang",
+      "uploadSpeed": "Senden",
+      "timeLeft": "Restzeit",
+      "ratio": "Verhältnis"
+    },
+    "seedsHint": "Peers mit dem vollständigen Torrent: verbunden, in Klammern die von den Trackern gemeldeten",
+    "peersHint": "Peers, die den Torrent noch herunterladen: verbunden, in Klammern die von den Trackern gemeldeten",
+    "filter": {
+      "all": "Alle",
+      "downloading": "Im Download",
+      "seeding": "Geteilt",
+      "paused": "Pausiert",
+      "completed": "Abgeschlossen",
+      "error": "Fehler"
+    },
+    "tabs": {
+      "general": "Allgemein",
+      "files": "Dateien",
+      "trackers": "Tracker"
+    },
+    "trackerState": {
+      "working": "Funktioniert",
+      "waiting": "Noch nicht kontaktiert",
+      "error": "Fehler"
+    },
+    "seedsCount": "Seeds: {count}",
+    "peersCount": "Peers: {count}",
+    "release": "Release",
+    "received": "Empfangen",
+    "amountOf": "{done} von {size}",
+    "ratioLabel": "Verhältnis",
+    "timeLeft": "Restzeit",
+    "address": "Adresse",
+    "leftOut": "ausgeschlossen",
+    "filesUnknown": "Die Dateiliste ist noch nicht bekannt.",
+    "noTracker": "Kein Tracker",
+    "noneHere": "Kein Download in dieser Kategorie.",
+    "throughProxy": "Integrierter Client: über den Proxy (VPN)",
+    "listening": "Integrierter Client: lauscht auf Port {port}",
+    "notListening": "Integrierter Client: kein Empfangsport",
+    "freeable": "{size} können freigegeben werden",
+    "nobodyFound": "Noch keine Peers gefunden. Fehler eines Trackers: {error}"
   },
   "verdict": {
     "static": {

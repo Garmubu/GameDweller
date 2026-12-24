@@ -1,9 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["src-tauri", "crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.97"
 license = "GPL-3.0-only"
@@ -75,6 +76,11 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
+
+# The part of librqbit that talks to the trackers, also keeping the seeds and peers they
+# announce: see vendor/librqbit-tracker-comms/README.md.
+[patch.crates-io]
+librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

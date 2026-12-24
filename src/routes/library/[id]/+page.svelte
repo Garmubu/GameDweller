@@ -452,7 +452,7 @@
           <h2 class="label">{t('downloads.forGame')}</h2>
           <div class="space-y-3">
             {#each downloads as download (download.id)}
-              <DownloadItem {download} showGame={false} />
+              <DownloadItem {download} />
             {/each}
           </div>
         </section>

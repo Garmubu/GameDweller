@@ -19,6 +19,7 @@
   import Icon from './Icon.svelte';
   import ProtectionChip from './ProtectionChip.svelte';
   import RiskBadges from './RiskBadges.svelte';
+  import SortButton from './SortButton.svelte';
   import Spinner from './Spinner.svelte';
 
   interface Props {
@@ -196,22 +197,22 @@
             <tr>
               {#each columns as column (column.key)}
                 <th class={['px-3 py-2 font-semibold whitespace-nowrap', column.class]}>
-                  <button class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy(column.key)}>
-                    {t(column.label)}
-                    {#if sortKey === column.key}
-                      <Icon name="chevronDown" size={12} class={descending ? '' : 'rotate-180'} />
-                    {/if}
-                  </button>
+                  <SortButton
+                    label={t(column.label)}
+                    active={sortKey === column.key}
+                    {descending}
+                    onclick={() => sortBy(column.key)}
+                  />
                 </th>
               {/each}
               <th class="px-3 py-2 font-semibold">{t('search.columns.languages')}</th>
               <th class="px-3 py-2 font-semibold">
-                <button class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy('risk')}>
-                  {t('search.columns.risks')}
-                  {#if sortKey === 'risk'}
-                    <Icon name="chevronDown" size={12} class={descending ? '' : 'rotate-180'} />
-                  {/if}
-                </button>
+                <SortButton
+                  label={t('search.columns.risks')}
+                  active={sortKey === 'risk'}
+                  {descending}
+                  onclick={() => sortBy('risk')}
+                />
               </th>
               {#if actions}<th class="px-3 py-2"></th>{/if}
             </tr>

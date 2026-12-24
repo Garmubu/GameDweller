@@ -102,7 +102,8 @@
       "whitelist": "Transmission refuse la connexion : ajoutez l'adresse de cet ordinateur à la liste blanche (« rpc-whitelist ») ou désactivez-la.",
       "no_daemon": "Deluge : l'interface web n'est reliée à aucun démon ; ouvrez-la dans un navigateur et connectez-la dans le gestionnaire de connexions.",
       "incomplete": "Les fichiers ne correspondent pas au torrent.",
-      "already_there": "Ce torrent est déjà dans le client torrent."
+      "already_there": "Ce torrent est déjà dans le client torrent.",
+      "missing": "Ce torrent n'est plus dans le client torrent."
     },
     "download": {
       "invalid_magnet": "Lien magnet invalide.",
@@ -564,8 +565,6 @@
     "subtitle": "Les releases envoyées à votre client torrent par GameDweller.",
     "empty": "Aucun téléchargement",
     "emptyHint": "Ouvrez un jeu de la bibliothèque, lancez une recherche manuelle puis choisissez une release.",
-    "active": "En cours ({count})",
-    "finished": "Terminés",
     "forGame": "Téléchargements",
     "excluded": "{count, plural, =0 {Signalements de sécurité} one {# fichier exclu} other {# fichiers exclus}}",
     "remove": "Retirer",
@@ -573,7 +572,7 @@
     "removeMessage": "{title} ne sera plus suivi par GameDweller.",
     "removeFromClient": "Retirer aussi le torrent du client torrent",
     "deleteFiles": "Supprimer les fichiers téléchargés",
-    "sent": "{title} a été envoyé au client torrent.",
+    "sent": "Envoyé",
     "riskyTitle": "Télécharger malgré les avertissements ?",
     "riskyMessage": "{title} présente des indicateurs de risque. Les fichiers dangereux éventuels seront exclus automatiquement.",
     "downloadAnyway": "Télécharger quand même",
@@ -582,9 +581,6 @@
       "dlc_only": "Cette release ne contient qu'un DLC : le jeu de base est nécessaire."
     },
     "rank": "rang {rank}",
-    "sentAmount": "{size} envoyés",
-    "ratio": "Ratio {ratio}",
-    "peers": "Pairs : {connected} / {known}",
     "details": "Détails",
     "added": "Ajouté",
     "completedAt": "Téléchargé",
@@ -603,7 +599,56 @@
     "deleteShared": "Supprimer les fichiers de partage",
     "deleteSharedTitle": "Supprimer les fichiers de partage ?",
     "deleteSharedMessage": "Les fichiers téléchargés de {title} sont supprimés et {size} sont libérés. Le jeu installé n'est pas touché.",
-    "privateReminder": "Tracker privé : votre ratio cessera d'augmenter."
+    "privateReminder": "Tracker privé : votre ratio cessera d'augmenter.",
+    "columns": {
+      "name": "Nom",
+      "size": "Taille",
+      "progress": "Progression",
+      "state": "État",
+      "seeds": "Sources",
+      "peers": "Pairs",
+      "downloadSpeed": "Réception",
+      "uploadSpeed": "Envoi",
+      "timeLeft": "Temps restant",
+      "ratio": "Ratio"
+    },
+    "seedsHint": "Pairs qui possèdent le torrent complet : nombre connecté, puis nombre annoncé par les trackers entre parenthèses",
+    "peersHint": "Pairs qui téléchargent encore le torrent : nombre connecté, puis nombre annoncé par les trackers entre parenthèses",
+    "filter": {
+      "all": "Tous",
+      "downloading": "En téléchargement",
+      "seeding": "En partage",
+      "paused": "En pause",
+      "completed": "Terminés",
+      "error": "Erreurs"
+    },
+    "tabs": {
+      "general": "Général",
+      "files": "Fichiers",
+      "trackers": "Trackers"
+    },
+    "trackerState": {
+      "working": "Fonctionne",
+      "waiting": "Pas encore contacté",
+      "error": "Erreur"
+    },
+    "seedsCount": "Sources : {count}",
+    "peersCount": "Pairs : {count}",
+    "release": "Release",
+    "received": "Reçu",
+    "amountOf": "{done} sur {size}",
+    "ratioLabel": "Ratio",
+    "timeLeft": "Temps restant",
+    "address": "Adresse",
+    "leftOut": "exclu",
+    "filesUnknown": "La liste des fichiers n'est pas encore connue.",
+    "noTracker": "Aucun tracker",
+    "noneHere": "Aucun téléchargement dans cette catégorie.",
+    "throughProxy": "Client intégré : par le proxy (VPN)",
+    "listening": "Client intégré : à l'écoute sur le port {port}",
+    "notListening": "Client intégré : aucun port d'écoute",
+    "freeable": "{size} libérables",
+    "nobodyFound": "Aucun pair trouvé pour l'instant. Erreur d'un tracker : {error}"
   },
   "verdict": {
     "static": {

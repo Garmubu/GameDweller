@@ -59,6 +59,10 @@ off, host names are resolved by the proxy, and transfers stop when it no longer 
 account is kept in the Windows Credential Manager. Exchanges with peers are not encrypted
 (`librqbit` does not offer it).
 
+The address of a tracker often holds the passkey of the user. The interface only receives its site
+(`https://tracker.example`), and the links in the errors of the trackers are reduced the same way,
+for every torrent client.
+
 ## Cross-seed
 
 Off by default, and limited to the indexers the user ticks. Only downloads that passed the checks

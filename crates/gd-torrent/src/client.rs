@@ -11,12 +11,13 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use gd_clients::{
     AddOptions, Capabilities, ClientError, ClientInfo, ClientResult, SeedRequest, TorrentClient,
-    TorrentFile, TorrentSource, TorrentStatus, TransferState,
+    TorrentFile, TorrentSource, TorrentStatus, Tracker, TrackerState, TransferState, redact_links,
 };
 use gd_core::Database;
 use gd_core::builtin_torrents::{self, BuiltinTorrent, NewTorrent};
 use gd_core::folders::check_download_folder;
 use gd_core::time::now_ms;
+use librqbit_tracker_comms::TrackerReport;
 use serde::Serialize;
 use tokio::sync::Mutex;
 use url::Url;
@@ -95,8 +96,15 @@ pub struct BuiltinView {
     pub eta_seconds: Option<i64>,
     pub uploaded: i64,
     pub ratio: f64,
-    pub peers_connected: u32,
-    pub peers_known: u32,
+    /// Connected peers that have the whole torrent, and the others; `None` when it does
+    /// not run.
+    pub seeds: Option<u32>,
+    pub peers: Option<u32>,
+    /// The same ones, as announced by the trackers.
+    pub swarm_seeds: Option<u64>,
+    pub swarm_peers: Option<u64>,
+    /// Last error of a tracker, without its address.
+    pub tracker_error: Option<String>,
     pub private: bool,
     pub folder: String,
     pub added_at: i64,
@@ -200,6 +208,11 @@ impl Builtin {
             live: Mutex::default(),
             closed: AtomicBool::new(false),
         })
+    }
+
+    /// Port of incoming connections; none through a proxy.
+    pub fn port(&self) -> Option<u16> {
+        self.engine.port()
     }
 
     pub fn config(&self) -> &BuiltinConfig {
@@ -718,6 +731,12 @@ impl Builtin {
         };
         let download_speed = running.map_or(0, |status| status.download_speed);
         let left = u64::try_from(torrent.size - torrent.done).unwrap_or(0);
+        let reports: Vec<TrackerReport> = self
+            .engine
+            .trackers(&torrent.info_hash)
+            .into_iter()
+            .map(|(_, report)| report)
+            .collect();
         BuiltinView {
             ratio: ratio(&torrent),
             eta_seconds: (state == BuiltinState::Downloading && download_speed > 0)
@@ -730,8 +749,15 @@ impl Builtin {
             download_speed,
             upload_speed: running.map_or(0, |status| status.upload_speed),
             uploaded: torrent.uploaded,
-            peers_connected: running.map_or(0, |status| status.peers_connected),
-            peers_known: running.map_or(0, |status| status.peers_known),
+            seeds: running.map(|status| status.seeds),
+            peers: running.map(|status| status.peers),
+            // the largest count: the trackers announce the same peers
+            swarm_seeds: reports.iter().filter_map(|report| report.seeders).max(),
+            swarm_peers: reports.iter().filter_map(|report| report.leechers).max(),
+            tracker_error: reports
+                .iter()
+                .find_map(|report| report.error.as_deref())
+                .map(redact_links),
             private: torrent.private,
             folder: torrent.folder,
             added_at: torrent.added_at,
@@ -760,6 +786,17 @@ fn ratio(torrent: &BuiltinTorrent) -> f64 {
 
 fn to_i64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// The trackers named by a magnet link.
+fn magnet_trackers(magnet: &str) -> Vec<String> {
+    let Ok(url) = Url::parse(magnet) else {
+        return Vec::new();
+    };
+    url.query_pairs()
+        .filter(|(key, _)| key == "tr")
+        .map(|(_, tracker)| tracker.into_owned())
+        .collect()
 }
 
 /// Whether every wanted file is there with its size.
@@ -820,7 +857,7 @@ impl TorrentClient for Builtin {
         let torrent = builtin_torrents::find(&self.db, hash)
             .await
             .map_err(TorrentError::from)?
-            .ok_or(ClientError::AddFailed)?;
+            .ok_or(ClientError::Missing)?;
         if torrent.magnet.is_some() {
             // the caller waits for the list; a failure has its own message
             return match torrent.error {
@@ -840,6 +877,39 @@ impl TorrentClient for Builtin {
                 size: to_i64(file.size),
                 progress: 0.0,
                 priority: i64::from(!torrent.excluded.contains(&index)),
+            })
+            .collect())
+    }
+
+    async fn trackers(&self, hash: &str) -> ClientResult<Vec<Tracker>> {
+        let torrent = builtin_torrents::find(&self.db, hash)
+            .await
+            .map_err(TorrentError::from)?
+            .ok_or(ClientError::Missing)?;
+        let addresses = match &torrent.magnet {
+            Some(magnet) => magnet_trackers(magnet),
+            None => self.metainfo(&torrent)?.trackers,
+        };
+        let reports: HashMap<Url, TrackerReport> = self.engine.trackers(hash).into_iter().collect();
+        Ok(addresses
+            .iter()
+            .map(|address| {
+                let mut tracker = Tracker::new(address);
+                // one that is not used (UDP through a proxy) has no report
+                let report = Url::parse(address).ok().and_then(|url| reports.get(&url));
+                if let Some(report) = report {
+                    tracker.state = Some(if report.answered {
+                        TrackerState::Working
+                    } else {
+                        TrackerState::Waiting
+                    });
+                    tracker.seeds = report.seeders.map(to_i64);
+                    tracker.peers = report.leechers.map(to_i64);
+                    if let Some(error) = &report.error {
+                        tracker.failed(error);
+                    }
+                }
+                tracker
             })
             .collect())
     }
@@ -928,6 +998,11 @@ impl TorrentClient for Builtin {
                         .map(|root| Path::new(&view.folder).join(root).display().to_string()),
                     category: String::new(),
                     ratio: Some(view.ratio),
+                    upload_speed: Some(to_i64(view.upload_speed)),
+                    seeds: view.seeds.map(i64::from),
+                    peers: view.peers.map(i64::from),
+                    swarm_seeds: view.swarm_seeds.map(to_i64),
+                    swarm_peers: view.swarm_peers.map(to_i64),
                     stopped: matches!(
                         view.state,
                         BuiltinState::Paused | BuiltinState::Completed | BuiltinState::Error

@@ -1,6 +1,7 @@
+use std::sync::Arc;
 use std::time::Duration;
 
-use gd_clients::{AddOptions, TorrentSource};
+use gd_clients::{AddOptions, ClientError, TorrentClient, TorrentFile, TorrentSource, Tracker};
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download, state};
 use gd_core::games::{self, GameStatus};
@@ -331,15 +332,52 @@ pub async fn download_delete_shared_files(
     Ok(())
 }
 
-/// The torrents of the integrated client, with what they are doing.
+/// The files of a download, as its torrent client lists them.
 #[tauri::command]
-pub async fn builtin_torrents(state: State<'_, AppState>) -> CommandResult<Vec<BuiltinView>> {
+pub async fn download_files(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CommandResult<Vec<TorrentFile>> {
+    let (client, hash) = torrent_of(&state, id).await?;
+    Ok(client.files(&hash).await?)
+}
+
+/// The trackers of a download: their site only, the rest of an address holds the passkey.
+#[tauri::command]
+pub async fn download_trackers(state: State<'_, AppState>, id: i64) -> CommandResult<Vec<Tracker>> {
+    let (client, hash) = torrent_of(&state, id).await?;
+    Ok(client.trackers(&hash).await?)
+}
+
+async fn torrent_of(state: &AppState, id: i64) -> CommandResult<(Arc<dyn TorrentClient>, String)> {
+    let download = downloads::get(&state.db, id).await?;
+    let (_, client) = state.client_of(&download).await?;
+    let hash = download.client_hash.ok_or(ClientError::Missing)?;
+    Ok((client, hash))
+}
+
+/// The integrated client, for the Downloads page.
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltinOverview {
+    running: bool,
+    /// Port of incoming connections; none through a proxy.
+    port: Option<u16>,
+    proxy: bool,
+    torrents: Vec<BuiltinView>,
+}
+
+/// The integrated client and its torrents, with what they are doing.
+#[tauri::command]
+pub async fn builtin_overview(state: State<'_, AppState>) -> CommandResult<BuiltinOverview> {
     match state.clients.running_builtin().await {
-        Some(client) => Ok(client
-            .views()
-            .await
-            .map_err(gd_clients::ClientError::from)?),
-        None => Ok(Vec::new()),
+        Some(client) => Ok(BuiltinOverview {
+            running: true,
+            port: client.port(),
+            proxy: client.config().engine.proxy.is_some(),
+            torrents: client.views().await.map_err(ClientError::from)?,
+        }),
+        None => Ok(BuiltinOverview::default()),
     }
 }
 
@@ -369,11 +407,11 @@ pub async fn builtin_action(
         BuiltinAction::Share => client.set_sharing(&info_hash, true).await,
         BuiltinAction::StopSharing => client.set_sharing(&info_hash, false).await,
     };
-    done.map_err(gd_clients::ClientError::from)?;
+    done.map_err(ClientError::from)?;
     if matches!(action, BuiltinAction::Resume | BuiltinAction::DownloadNow) {
         follow_again(&app, &state, &info_hash).await?;
     }
-    client.tick().await.map_err(gd_clients::ClientError::from)?;
+    client.tick().await.map_err(ClientError::from)?;
     // A download paused or resumed here is followed again by its state.
     let _ = app.emit(events::DOWNLOADS_CHANGED, ());
     Ok(())

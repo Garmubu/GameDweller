@@ -3,7 +3,7 @@
 use std::net::Ipv4Addr;
 
 use super::*;
-use crate::engine::tests::{Folder, config, seeder, source, torrent_in};
+use crate::engine::tests::{Folder, config, seeder, source, torrent_in, tracker, udp_tracker};
 
 fn options() -> AddOptions {
     AddOptions {
@@ -271,4 +271,101 @@ async fn files_already_there_are_shared_only_when_complete() {
     until(&builtin, |v| v.is_empty()).await;
     assert_eq!(std::fs::read(file(0)).unwrap(), changed);
     builtin.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn seeds_and_peers_are_told_connected_and_announced() {
+    const PASSKEY: &str = "0123456789abcdef";
+    let (source_folder, mut meta) = source().await;
+    let seed_data = Folder::new();
+    let (seed, address) = seeder(&seed_data, &source_folder, &meta).await;
+    let (working, _) = tracker("8:completei120e10:incompletei40e").await;
+    // it answers, without telling how many peers it knows
+    let (silent, _) = tracker("").await;
+    let udp = udp_tracker().await;
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let failing = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let with_passkey = |url: &str| format!("{url}/{PASSKEY}");
+    meta.trackers = [&working, &silent, &udp, &failing]
+        .map(|url| with_passkey(url))
+        .to_vec();
+
+    let db = Database::in_memory().await.unwrap();
+    let (data, target) = (Folder::new(), Folder::new());
+    let mut settings = BuiltinConfig::new(config(&data, None));
+    settings.folder = Some(target.0.clone());
+    settings.peers = vec![address];
+    // slow enough to be seen
+    settings.engine.download_limit = Some(40_000);
+    let builtin = Arc::new(Builtin::start(db, settings).await.unwrap());
+    assert!(builtin.port().is_some());
+    add(&builtin, &meta).await;
+    // not running yet: nothing is known of its peers
+    let waiting = builtin.views().await.unwrap().remove(0);
+    assert_eq!((waiting.seeds, waiting.swarm_seeds), (None, None));
+    let before = builtin.trackers(&meta.info_hash).await.unwrap();
+    assert_eq!(before.len(), 4);
+    assert!(before.iter().all(|tracker| tracker.state.is_none()));
+
+    let mut found = until(&builtin, |v| {
+        v[0].seeds == Some(1) && v[0].swarm_seeds == Some(120) && v[0].tracker_error.is_some()
+    })
+    .await;
+    let view = found.remove(0);
+    assert_eq!(view.peers, Some(0));
+    assert_eq!(view.swarm_peers, Some(40));
+    assert!(!view.tracker_error.unwrap().contains(PASSKEY));
+    let statuses = builtin
+        .statuses(std::slice::from_ref(&meta.info_hash))
+        .await
+        .unwrap();
+    assert_eq!(statuses[0].seeds, Some(1));
+    assert_eq!(statuses[0].swarm_seeds, Some(120));
+
+    let start = Instant::now();
+    let trackers = loop {
+        let trackers = builtin.trackers(&meta.info_hash).await.unwrap();
+        if trackers
+            .iter()
+            .all(|t| t.state.is_some_and(|state| state != TrackerState::Waiting))
+        {
+            break trackers;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "{trackers:?}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    let counts: Vec<_> = trackers
+        .iter()
+        .map(|t| (t.state.unwrap(), t.seeds, t.peers))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            (TrackerState::Working, Some(120), Some(40)),
+            (TrackerState::Working, None, None),
+            (TrackerState::Working, Some(7), Some(9)),
+            (TrackerState::Error, None, None),
+        ]
+    );
+    assert!(!format!("{trackers:?}").contains(PASSKEY), "{trackers:?}");
+    assert_eq!(trackers[3].site, failing);
+
+    // paused, it is no longer announced
+    builtin.pause(&meta.info_hash).await.unwrap();
+    until(&builtin, |v| {
+        v[0].seeds.is_none() && v[0].swarm_seeds.is_none()
+    })
+    .await;
+    builtin.stop().await;
+    seed.stop().await;
+}
+
+#[test]
+fn the_trackers_of_a_magnet_are_read() {
+    let magnet = "magnet:?xt=urn:btih:00&tr=udp%3A%2F%2Fa.org%3A80&dn=x&tr=https://b.org/k";
+    assert_eq!(
+        magnet_trackers(magnet),
+        ["udp://a.org:80", "https://b.org/k"]
+    );
 }

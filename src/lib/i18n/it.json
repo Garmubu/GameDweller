@@ -102,7 +102,8 @@
       "whitelist": "Transmission rifiuta la connessione: aggiungi l'indirizzo di questo computer alla lista bianca («rpc-whitelist») o disattivala.",
       "no_daemon": "Deluge: l'interfaccia web non è collegata ad alcun demone; aprila in un browser e collegala nel gestore delle connessioni.",
       "incomplete": "I file non corrispondono al torrent.",
-      "already_there": "Questo torrent è già nel client torrent."
+      "already_there": "Questo torrent è già nel client torrent.",
+      "missing": "Questo torrent non è più nel client torrent."
     },
     "download": {
       "invalid_magnet": "Link magnet non valido.",
@@ -564,8 +565,6 @@
     "subtitle": "Le release inviate da GameDweller al tuo client torrent.",
     "empty": "Nessun download",
     "emptyHint": "Apri un gioco della libreria, avvia una ricerca manuale, poi scegli una release.",
-    "active": "In corso ({count})",
-    "finished": "Terminati",
     "forGame": "Download",
     "excluded": "{count, plural, =0 {Avvisi di sicurezza} one {# file escluso} other {# file esclusi}}",
     "remove": "Rimuovi",
@@ -573,7 +572,7 @@
     "removeMessage": "{title} non sarà più seguito da GameDweller.",
     "removeFromClient": "Rimuovi anche il torrent dal client torrent",
     "deleteFiles": "Elimina i file scaricati",
-    "sent": "{title} è stato inviato al client torrent.",
+    "sent": "Inviato",
     "riskyTitle": "Scaricare nonostante gli avvisi?",
     "riskyMessage": "{title} presenta indicatori di rischio. Gli eventuali file pericolosi saranno esclusi automaticamente.",
     "downloadAnyway": "Scarica comunque",
@@ -582,9 +581,6 @@
       "dlc_only": "Questa release contiene solo un DLC: serve il gioco base."
     },
     "rank": "posizione {rank}",
-    "sentAmount": "{size} inviati",
-    "ratio": "Rapporto {ratio}",
-    "peers": "Peer: {connected} / {known}",
     "details": "Dettagli",
     "added": "Aggiunto",
     "completedAt": "Scaricato",
@@ -603,7 +599,56 @@
     "deleteShared": "Elimina i file condivisi",
     "deleteSharedTitle": "Eliminare i file condivisi?",
     "deleteSharedMessage": "I file scaricati di {title} vengono eliminati e si liberano {size}. Il gioco installato non viene toccato.",
-    "privateReminder": "Tracker privato: il tuo rapporto smetterà di crescere."
+    "privateReminder": "Tracker privato: il tuo rapporto smetterà di crescere.",
+    "columns": {
+      "name": "Nome",
+      "size": "Dimensione",
+      "progress": "Avanzamento",
+      "state": "Stato",
+      "seeds": "Seed",
+      "peers": "Peer",
+      "downloadSpeed": "Ricezione",
+      "uploadSpeed": "Invio",
+      "timeLeft": "Rimanente",
+      "ratio": "Rapporto"
+    },
+    "seedsHint": "Peer che possiedono il torrent completo: connessi e, tra parentesi, annunciati dai tracker",
+    "peersHint": "Peer che stanno ancora scaricando il torrent: connessi e, tra parentesi, annunciati dai tracker",
+    "filter": {
+      "all": "Tutti",
+      "downloading": "In download",
+      "seeding": "In condivisione",
+      "paused": "In pausa",
+      "completed": "Terminati",
+      "error": "Errori"
+    },
+    "tabs": {
+      "general": "Generale",
+      "files": "File",
+      "trackers": "Tracker"
+    },
+    "trackerState": {
+      "working": "Funzionante",
+      "waiting": "Non ancora contattato",
+      "error": "Errore"
+    },
+    "seedsCount": "Seed: {count}",
+    "peersCount": "Peer: {count}",
+    "release": "Release",
+    "received": "Ricevuto",
+    "amountOf": "{done} di {size}",
+    "ratioLabel": "Rapporto",
+    "timeLeft": "Tempo rimanente",
+    "address": "Indirizzo",
+    "leftOut": "escluso",
+    "filesUnknown": "L'elenco dei file non è ancora noto.",
+    "noTracker": "Nessun tracker",
+    "noneHere": "Nessun download in questa categoria.",
+    "throughProxy": "Client integrato: tramite il proxy (VPN)",
+    "listening": "Client integrato: in ascolto sulla porta {port}",
+    "notListening": "Client integrato: nessuna porta di ascolto",
+    "freeable": "{size} liberabili",
+    "nobodyFound": "Nessun peer trovato per ora. Errore di un tracker: {error}"
   },
   "verdict": {
     "static": {

@@ -213,6 +213,15 @@ to the next, only the pieces already checked, which are trusted when the size an
 files have not changed. Pieces are shared by several files: the bytes of a file left out that
 arrive with a neighbour go to `<infohash>.parts` in the application data, never to the file.
 
+**Seeds and peers.** Every client tells, for a running torrent, the peers connected and those the
+trackers announce, apart for the seeds (the peers that have the whole torrent) and the others,
+with the upload speed and the ratio. What a client does not tell is `None`, never 0. The worker
+stores them in `downloads` (cleared once the download is finished or stopped), and the Downloads
+page takes those of the integrated client from `builtin_overview`, which also covers the torrents
+being shared. `librqbit` drops the counts announced by the trackers: the copy in
+`vendor/librqbit-tracker-comms` keeps them, without any request more. The files and the trackers
+of a torrent are read when its details are opened (`download_files`, `download_trackers`).
+
 **Cross-seed** (`src-tauri/src/crossseed.rs`, rules in `gd-core/src/crossseed.rs`). Off by
 default. After an installation (and, if chosen, for past installed downloads, 50 a day), the
 ticked indexers are searched for the release, 10 seconds apart per indexer, never while the user
