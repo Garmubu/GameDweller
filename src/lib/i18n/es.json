@@ -1073,7 +1073,8 @@
       "programs": "Programas reemplazados:",
       "help": "Cambios vistos desde la sandbox: la carpeta real del juego no se toca."
     },
-    "filesTooLarge": "Archivos demasiado grandes para la sandbox"
+    "filesTooLarge": "Archivos demasiado grandes para la sandbox",
+    "engine": "Motor del juego"
   },
   "activity": {
     "subtitle": "Registro de todo lo que hace GameDweller.",

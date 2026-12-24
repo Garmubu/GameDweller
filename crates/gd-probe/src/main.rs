@@ -145,11 +145,24 @@ fn install(options: &Options) -> Result<()> {
     let ran_installer = outcome
         .as_ref()
         .is_ok_and(|outcome| outcome.ran_installer());
+    let mut game_arguments = None;
     let executable = match outcome {
         Ok(outcome) => {
             let best = chosen
                 .filter(|path| path.is_file())
                 .or_else(|| outcome.executables.best().map(|exe| exe.path.clone()));
+            // those of the installed game, else those of the emulator of an old game
+            game_arguments = options
+                .get("arguments")
+                .ok()
+                .map(str::to_owned)
+                .or_else(|| {
+                    let candidates = &outcome.executables.candidates;
+                    let exe = candidates
+                        .iter()
+                        .find(|exe| Some(&exe.path) == best.as_ref())?;
+                    exe.arguments.clone()
+                });
             result.install = Some(ProbeInstall {
                 steps: outcome.kinds_label(),
                 interactive: outcome.interactive,
@@ -193,7 +206,7 @@ fn install(options: &Options) -> Result<()> {
         let launched = if result.opened_by_installer {
             Ok(None)
         } else {
-            game::launch(&executable).map(Some)
+            game::launch(&executable, game_arguments.as_deref()).map(Some)
         };
         match launched {
             Ok(launched) => {
@@ -333,11 +346,13 @@ mod game {
     }
 
     /// Starts the game in a job, so that its whole process tree can be stopped.
-    pub fn launch(executable: &Path) -> Result<Launched> {
+    pub fn launch(executable: &Path, arguments: Option<&str>) -> Result<Launched> {
         use std::os::windows::io::AsRawHandle;
+        use std::os::windows::process::CommandExt;
 
         let directory = executable.parent().unwrap_or(executable);
         let child = std::process::Command::new(executable)
+            .raw_arg(arguments.unwrap_or_default())
             .current_dir(directory)
             .env("__COMPAT_LAYER", "RunAsInvoker")
             .spawn()
@@ -382,7 +397,7 @@ mod game {
         }
     }
 
-    pub fn launch(_executable: &Path) -> Result<Launched> {
+    pub fn launch(_executable: &Path, _arguments: Option<&str>) -> Result<Launched> {
         bail!("games can only be started on Windows")
     }
 

@@ -121,7 +121,7 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
   if (synthesis.logLine) {
     parts.push(
       synthesis.engine
-        ? t('test.diagnostic.sentence.logLineEngine', { engine: synthesis.engine, line: synthesis.logLine })
+        ? t('test.diagnostic.sentence.logLineEngine', { engine: engineName(synthesis.engine), line: synthesis.logLine })
         : t('test.diagnostic.sentence.logLine', { line: synthesis.logLine }),
     );
   }
@@ -135,6 +135,27 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
     parts.push(t('test.diagnostic.sentence.noCause'));
   }
   return parts.join(' ');
+}
+
+/** Names of the engines recognised by the test. */
+const ENGINES: Record<string, string> = {
+  unity: 'Unity',
+  unreal: 'Unreal Engine',
+  godot: 'Godot',
+  gamemaker: 'GameMaker',
+  rpgmaker_mv: 'RPG Maker MV/MZ',
+  rpgmaker_rgss: 'RPG Maker XP/VX/Ace',
+  nwjs: 'NW.js',
+  electron: 'Electron',
+  renpy: "Ren'Py",
+  java: 'Java',
+  dosbox: 'DOSBox',
+  scummvm: 'ScummVM',
+};
+
+/** Name of an engine, or its identifier when it is not known here. */
+export function engineName(id: string): string {
+  return ENGINES[id] ?? id;
 }
 
 /** One line of the timeline. */

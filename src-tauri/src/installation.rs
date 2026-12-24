@@ -879,14 +879,18 @@ async fn record(
     } = task;
     let game_id = subject.download.game_id;
     let path = request.target.display().to_string();
-    let found = (!outcome.executables.ambiguous)
-        .then(|| outcome.executables.best().map(|exe| exe.relative.clone()))
-        .flatten();
     let current = subject.installed.as_ref();
-    let executable = current
-        .and_then(|installation| installation.executable.clone())
-        .filter(|executable| crate::launcher::executable_path(&path, executable).is_file())
-        .or(found);
+    let kept = current.and_then(|installation| {
+        let executable = installation.executable.clone()?;
+        crate::launcher::executable_path(&path, &executable)
+            .is_file()
+            .then(|| (executable, installation.arguments.clone()))
+    });
+    let found = || {
+        let exe = outcome.executables.chosen()?;
+        Some((exe.relative.clone(), exe.arguments.clone()))
+    };
+    let (executable, arguments) = kept.or_else(found).unzip();
     let backup = match (&task.backup, outcome.backed_up) {
         (Some(name), true) => components::snapshot(&state.db, game_id)
             .await?
@@ -926,7 +930,7 @@ async fn record(
                 download_id: Some(subject.download.id),
                 path,
                 executable: executable.clone(),
-                arguments: current.and_then(|installation| installation.arguments.clone()),
+                arguments: arguments.flatten(),
                 installer_kind: Some(outcome.kinds_label()),
                 title: subject.download.release_title.clone(),
                 version,

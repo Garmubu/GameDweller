@@ -569,7 +569,10 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         let in_box = relative
             .split('\\')
             .fold(input.box_folder.to_path_buf(), |path, part| path.join(part));
-        gd_install::fsops::engine(&in_box).map(|engine| engine.as_str())
+        // the box only holds the changed files of an installed game
+        gd_install::engine::find(&in_box)
+            .or_else(|| gd_install::engine::find(Path::new(folder)))
+            .map(gd_install::Engine::as_str)
     });
     let logs = if troubled {
         logs::collect(&LogSearch {

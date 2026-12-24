@@ -1073,7 +1073,8 @@
       "programs": "Programmes remplacés :",
       "help": "Changements vus depuis le bac à sable : le vrai dossier du jeu n'est pas touché."
     },
-    "filesTooLarge": "Fichiers trop gros pour le bac à sable"
+    "filesTooLarge": "Fichiers trop gros pour le bac à sable",
+    "engine": "Moteur du jeu"
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",

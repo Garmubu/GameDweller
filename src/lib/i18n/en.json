@@ -1073,7 +1073,8 @@
       "programs": "Replaced programs:",
       "help": "Changes seen from the sandbox: the real folder of the game is not touched."
     },
-    "filesTooLarge": "Files too large for the sandbox"
+    "filesTooLarge": "Files too large for the sandbox",
+    "engine": "Game engine"
   },
   "activity": {
     "subtitle": "Log of everything GameDweller does.",

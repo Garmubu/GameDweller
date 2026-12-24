@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::Path;
 
+use serde_json::Value;
+
 /// Version of the GOG game installed in `folder`. The `goggame-<id>.info` files of the
 /// folder name the game but not its version (their `version` is the one of the file
 /// format): it is the one that the GOG installer writes in the registry.
@@ -19,14 +21,42 @@ pub fn installed_dlcs(folder: &Path) -> Vec<String> {
     game_ids(folder)
         .iter()
         .filter_map(|id| {
-            let text = fs::read(folder.join(format!("goggame-{id}.info"))).ok()?;
-            let info: serde_json::Value = serde_json::from_slice(&text).ok()?;
+            let info = game_info(folder, id)?;
             let root = info["rootGameId"].as_str()?;
             (root != id)
                 .then(|| info["name"].as_str().map(str::to_owned))
                 .flatten()
         })
         .collect()
+}
+
+fn game_info(folder: &Path, id: &str) -> Option<Value> {
+    let text = fs::read(folder.join(format!("goggame-{id}.info"))).ok()?;
+    serde_json::from_slice(&text).ok()
+}
+
+/// Arguments with which the GOG shortcut of the game starts `program`. They are relative to
+/// its own folder: a shortcut that starts elsewhere is left out.
+pub fn play_arguments(folder: &Path, program: &Path) -> Option<String> {
+    let same = |relative: &str, path: &Path| {
+        let path = path.strip_prefix(folder).unwrap_or(path);
+        let written = |path: &str| path.replace('\\', "/").trim_matches('/').to_lowercase();
+        written(relative) == written(&path.to_string_lossy())
+    };
+    game_ids(folder).iter().find_map(|id| {
+        let info = game_info(folder, id)?;
+        let task = info["playTasks"].as_array()?.iter().find(|task| {
+            task["isPrimary"].as_bool() == Some(true)
+                && task["path"]
+                    .as_str()
+                    .is_some_and(|path| same(path, program))
+                && match (task["workingDir"].as_str(), program.parent()) {
+                    (Some(start), Some(own)) => same(start, own),
+                    _ => true,
+                }
+        })?;
+        task["arguments"].as_str().map(str::to_owned)
+    })
 }
 
 /// Identifiers of the `goggame-<id>.info` files: the game, and its DLC.
