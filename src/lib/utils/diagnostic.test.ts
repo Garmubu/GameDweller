@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DiagnosticSynthesis } from '$lib/api';
 
-import { describeCode, eventLabel, formatClock, formatCode, synthesisSentence } from './diagnostic';
+import { causeSentence, describeCode, eventLabel, formatClock, formatCode, synthesisSentence } from './diagnostic';
 import { incompleteSentence } from './testing';
 
 const t = (key: string, params?: Record<string, string | number>) =>
@@ -24,6 +24,31 @@ describe('diagnostic formats', () => {
     );
     expect(describeCode(0xc0001234, t)).toBe('0xC0001234');
     expect(describeCode(0, t)).toBe('0');
+  });
+});
+
+describe('causeSentence', () => {
+  it('says why a game never opened', () => {
+    expect(causeSentence({ kind: 'prerequisite', prerequisite: 'directx', reason: 'missing' }, t)).toBe(
+      'test.cause.missing {"name":"prerequisites.names.directx","installed":"","required":""}',
+    );
+    expect(causeSentence({ kind: 'library', name: 'steam_api64.dll' }, t)).toBe('test.cause.library {"name":"steam_api64.dll"}');
+    expect(causeSentence({ kind: 'library', name: null }, t)).toBe('test.cause.unknownLibrary');
+    expect(causeSentence({ kind: 'anti_cheat', name: 'BattlEye' }, t)).toBe('test.cause.antiCheat {"name":"BattlEye"}');
+    expect(causeSentence({ kind: 'message', title: 'Error', text: 'No disc.\nTry again.' }, t)).toBe(
+      'test.cause.message {"message":"Error: No disc. Try again."}',
+    );
+  });
+
+  it('replaces the sentence of a test whose game never opened', () => {
+    const cause = { kind: 'library', name: 'a.dll' } as const;
+    expect(incompleteSentence({ reason: 'not_started', synthesis: synthesis({ outcome: 'no_window', cause }) }, t, tOr)).toBe(
+      'test.cause.library {"name":"a.dll"}',
+    );
+    // the diagnostic does not say that nothing explains the problem
+    expect(synthesisSentence(synthesis({ outcome: 'no_window', atMs: 20_000, cause }), t, tOr)).toBe(
+      'test.diagnostic.sentence.noWindow {"at":"0:20"}',
+    );
   });
 });
 

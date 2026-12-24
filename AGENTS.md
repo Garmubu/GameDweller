@@ -33,7 +33,7 @@ License: GPL-3.0-only.
 | `crates/gd-security` | Pre-download checks, static analysis, verdicts |
 | `crates/gd-sandbox` | Sandboxie detection, installation and box control |
 | `crates/gd-monitor` | ETW collection, box analysis, rule engine, test report |
-| `crates/gd-install` | Release type detection, extraction, silent installation, executable detection |
+| `crates/gd-install` | Release type detection, extraction, silent installation, executable detection, components of Windows a game needs |
 | `crates/gd-probe` | Helper binary bundled with the application (runs inside the box and as ETW collector) |
 | `vendor/librqbit-tracker-comms` | Modified copy of the part of `librqbit` that talks to the trackers, which also keeps the seeds and peers they announce; read its `README.md` before updating `librqbit` |
 | `migrations/` | SQLite migrations, numbered; applied in order at startup |

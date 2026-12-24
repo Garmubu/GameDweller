@@ -376,11 +376,12 @@ pub fn requirements(folder: &Path, executable: &Path, system: &System) -> Requir
         lacking: system.lacking(&needs),
         needs,
         unknown: unknown.into_iter().collect(),
-        anti_cheat: anti_cheat_in(folder, &tree),
+        anti_cheat: anti_cheat(folder, &tree),
     }
 }
 
-fn anti_cheat_in(folder: &Path, tree: &[(PathBuf, u64)]) -> Option<AntiCheat> {
+/// The anti-cheat program delivered with a game, found by its folder.
+fn anti_cheat(folder: &Path, tree: &[(PathBuf, u64)]) -> Option<AntiCheat> {
     tree.iter().find_map(|(path, _)| {
         let parent = path.strip_prefix(folder).unwrap_or(path).parent()?;
         parent.components().find_map(|part| match part {
@@ -392,11 +393,6 @@ fn anti_cheat_in(folder: &Path, tree: &[(PathBuf, u64)]) -> Option<AntiCheat> {
             _ => None,
         })
     })
-}
-
-/// The anti-cheat program delivered with a game, found by its folder.
-pub fn anti_cheat(folder: &Path) -> Option<AntiCheat> {
-    anti_cheat_in(folder, &list_tree(folder, &[]))
 }
 
 #[cfg(windows)]
@@ -667,6 +663,7 @@ mod tests {
 
     #[test]
     fn anti_cheat_programs_are_found_by_their_folder() {
+        let anti_cheat = |dir: &Path| super::anti_cheat(dir, &list_tree(dir, &[]));
         let dir = tree(
             "anti-cheat",
             &[("Game/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe", 1)],

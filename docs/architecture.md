@@ -31,7 +31,7 @@ and a SvelteKit single-page interface.
 | `gd-security` | Pre-download checks (release metadata and file list), post-download static analysis |
 | `gd-sandbox` | Sandboxie Classic detection, installation and box management (`Start.exe`, `SbieIni.exe`) |
 | `gd-monitor` | ETW collection, analysis of the box (files and registry hive), rule engine, test report |
-| `gd-install` | Release type detection, extraction, silent installation, main executable detection |
+| `gd-install` | Release type detection, extraction, silent installation, main executable detection, components of Windows a game needs |
 | `gd-probe` | Binary bundled with the application: `install` (inside the box) and `monitor` (elevated ETW collector) |
 
 Business logic lives in the crates and is tested without Tauri. `src-tauri` only exposes
@@ -151,7 +151,7 @@ are rebased on the new folder (the files are not moved) and the folder is read a
    5 seconds (the host lists the box processes with `Start.exe /listpids`), or
    `finish_requested` when the user chose "Finish the test now". During the execution the
    probe records the exits of the game programs with their code, the windows that stop
-   responding and the programs without window, and writes a minidump of a frozen game
+   responding, the message boxes and the programs without window, and writes a minidump of a frozen game
    next to its result (see the diagnostic in [security-rules.md](security-rules.md)). The probe then stops the
    game (its Job object and the programs of the game folder) and records the reason. A
    test finished early keeps an idle observation of 30 seconds at most; when the game did
@@ -236,6 +236,21 @@ so. Without such a hint its size decides, against the median of the complete rel
 half is a DLC, three quarters or more is the game with the DLC. In between, or without a size, the
 user is asked at the installation, and the background search leaves the release. The search of a DLC
 uses its name and shows the releases named after it.
+
+**Components of Windows** (`gd-install/src/{program,prerequisites}.rs`,
+`src-tauri/src/prerequisites.rs`). Many games need Visual C++, and those of 2005 to 2010 the old
+DirectX libraries, which Windows does not include. The need is read in the import table of the
+program of the game, then of the libraries of its folder that it loads; for Unreal, the real program
+(`*-Shipping.exe`) is read too. A library found neither beside the program nor in the system folder
+is missing; Visual C++ is outdated when its version in the registry is older than the linker of the
+game. A library that a game loads later, without naming it in its program, is not seen.
+
+The page of a game reads its installed program, else its downloaded folder. A game still in an
+archive or an installer is read by the probe during the isolated test; before it, only the presence of
+Visual C++ is checked. At the request of the user, the component is downloaded from the site of
+Microsoft over HTTPS, then started with the UAC prompt if its signature is the one of Microsoft; the
+file cannot be changed between the check and the start. The installers delivered with a game are
+never started outside of the box.
 
 **Uninstallation** (`src-tauri/src/uninstall.rs`, `gd-install/src/uninstall.rs`). The
 folder is first checked (`folders::check_removal`): never a system, user, data, program or
