@@ -2,143 +2,73 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $work = "$env:RUNNER_TEMP\lab"; New-Item -ItemType Directory -Force $work | Out-Null
 $work = (Get-Item $work).FullName
-$here = $PSScriptRoot
 function Title($t) { Write-Output ''; Write-Output "=== $t" }
 
-Title 'Sandboxie 5.74.2'
-$setup = "$work\Sandboxie-Classic-x64-v5.74.2.exe"
-Invoke-WebRequest -UseBasicParsing 'https://github.com/sandboxie-plus/Sandboxie/releases/download/v1.19.2/Sandboxie-Classic-x64-v5.74.2.exe' -OutFile $setup
-Write-Output "size $((Get-Item $setup).Length) sha256 $((Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower())"
-$sig = Get-AuthenticodeSignature $setup
-Write-Output "signature $($sig.Status) $($sig.SignerCertificate.Subject)"
-try {
-  $rel = Invoke-RestMethod -UseBasicParsing 'https://api.github.com/repos/sandboxie-plus/Sandboxie/releases/tags/v1.19.2'
-  $rel.assets | Where-Object name -like '*Classic-x64*' | ForEach-Object { Write-Output "api $($_.name) $($_.size) $($_.digest)" }
-} catch { Write-Output "api $($_.Exception.Message)" }
-Start-Process $setup '/S' -Wait
-$root = 'C:\Program Files\Sandboxie'
-Get-Service SbieSvc | Format-List Name, Status | Out-String | Write-Output
-$ini = "$root\SbieIni.exe"; $start = "$root\Start.exe"
-
-Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
-public static class Sbie {
-  [DllImport("kernel32", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr LoadLibraryExW(string p, IntPtr h, uint f);
-  [DllImport("kernel32", CharSet=CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr h, string n);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int Reload(uint session, uint flags);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int Query(uint cls, ref uint data, uint size);
-  static IntPtr m;
-  public static void Load(string root) { m = LoadLibraryExW(root + "\\SbieDll.dll", IntPtr.Zero, 8); if (m == IntPtr.Zero) throw new Exception("load " + Marshal.GetLastWin32Error()); }
-  public static string ReloadConf(uint flags) { var p = GetProcAddress(m, "SbieApi_ReloadConf"); if (p == IntPtr.Zero) return "missing"; return "0x" + ((Reload)Marshal.GetDelegateForFunctionPointer(p, typeof(Reload)))(0xFFFFFFFF, flags).ToString("X8"); }
-  public static string Flags() { var p = GetProcAddress(m, "SbieApi_QueryDrvInfo"); if (p == IntPtr.Zero) return "missing"; uint d = 0; int s = ((Query)Marshal.GetDelegateForFunctionPointer(p, typeof(Query)))(0, ref d, 4); return "status 0x" + s.ToString("X8") + " flags 0x" + d.ToString("X8") + " wfp=" + ((d & 1) != 0); }
+Title 'Visual C++ in the registry'
+foreach ($p in 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes') {
+  Get-ChildItem $p -ErrorAction SilentlyContinue | ForEach-Object { $v = Get-ItemProperty $_.PSPath; Write-Output "$($_.Name) Installed=$($v.Installed) Version=$($v.Version) $($v.Major).$($v.Minor).$($v.Bld)" }
 }
-"@
-[Sbie]::Load($root)
-Write-Output "driver state at start: $([Sbie]::Flags())"
+foreach ($d in 'System32', 'SysWOW64') { foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'concrt140.dll', 'vccorlib140.dll', 'mfc140u.dll', 'vcomp140.dll', 'vcamp140.dll', 'msvcr120.dll', 'msvcr100.dll', 'msvcr110.dll') { $i = Get-Item "$env:SystemRoot\$d\$f" -ErrorAction SilentlyContinue; Write-Output "$d $f $($i.VersionInfo.FileVersionRaw)" } }
 
-$common = @('Enabled=y','ConfigLevel=10',"FileRootPath=$work\boxes\%SANDBOX%",'FakeAdminRights=y','DropAdminRights=y','BlockNetworkFiles=y','AutoRecover=n','AutoDelete=n','NeverDelete=n','NotifyInternetAccessDenied=y','NotifyStartRunAccessDenied=y','IpcTrace=D','Template=OpenBluetooth','Template=qWave')
-function New-Box($name, $extra) {
-  & $ini set $name '*' '' | Out-Null
-  $seen = @{}
-  foreach ($line in $common + $extra) {
-    $k, $v = $line -split '=', 2
-    $op = if ($seen[$k]) { 'append' } else { 'set' }
-    & $ini $op $name $k $v | Out-Null
-    $seen[$k] = $true
-  }
-}
-function BoxFile($name, $path) { "$work\boxes\$name\drive\C\$path" }
-function Net-Test($name, $label) {
-  Title "network $label"
-  $out = BoxFile $name 'lab\net.txt'
-  foreach ($try in 1..4) {
-    Remove-Item $out -ErrorAction SilentlyContinue
-    & $start "/box:$name" /silent /hide_window /wait "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$here\net.ps1" -Out 'C:\lab\net.txt' | Out-Null
-    if (Test-Path $out) { break }
-    Write-Output "retry $try (exit $LASTEXITCODE)"; Start-Sleep 4
-  }
-  if (Test-Path $out) { Get-Content $out } else { Write-Output 'no result' }
-}
-function Wfp($on) {
-  if ($on) { & $ini set GlobalSettings NetworkEnableWFP y | Out-Null } else { & $ini set GlobalSettings NetworkEnableWFP '' | Out-Null }
-  Write-Output "after the setting: $([Sbie]::Flags())"
-  Write-Output "reload with reconfigure: $([Sbie]::ReloadConf(1))"
-  Start-Sleep 1
-  Write-Output "after the reload: $([Sbie]::Flags())"
-}
-$strict = @('ClosedFilePath=InternetAccessDevices','AllowNetworkAccess=n')
-$filter = @('AllowNetworkAccess=n')
-$filterDns = @('AllowNetworkAccess=n','ClosedIpcPath=\RPC Control\DNSResolver')
-New-Box 'LabOpen' @(); New-Box 'LabStrict' $strict; New-Box 'LabFilter' $filter; New-Box 'LabDns' $filterDns
+Title 'DirectX files'
+$dx = 'd3dx9_24.dll', 'd3dx9_43.dll', 'd3dx10_43.dll', 'd3dx11_43.dll', 'd3dcompiler_43.dll', 'd3dcompiler_47.dll', 'd3dcsx_43.dll', 'xinput1_1.dll', 'xinput1_2.dll', 'xinput1_3.dll', 'xinput1_4.dll', 'xinput9_1_0.dll', 'xaudio2_7.dll', 'xaudio2_8.dll', 'xaudio2_9.dll', 'x3daudio1_7.dll', 'xapofx1_5.dll', 'xactengine3_7.dll', 'd3d9.dll', 'd3d10.dll', 'd3d11.dll', 'dsound.dll', 'openal32.dll', 'dinput8.dll', 'mfplat.dll', 'd3dx9d_43.dll'
+function Dx() { foreach ($d in 'System32', 'SysWOW64') { $have = $dx | Where-Object { Test-Path "$env:SystemRoot\$d\$_" }; $miss = $dx | Where-Object { -not (Test-Path "$env:SystemRoot\$d\$_") }; Write-Output "$d present: $($have -join ' ')"; Write-Output "$d absent: $($miss -join ' ')" } }
+Dx
 
-
-New-Box 'LabDelV1' ($strict + @('UseFileDeleteV2=n'))
-Title 'enable WFP'; Wfp $true
-
-function Run-App($label, $exe, $appArgs, $image, $logRel, $boxes, $times) {
-  foreach ($name in $boxes) {
-    foreach ($i in 1..$times) {
-      $log = BoxFile $name $logRel; Remove-Item $log -ErrorAction SilentlyContinue
-      $t = Get-Date
-      & $start "/box:$name" /silent $exe @appArgs | Out-Null
-      Start-Sleep 11
-      $boxPids = @(& $start "/box:$name" /listpids | Select-Object -Skip 1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\d+$' })
-      $procs = @($boxPids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object ProcessName -eq $image)
-      $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-      $last = ''; $web = ''
-      if (Test-Path $log) { $l = @(Get-Content $log); $last = $l | Select-Object -Last 1; $web = ($l | Where-Object { $_ -match 'fetch|webgl|error' }) -join ' ; ' }
-      Write-Output "$label | $name #$i | $($procs.Count) processes | window '$($main.MainWindowTitle)' responding=$($main.Responding) | $last | $web"
-      if ($procs.Count -eq 0) {
-        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'Error|Hang' | Select-Object -First 1 | ForEach-Object { Write-Output "   event: $(($_.Message -replace '\s+',' ').Substring(0,300))" }
-      }
-      & $start "/box:$name" /terminate | Out-Null; Start-Sleep 3
-    }
-  }
+Title 'downloads'
+foreach ($u in 'https://aka.ms/vc14/vc_redist.x64.exe', 'https://aka.ms/vc14/vc_redist.x86.exe', 'https://aka.ms/vs/17/release/vc_redist.x64.exe', 'https://aka.ms/vs/17/release/vc_redist.x86.exe', 'https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe', 'https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe') {
+  $n = "$work\" + ($u -replace '^https://', '' -replace '[/:]', '_')
+  try {
+    curl.exe -sS -L --proto-redir '=https' -o $n -w 'http %{http_code} redirects %{num_redirects} final %{url_effective} type %{content_type}' $u; Write-Output ''
+    $s = Get-AuthenticodeSignature $n; $i = (Get-Item $n)
+    Write-Output "$(Split-Path $n -Leaf) size $($i.Length) version $($i.VersionInfo.FileVersion) product '$($i.VersionInfo.ProductName)' signature $($s.Status) '$($s.SignerCertificate.Subject)' issuer '$($s.SignerCertificate.Issuer)' expires $($s.SignerCertificate.NotAfter) stamp $($s.TimeStamperCertificate.Subject)"
+  } catch { Write-Output "$u $($_.Exception.Message)" }
 }
 
-
-Title 'AFD events with an address'
-(Get-WinEvent -ListProvider Microsoft-Windows-Winsock-AFD).Events | Where-Object { $_.Description -match 'Addr' } | ForEach-Object { Write-Output "$($_.Id) v$($_.Version) kw $(($_.Keywords | ForEach-Object Name) -join ',') $(($_.Description -replace '\s+',' '))" }
-(Get-WinEvent -ListProvider Microsoft-Windows-Winsock-AFD).Events | Where-Object { $_.Id -in 1007,1018 } | ForEach-Object { Write-Output ($_.Template -replace '\s+',' ') }
-
-Title 'unusual values of the setting'
-Write-Output "query absent: [$(& $ini query GlobalSettings NetworkEnableWFPx)] exit $LASTEXITCODE"
-Write-Output "query present: [$(& $ini query GlobalSettings NetworkEnableWFP)] exit $LASTEXITCODE"
-
-Title 'DNS client event with the DNS closed'
-logman create trace 'lab-dns' -p Microsoft-Windows-DNS-Client 0xffffffffffffffff 0xff -o "$work\lab-dns.etl" -ets | Out-Null
-Net-Test 'LabDns' 'DNS closed' | Select-String dns
-logman stop 'lab-dns' -ets | Out-Null
-Get-WinEvent -Path (Get-ChildItem "$work\lab-dns*.etl").FullName -Oldest -ErrorAction SilentlyContinue | Where-Object Id -eq 3006 | Where-Object Message -match 'example' | Select-Object -First 4 | ForEach-Object { Write-Output "3006 pid $($_.ProcessId) $(($_.Message -replace '\s+',' ').Substring(0,120))" }
-
-Title 'NW.js 0.94 in an open box and outside'
-$v = 'v0.94.0'; $zip = "$work\nw-$v.zip"
-Invoke-WebRequest -UseBasicParsing "https://dl.nwjs.io/$v/nwjs-$v-win-x64.zip" -OutFile $zip; Expand-Archive $zip "$work\nw-$v"
-$dir = (Get-ChildItem "$work\nw-$v" -Directory | Select-Object -First 1).FullName
-Copy-Item "$here\nw\*" $dir -Force; Rename-Item "$dir\nw.exe" 'Game.exe'
-Run-App "nw $v" "$dir\Game.exe" @() 'Game' 'lab\nw.log' @('LabOpen') 5
-Run-App "nw $v crashpad off" "$dir\Game.exe" @('--disable-crashpad-for-testing','--disable-breakpad') 'Game' 'lab\nw.log' @('LabOpen') 5
-foreach ($i in 1..3) { $p = Start-Process "$dir\Game.exe" -PassThru; Start-Sleep 7; Write-Output "outside #$i exited=$($p.HasExited) processes=$(@(Get-Process Game -ErrorAction SilentlyContinue).Count)"; Get-Process Game -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
-
-Title "Ren'Py"
-Invoke-WebRequest -UseBasicParsing 'https://www.renpy.org/dl/8.3.4/renpy-8.3.4-sdk.zip' -OutFile "$work\renpy.zip"; Expand-Archive "$work\renpy.zip" "$work\renpy"
-$rp = (Get-ChildItem "$work\renpy" -Directory | Select-Object -First 1).FullName
-Run-App 'renpy 8.3.4' "$rp\renpy.exe" @("$rp\the_question") 'renpy' 'none' @('LabStrict','LabDns') 2
-Get-ChildItem "$work\boxes" -Recurse -Include log.txt,traceback.txt,errors.txt -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { Write-Output $_.FullName; Get-Content $_.FullName | Select-Object -Last 6 }
-
-Title 'Electron portable (electron-builder)'
-$ep = "$work\portable"; Copy-Item "$here\electron" $ep -Recurse
-@'
-{ "name": "gd-lab-electron", "version": "1.0.0", "description": "lab", "author": "lab", "main": "main.js", "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" }, "build": { "appId": "gd.lab", "productName": "Lab Portable", "win": { "target": "portable" } } }
-'@ | Set-Content "$ep\package.json"
-Push-Location $ep; npm install --no-audit --no-fund 2>&1 | Select-Object -Last 2; $env:CSC_IDENTITY_AUTO_DISCOVERY='false'; npx electron-builder --win portable 2>&1 | Select-Object -Last 3; Pop-Location
-$exe = (Get-ChildItem "$ep\dist" -Filter '*.exe' | Select-Object -First 1).FullName
-Write-Output "built $exe"
-if ($exe) {
-  & $start /box:LabDns /silent $exe | Out-Null; Start-Sleep 18
-  & $start /box:LabDns /listpids | Select-Object -Skip 1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\d+$' } | ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$_" } | ForEach-Object { Write-Output "$($_.ProcessId) parent $($_.ParentProcessId) $($_.CommandLine)" }
-  Get-Content (BoxFile 'LabDns' 'lab\el.log') -ErrorAction SilentlyContinue | Select-Object -Last 1
-  & $start /box:LabDns /terminate | Out-Null
+Title 'install Visual C++'
+foreach ($n in 'aka.ms_vc14_vc_redist.x64.exe', 'aka.ms_vc14_vc_redist.x86.exe') {
+  $t = Get-Date; $p = Start-Process "$work\$n" '/install /quiet /norestart' -Wait -PassThru; Write-Output "$n exit $($p.ExitCode) in $([int]((Get-Date) - $t).TotalSeconds) s"
 }
-Title 'end'
-Wfp $false
+foreach ($a in 'x64', 'x86') { $v = Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\$a" -ErrorAction SilentlyContinue; $w = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$a" -ErrorAction SilentlyContinue; Write-Output "$a wow $($v.Version) native $($w.Version)" }
+
+Title 'install DirectX (web)'
+$t = Get-Date
+$p = Start-Process (Get-ChildItem $work -Filter '*dxwebsetup.exe').FullName '/Q' -PassThru
+foreach ($i in 1..60) { Start-Sleep 5; if ($p.HasExited) { break }; if ($i % 6 -eq 0) { Write-Output "still running: $((Get-Process | Where-Object { $_.ProcessName -match 'dxw|dxsetup' } | ForEach-Object { "$($_.ProcessName) '$($_.MainWindowTitle)'" }) -join ', ')" } }
+Write-Output "exited=$($p.HasExited) exit $($p.ExitCode) in $([int]((Get-Date) - $t).TotalSeconds) s"
+Get-Content "$env:SystemRoot\Logs\DirectX.log" -ErrorAction SilentlyContinue | Select-Object -Last 5
+Dx
+if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+
+Title 'install DirectX (complete package)'
+$pack = (Get-ChildItem $work -Filter '*Jun2010*').FullName; $dir = "$work\dx"
+$p = Start-Process $pack "/Q /C /T:`"$dir`"" -Wait -PassThru; Write-Output "extraction exit $($p.ExitCode) files $((Get-ChildItem $dir -ErrorAction SilentlyContinue).Count)"
+$s = Get-AuthenticodeSignature "$dir\DXSETUP.exe"; Write-Output "DXSETUP $($s.Status) $($s.SignerCertificate.Subject)"
+$t = Get-Date; $p = Start-Process "$dir\DXSETUP.exe" '/silent' -Wait -PassThru; Write-Output "exit $($p.ExitCode) in $([int]((Get-Date) - $t).TotalSeconds) s"
+Dx
+
+Title 'a program whose DLL is missing'
+Set-Content "$work\missing.rs" '#[link(name = "msvcp140_gd", kind = "raw-dylib")] unsafe extern "C" { fn gd_absent(); } fn main() { unsafe { gd_absent() } }'
+rustc --edition 2024 "$work\missing.rs" -o "$work\missing.exe"
+Set-Content "$work\launch.rs" @'
+use std::os::windows::io::AsRawHandle;
+#[link(name = "kernel32")] unsafe extern "system" { fn SetErrorMode(mode: u32) -> u32; }
+#[link(name = "user32")] unsafe extern "system" {
+  fn EnumWindows(f: unsafe extern "system" fn(isize, isize) -> i32, p: isize) -> i32;
+  fn GetWindowThreadProcessId(w: isize, pid: *mut u32) -> u32; fn GetWindowTextW(w: isize, b: *mut u16, n: i32) -> i32; fn IsWindowVisible(w: isize) -> i32; fn GetClassNameW(w: isize, b: *mut u16, n: i32) -> i32; }
+unsafe extern "system" fn each(w: isize, _: isize) -> i32 { unsafe { if IsWindowVisible(w) != 0 { let mut pid = 0; GetWindowThreadProcessId(w, &mut pid); let mut b = [0u16; 200]; let n = GetWindowTextW(w, b.as_mut_ptr(), 200); let mut c = [0u16; 200]; let m = GetClassNameW(w, c.as_mut_ptr(), 200); let t = String::from_utf16_lossy(&b[..n as usize]); if !t.is_empty() { println!("  window pid {pid} class {} title {t}", String::from_utf16_lossy(&c[..m as usize])); } } } 1 }
+fn main() {
+  let mode: u32 = std::env::args().nth(2).unwrap().parse().unwrap();
+  unsafe { SetErrorMode(mode) };
+  let mut child = std::process::Command::new(std::env::args().nth(1).unwrap()).spawn().unwrap();
+  let _ = child.as_raw_handle();
+  std::thread::sleep(std::time::Duration::from_secs(4));
+  println!("mode {mode} pid {} status {:?}", child.id(), child.try_wait());
+  unsafe { EnumWindows(each, 0) };
+  let _ = child.kill();
+}
+'@
+rustc --edition 2024 "$work\launch.rs" -o "$work\launch.exe"
+& "$work\launch.exe" "$work\missing.exe" 0
+& "$work\launch.exe" "$work\missing.exe" 1
+Get-WinEvent -LogName System -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Id -eq 26 | ForEach-Object { Write-Output "event 26: $($_.Message)" }
