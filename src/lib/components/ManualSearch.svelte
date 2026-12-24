@@ -13,6 +13,7 @@
     isPartialRelease,
     isProtected,
     type ReleaseSortKey,
+    releaseVersion,
     sortReleases,
   } from '$lib/utils/releases';
 
@@ -252,7 +253,7 @@
                   {release.seeders ?? '—'}
                 </td>
                 <td class="px-3 py-2 text-right whitespace-nowrap text-muted tabular-nums">{formatAge(release.publishedAt)}</td>
-                <td class="px-3 py-2 whitespace-nowrap">{release.version ?? '—'}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{releaseVersion(release) ?? '—'}</td>
                 <td class="px-3 py-2">
                   {#if release.languages.length > 0}
                     <div class="flex flex-wrap gap-1">

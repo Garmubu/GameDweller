@@ -464,6 +464,28 @@ pub async fn set_status(
     Ok(())
 }
 
+/// Updates the status of a game from what happens to one of its downloads (transfer,
+/// analysis, test). A game that has an installation stays as it is: its updates and DLC are
+/// followed apart. Returns whether the status was changed.
+pub async fn set_transfer_status(
+    db: &Database,
+    id: i64,
+    status: GameStatus,
+    detail: Option<&str>,
+) -> CoreResult<bool> {
+    let result = sqlx::query(
+        "UPDATE games SET status = ?1, status_detail = ?2, updated_at = ?3 WHERE id = ?4 \
+         AND NOT EXISTS (SELECT 1 FROM installations i WHERE i.game_id = games.id)",
+    )
+    .bind(status.as_str())
+    .bind(detail)
+    .bind(now_ms())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Refreshes the metadata of a game, keeping its status. A game waiting for its release
 /// becomes [`ReleaseState::Released`] once the source no longer announces it as coming soon.
 pub async fn update_metadata(db: &Database, id: i64, game: &NewGame) -> CoreResult<Game> {

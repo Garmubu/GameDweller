@@ -160,7 +160,7 @@ async fn poll_once(app: &AppHandle) -> CommandResult<usize> {
 async fn on_completed(app: &AppHandle, download: &Download) {
     let state = app.state::<AppState>();
     if let Err(error) =
-        games::set_status(&state.db, download.game_id, GameStatus::ToAnalyze, None).await
+        games::set_transfer_status(&state.db, download.game_id, GameStatus::ToAnalyze, None).await
     {
         tracing::warn!(%error, "cannot update the game status");
     }

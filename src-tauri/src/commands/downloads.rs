@@ -109,7 +109,7 @@ pub async fn download_release(
     let download =
         downloads::insert(&state.db, release_id, game.id, client_config.id, &hash).await?;
     releases::set_info_hash(&state.db, release_id, &hash).await?;
-    games::set_status(&state.db, game.id, GameStatus::Downloading, None).await?;
+    games::set_transfer_status(&state.db, game.id, GameStatus::Downloading, None).await?;
     activity::record_quietly(
         &state.db,
         NewActivity::new(
@@ -144,7 +144,7 @@ async fn prepare_download(app: AppHandle, download_id: i64, hash: String, is_mag
         )
         .await;
         if let Ok(download) = downloads::get(&state.db, download_id).await {
-            let _ = games::set_status(
+            let _ = games::set_transfer_status(
                 &state.db,
                 download.game_id,
                 GameStatus::Error,
@@ -301,7 +301,7 @@ pub async fn download_remove(
     let game = games::get(&state.db, download.game_id).await?;
     let others = downloads::list_for_game(&state.db, game.id).await?;
     if others.is_empty() && matches!(game.status, GameStatus::Downloading | GameStatus::Error) {
-        games::set_status(&state.db, game.id, GameStatus::Searching, None).await?;
+        games::set_transfer_status(&state.db, game.id, GameStatus::Searching, None).await?;
         let _ = app.emit(events::LIBRARY_CHANGED, game.id);
     }
     let _ = app.emit(events::DOWNLOADS_CHANGED, ());
@@ -427,7 +427,8 @@ async fn follow_again(app: &AppHandle, state: &AppState, info_hash: &str) -> Com
             continue;
         }
         downloads::set_state(&state.db, download.id, state::QUEUED, None).await?;
-        games::set_status(&state.db, download.game_id, GameStatus::Downloading, None).await?;
+        games::set_transfer_status(&state.db, download.game_id, GameStatus::Downloading, None)
+            .await?;
         let _ = app.emit(events::LIBRARY_CHANGED, download.game_id);
     }
     Ok(())

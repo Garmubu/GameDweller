@@ -444,6 +444,10 @@ export interface RiskFlag {
 export interface ParsedRelease {
   title: string;
   version: string | null;
+  /** Version an update starts from; absent from the releases found before 0.5.0. */
+  fromVersion?: string | null;
+  /** Number of an update without version. */
+  updateNumber?: number | null;
   build: string | null;
   languages: string[];
   releaseType: ReleaseType;

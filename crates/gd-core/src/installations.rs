@@ -346,6 +346,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_installed_game_keeps_its_status_during_its_updates() {
+        let (db, game_id) = setup().await;
+        let status = async || games::get(&db, game_id).await.unwrap().status;
+        let steps = [
+            (GameStatus::Downloading, None),
+            (GameStatus::ToAnalyze, None),
+            (GameStatus::Tested, None),
+            (GameStatus::Error, Some("disk full")),
+        ];
+        for (step, detail) in steps {
+            let changed = games::set_transfer_status(&db, game_id, step, detail);
+            assert!(changed.await.unwrap());
+            assert_eq!(status().await, step);
+        }
+
+        let installed = NewInstallation {
+            game_id,
+            path: r"D:\Jeux\Hades".into(),
+            ..NewInstallation::default()
+        };
+        save(&db, &installed).await.unwrap();
+        games::set_status(&db, game_id, GameStatus::Installed, None)
+            .await
+            .unwrap();
+        for (step, detail) in steps {
+            let changed = games::set_transfer_status(&db, game_id, step, detail);
+            assert!(!changed.await.unwrap());
+            let game = games::get(&db, game_id).await.unwrap();
+            assert_eq!(game.status, GameStatus::Installed);
+            assert_eq!(game.status_detail, None);
+        }
+    }
+
+    #[tokio::test]
     async fn forgetting_goes_back_to_the_download_status() {
         let (db, game_id) = setup().await;
         let installed = NewInstallation {

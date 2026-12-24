@@ -86,6 +86,14 @@ export function isLowRelevance(release: Release): boolean {
   return release.relevance !== null && release.relevance < LOW_RELEVANCE;
 }
 
+/** Version shown for a release: `1.2 → 1.3` for an update that says where it starts from. */
+export function releaseVersion(release: Release): string | null {
+  const from = release.parsed?.fromVersion;
+  if (from && release.version) return `${from} → ${release.version}`;
+  const number = release.parsed?.updateNumber;
+  return release.version ?? (number ? `#${number}` : null);
+}
+
 /** An update or a DLC without the game. */
 export function isPartialRelease(release: Release): boolean {
   return release.releaseType === 'update_only' || release.releaseType === 'dlc_only';
