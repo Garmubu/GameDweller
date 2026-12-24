@@ -8,7 +8,6 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use gd_clients::{SeedRequest, TorrentClient, TorrentStatus, TransferState, join_remote};
@@ -16,7 +15,7 @@ use gd_common::files::clean_file_name;
 use gd_common::sync::lock;
 use gd_common::time::civil_from_days;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
-use gd_core::crossseed::{self, CrossSeed, Limiter, REQUEST_SPACING, SharedFile};
+use gd_core::crossseed::{self, CrossSeed, SharedFile};
 use gd_core::download_clients::DownloadClient;
 use gd_core::downloads::{self, Download, state as download_state};
 use gd_core::indexers::{self, Indexer};
@@ -24,13 +23,14 @@ use gd_core::releases;
 use gd_core::settings::{AfterInstall, map_local_path};
 use gd_core::time::now_ms;
 use gd_indexers::download::TorrentPayload;
-use gd_indexers::search::{self, SearchTarget};
+use gd_indexers::search;
 use gd_security::file_rules::check_files;
 use gd_security::torrent_meta::parse_torrent;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::background::{search_indexer, wait_turn};
 use crate::error::{CommandError, CommandResult};
 use crate::events;
 use crate::indexing;
@@ -42,7 +42,6 @@ const FOLLOW_EVERY: Duration = Duration::from_secs(5);
 const BACKFILL_EVERY: Duration = Duration::from_secs(600);
 /// A torrent missing from the client this many looks in a row (a minute) is gone.
 const GONE_AFTER: u32 = 12;
-const SEARCH_TIMEOUT: Duration = Duration::from_secs(25);
 /// Folder of the hard links, in the download folder.
 const LINKS_FOLDER: &str = "cross-seed";
 
@@ -64,27 +63,8 @@ struct Queue {
 #[derive(Default)]
 pub struct CrossSeeding {
     queue: Mutex<Queue>,
-    limiter: Mutex<Limiter>,
     /// Looks in a row without a torrent in its client.
     missing: Mutex<HashMap<String, u32>>,
-    /// Searches the user is waiting for: they go first.
-    user_searches: AtomicUsize,
-}
-
-impl CrossSeeding {
-    /// To hold while the user waits for a search.
-    pub fn user_search(&self) -> UserSearch<'_> {
-        self.user_searches.fetch_add(1, Ordering::SeqCst);
-        UserSearch(&self.user_searches)
-    }
-}
-
-pub struct UserSearch<'a>(&'a AtomicUsize);
-
-impl Drop for UserSearch<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
 }
 
 fn problem(code: &str, message: &str) -> CommandError {
@@ -282,15 +262,6 @@ pub async fn search_game(app: &AppHandle, game_id: i64) -> CommandResult<usize> 
     }
 }
 
-/// Waits for the turn of the next request to an indexer, after the searches of the user.
-async fn wait_turn(state: &AppState, indexer_id: i64) {
-    while state.cross_seeding.user_searches.load(Ordering::SeqCst) > 0 {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
-    let wait = lock(&state.cross_seeding.limiter).book(indexer_id, Instant::now(), REQUEST_SPACING);
-    tokio::time::sleep(wait).await;
-}
-
 /// Searches one download on every ticked indexer except the one it comes from, and adds at
 /// most one cross-seed per indexer.
 async fn search_job(app: &AppHandle, state: &AppState, job: Job) -> CommandResult<()> {
@@ -324,9 +295,11 @@ async fn search_job(app: &AppHandle, state: &AppState, job: Job) -> CommandResul
                 continue;
             }
         };
-        let found = search_indexer(state, &target, &queries).await;
+        let found = search_indexer(state, &target, &queries)
+            .await
+            .unwrap_or_default();
         crossseed::mark_searched(&state.db, &source.hash, indexer.id).await?;
-        for item in found {
+        for item in found.into_iter().map(|found| found.item) {
             // the .torrent is only fetched for a size equal to the byte
             let same_hash = item
                 .info_hash
@@ -345,29 +318,6 @@ async fn search_job(app: &AppHandle, state: &AppState, job: Job) -> CommandResul
         }
     }
     Ok(())
-}
-
-/// The releases of one indexer for the game, trying the next wording when nothing is found.
-async fn search_indexer(
-    state: &AppState,
-    target: &SearchTarget,
-    queries: &[Vec<String>],
-) -> Vec<gd_indexers::torznab::TorznabItem> {
-    for group in queries {
-        wait_turn(state, target.indexer_id).await;
-        let (found, _) = search::search_all(
-            &state.http,
-            std::slice::from_ref(target),
-            std::slice::from_ref(group),
-            SEARCH_TIMEOUT,
-            &state.backoff,
-        )
-        .await;
-        if !found.is_empty() {
-            return found.into_iter().map(|found| found.item).collect();
-        }
-    }
-    Vec::new()
 }
 
 /// Whether the names of a torrent can be written as they are.

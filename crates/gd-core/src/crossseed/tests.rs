@@ -104,18 +104,6 @@ fn links_follow_the_names_of_the_candidate() {
     );
 }
 
-#[test]
-fn requests_to_one_indexer_are_spaced() {
-    let mut limiter = Limiter::default();
-    let now = Instant::now();
-    let spacing = Duration::from_secs(10);
-    assert_eq!(limiter.book(1, now, spacing), Duration::ZERO);
-    assert_eq!(limiter.book(1, now, spacing), spacing);
-    assert_eq!(limiter.book(1, now, spacing), spacing * 2);
-    // another indexer does not wait for the first
-    assert_eq!(limiter.book(2, now, spacing), Duration::ZERO);
-}
-
 #[tokio::test]
 async fn searches_are_remembered_and_the_catch_up_is_bounded() {
     let db = Database::in_memory().await.unwrap();

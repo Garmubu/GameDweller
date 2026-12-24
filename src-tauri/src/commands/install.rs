@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use gd_core::components::{self, Component};
 use gd_core::games;
 use gd_core::installations::{self, Installation, VersionSource};
+use gd_core::updates;
 use gd_core::version::GameVersion;
 use gd_install::ExeSelection;
 use serde::Serialize;
@@ -155,6 +156,7 @@ pub async fn installation_set_version(
     };
     let updated =
         installations::set_version(&state.db, game_id, &version, VersionSource::User).await?;
+    updates::prune(&state.db, game_id).await?;
     let _ = app.emit(events::LIBRARY_CHANGED, game_id);
     Ok(updated)
 }

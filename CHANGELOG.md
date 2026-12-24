@@ -11,6 +11,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Installed version of a game, on its page: read in the name of the installed release, or in the
   registry for a GOG installation found in the games folder. It can be corrected with "Edit".
+- Search of the updates of the installed games: each game whose version is known is searched once a
+  week on the enabled indexers, at a slow pace. An "Update" badge and a filter in the library, a
+  notification for each new version, and the releases to choose from on the page of the game, those
+  that only hold the update first. A version can be ignored, a game no longer watched, and the search
+  started by hand for one or all games. Nothing is downloaded without your action. It can be turned
+  off in Settings › Games.
 - Updates and DLC of an installed game: a release that only holds an update or a DLC is applied over
   the game, even when it has no program, and a complete newer version takes the place of the old one
   with the saved games kept in its folder. The program chosen, its arguments and the play time are

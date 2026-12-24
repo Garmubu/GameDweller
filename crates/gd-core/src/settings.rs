@@ -160,6 +160,8 @@ pub struct AppSettings {
     /// Search results that are password-protected archives are hidden.
     pub hide_protected_releases: bool,
     pub cross_seed: CrossSeedSettings,
+    /// Search the updates of the installed games, once a week for each.
+    pub check_game_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -180,6 +182,7 @@ impl Default for AppSettings {
             game_card_layout: CardLayout::Landscape,
             hide_protected_releases: false,
             cross_seed: CrossSeedSettings::default(),
+            check_game_updates: true,
         }
     }
 }

@@ -18,6 +18,7 @@ pub mod games;
 pub mod indexers;
 pub mod installations;
 pub mod metadata_cache;
+pub mod pace;
 pub mod protected_releases;
 pub mod releases;
 pub mod secrets;
@@ -26,6 +27,7 @@ pub mod settings;
 #[cfg(test)]
 mod test_support;
 pub mod time;
+pub mod updates;
 pub mod version;
 
 pub use db::Database;

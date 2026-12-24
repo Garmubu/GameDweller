@@ -422,6 +422,7 @@ pub async fn link_folder(
         },
     )
     .await?;
+    gd_core::updates::prune(&state.db, game.id).await?;
     games::set_status(&state.db, game.id, GameStatus::Installed, None).await?;
     games::set_release_state(&state.db, game.id, None).await?;
     Ok(game.title)

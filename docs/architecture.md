@@ -211,6 +211,17 @@ restores the files and the recorded installation (`components::Snapshot`); saved
 are. One backup is kept per game, for 14 days or until the next update. A game being replaced that
 cannot be restored is shown in error, and its restoration is tried again at each start.
 
+**Search of the updates** (`src-tauri/src/updates.rs`, `workers/updates.rs`,
+`gd-core/src/{updates,version}.rs`). Three minutes after the start, then every day, the installed
+games whose version is known and that are watched are searched, each once a week and 20 a day at
+most. The requests follow the pace shared with the cross-seed (`src-tauri/src/background.rs`): 10
+seconds between two requests to the same indexer, after the searches of the user, and never to a
+paused indexer. A result is an update when it is named after the game, strictly newer (versions of
+the same nature only), complete or made for the installed version, seeded, without a high risk nor
+a password, and in a language compatible with the installed release. Only these results are stored
+(`game_updates`); a version announced by a single result is "To confirm". A new version is announced
+once. Nothing is downloaded: the user chooses the release. "Check all updates" uses the same queue.
+
 **Uninstallation** (`src-tauri/src/uninstall.rs`, `gd-install/src/uninstall.rs`). The
 folder is first checked (`folders::check_removal`): never a system, user, data, program or
 download folder, nor the games folder or a folder containing it; a folder outside the games

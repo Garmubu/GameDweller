@@ -60,15 +60,17 @@ impl Release {
 
     /// Version an update starts from (`v1.2.to.v1.3`).
     pub fn from_version(&self) -> Option<String> {
-        let version = self.parsed.get("fromVersion").and_then(Value::as_str);
-        version.map(str::to_owned)
+        parsed_text(&self.parsed, "fromVersion")
     }
 
     /// Version and build read in the name of the release.
     pub fn game_version(&self) -> GameVersion {
-        let build = self.parsed.get("build").and_then(Value::as_str);
-        GameVersion::new(self.version.clone(), build.map(str::to_owned))
+        GameVersion::new(self.version.clone(), parsed_text(&self.parsed, "build"))
     }
+}
+
+fn parsed_text(parsed: &Value, field: &str) -> Option<String> {
+    parsed.get(field)?.as_str().map(str::to_owned)
 }
 
 #[derive(sqlx::FromRow)]
@@ -154,6 +156,18 @@ pub struct NewRelease {
     pub risk_flags: Value,
     pub relevance: Option<f64>,
     pub protection: Option<String>,
+}
+
+impl NewRelease {
+    /// Version and build read in the name of the release.
+    pub fn game_version(&self) -> GameVersion {
+        GameVersion::new(self.version.clone(), parsed_text(&self.parsed, "build"))
+    }
+
+    /// Version an update starts from (`v1.2.to.v1.3`).
+    pub fn from_version(&self) -> Option<String> {
+        parsed_text(&self.parsed, "fromVersion")
+    }
 }
 
 /// Stores the results of a search (updating releases already known by guid) and returns

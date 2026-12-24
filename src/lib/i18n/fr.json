@@ -229,7 +229,9 @@
       "no_backup": "La version précédente de ce jeu n'est plus conservée.",
       "no_backup_folder": "La version précédente ne peut pas être conservée à côté de ce jeu.",
       "outside_game": "Choisissez un dossier à l'intérieur du dossier du jeu.",
-      "confirm_version": "Cette mise à jour ne convient pas à la version installée : confirmez-la."
+      "confirm_version": "Cette mise à jour ne convient pas à la version installée : confirmez-la.",
+      "no_version": "La version installée n'est pas connue : indiquez-la sur la page du jeu.",
+      "no_answer": "Aucun indexeur n'a répondu : les mises à jour n'ont pas pu être cherchées."
     }
   },
   "settings": {
@@ -1106,7 +1108,8 @@
       "game_released": "Sortie",
       "library_scan": "Analyse du dossier",
       "uninstallation": "Désinstallation",
-      "cross_seed": "Cross-seed"
+      "cross_seed": "Cross-seed",
+      "update_found": "Mise à jour"
     },
     "message": {
       "game_added": "{title} ajouté à la bibliothèque",
@@ -1149,7 +1152,8 @@
       "installation_rolled_back": "{title} revenu à sa version précédente {version}",
       "installation_interrupted": "Mise à jour de {title} interrompue : version précédente remise en place",
       "installation_carriedOver": "{count, plural, one {# partie enregistrée reprise} other {# parties enregistrées reprises}} ({files}).",
-      "installation_notApplied": "{count, plural, one {# fichier non appliqué} other {# fichiers non appliqués}} ({files}) : à vous de décider."
+      "installation_notApplied": "{count, plural, one {# fichier non appliqué} other {# fichiers non appliqués}} ({files}) : à vous de décider.",
+      "update_found": "{title} : version {version} trouvée"
     }
   },
   "catalog": {
@@ -1237,7 +1241,8 @@
       "missing": "Introuvable sur le disque",
       "needsExecutable": "Exécutable à choisir",
       "foundByScan": "Trouvé par l'analyse",
-      "untested": "Non testé"
+      "untested": "Non testé",
+      "update": "Mise à jour"
     },
     "foundByScanHint": "Ce jeu a été trouvé dans le dossier des jeux : GameDweller ne l'a ni téléchargé ni testé."
   },
@@ -1415,6 +1420,33 @@
     "deleteBackupsTitle": "Supprimer les versions précédentes ?",
     "deleteBackupsMessage": "Vous ne pourrez plus revenir en arrière. Les jeux installés ne changent pas.",
     "backupsDeleted": "{size} libérés.",
-    "destinationNone": "Dossier de destination : à choisir dans le jeu"
+    "destinationNone": "Dossier de destination : à choisir dans le jeu",
+    "section": "Mises à jour",
+    "found": "{title} : la version {version} est disponible.",
+    "show": "Voir",
+    "checkAll": "Vérifier toutes les mises à jour",
+    "checkAllHelp": "Les jeux installés dont la version est connue sont cherchés un par un, en ménageant les indexeurs.",
+    "checking": "{count, plural, one {Vérification : # jeu restant} other {Vérification : # jeux restants}}",
+    "checkStarted": "{count, plural, one {# jeu à vérifier} other {# jeux à vérifier}}.",
+    "nothingToCheck": "Aucun jeu à vérifier : leur version doit être connue.",
+    "filter": "{count, plural, =0 {Mises à jour} one {# mise à jour} other {# mises à jour}}",
+    "watch": "Surveiller ce jeu",
+    "checkNow": "Vérifier maintenant",
+    "versionNeeded": "Indiquez la version installée pour que les mises à jour soient cherchées.",
+    "summary": "Version {installed} installée · {version} disponible",
+    "none": "Aucune mise à jour trouvée.",
+    "noneUnanswered": "Aucune mise à jour trouvée. {count, plural, one {# indexeur n'a pas répondu} other {# indexeurs n'ont pas répondu}}.",
+    "toConfirm": "À confirmer",
+    "toConfirmHelp": "Un seul résultat annonce cette version : son numéro peut être faux.",
+    "ignore": "Ignorer cette version",
+    "upToDate": "Aucune mise à jour trouvée (vérifié le {date}).",
+    "notChecked": "Pas encore vérifié.",
+    "downloaded": "Déjà téléchargée",
+    "showAll": "{count, plural, one {Afficher # autre release} other {Afficher # autres releases}}",
+    "ignoredVersions": "Versions ignorées :",
+    "restore": "Proposer à nouveau",
+    "auto": "Chercher les mises à jour des jeux installés",
+    "autoHelp": "Chaque jeu est vérifié une fois par semaine. GameDweller vous prévient et ne télécharge rien.",
+    "autoRequests": "Avec {games, plural, one {# jeu} other {# jeux}} et {indexers, plural, one {# indexeur} other {# indexeurs}} : environ {requests} requêtes par semaine."
   }
 }

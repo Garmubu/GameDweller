@@ -1,6 +1,14 @@
 import { listen } from '@tauri-apps/api/event';
 
-import type { Download, GameRunning, InstallFinished, InstallStatus, ScanReport, TestStatus } from './types';
+import type {
+  Download,
+  GameRunning,
+  InstallFinished,
+  InstallStatus,
+  ScanReport,
+  TestStatus,
+  UpdateStatus,
+} from './types';
 
 /** Events sent by the application (see `src-tauri/src/events.rs`) and their payloads. */
 interface AppEvents {
@@ -11,6 +19,8 @@ interface AppEvents {
   'install-finished': InstallFinished;
   'game-running': GameRunning;
   'game-released': { id: number; title: string };
+  'update-found': { id: number; title: string; version: string };
+  'updates-changed': UpdateStatus;
   'indexers-changed': number;
   'definitions-indexed': null;
   'scan-changed': ScanReport;

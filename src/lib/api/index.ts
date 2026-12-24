@@ -22,6 +22,7 @@ import type {
   Game,
   GameCrossSeed,
   GameDetails,
+  GameUpdates,
   GameSource,
   IgdbStatus,
   Indexer,
@@ -47,6 +48,9 @@ import type {
   Tracker,
   UninstallOutcome,
   UninstallPreview,
+  UpdateCheck,
+  UpdatesOverview,
+  UpdateStatus,
 } from './types';
 
 export { toApiError } from './core';
@@ -201,6 +205,19 @@ export const installApi = {
   deleteBackups: () => call<number>('backups_delete'),
   launch: (gameId: number) => call<void>('game_launch', { gameId }),
   running: () => call<number[]>('games_running'),
+};
+
+export const updatesApi = {
+  /** Null when the game is not installed. */
+  forGame: (gameId: number) => call<GameUpdates | null>('updates_for_game', { gameId }),
+  check: (gameId: number) => call<UpdateCheck>('updates_check', { gameId }),
+  /** Returns how many games were added to the queue. */
+  checkAll: () => call<number>('updates_check_all'),
+  status: () => call<UpdateStatus>('updates_status'),
+  setIgnored: (gameId: number, version: string | null, build: string | null, ignored: boolean) =>
+    call<void>('updates_set_ignored', { gameId, version, build, ignored }),
+  setWatched: (gameId: number, watched: boolean) => call<void>('updates_set_watched', { gameId, watched }),
+  overview: () => call<UpdatesOverview>('updates_overview'),
 };
 
 export const sandboxApi = {

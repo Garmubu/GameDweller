@@ -10,6 +10,8 @@
     libraryApi,
     type ScanReport,
     type UnknownFolder,
+    updatesApi,
+    type UpdatesOverview,
   } from '$lib/api';
   import { onEvent } from '$lib/api/events';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -17,6 +19,7 @@
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import Toggle from '$lib/components/Toggle.svelte';
   import { getLocale, t } from '$lib/i18n/index.svelte';
   import { appState, saveSettingsWithNotice } from '$lib/stores/settings.svelte';
   import { notify, notifyError } from '$lib/stores/toasts.svelte';
@@ -30,6 +33,7 @@
   let associating = $state<UnknownFolder | null>(null);
   let saving = $state(false);
   let backups = $state<BackupsOverview | null>(null);
+  let updates = $state<UpdatesOverview | null>(null);
   let confirmDelete = $state(false);
   let deleting = $state(false);
 
@@ -91,6 +95,7 @@
 
   onMount(() => {
     void loadBackups();
+    void updatesApi.overview().then((value) => (updates = value)).catch(() => {});
     void libraryApi.scanReport().then((value) => (report = value)).catch(() => {});
     return onEvent('scan-changed', (value) => (report = value));
   });
@@ -186,6 +191,24 @@
       </select>
       <p class="mt-1.5 text-xs text-subtle">{t('games.afterInstallHelp')}</p>
     </div>
+  </div>
+
+  <div>
+    <h3 class="label">{t('update.section')}</h3>
+    <div class="flex items-center gap-3 text-sm">
+      <Toggle
+        checked={appState.settings.checkGameUpdates}
+        label={t('update.auto')}
+        onchange={(checkGameUpdates) => void save({ checkGameUpdates })}
+      />
+      <span>{t('update.auto')}</span>
+    </div>
+    <p class="mt-1.5 text-xs text-subtle">
+      {t('update.autoHelp')}
+      {#if updates && updates.games > 0 && updates.indexers > 0}
+        {t('update.autoRequests', { games: updates.games, indexers: updates.indexers, requests: updates.weeklyRequests })}
+      {/if}
+    </p>
   </div>
 
   <div>
