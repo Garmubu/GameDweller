@@ -1,5 +1,5 @@
-//! Logs written by the game in the box: the standard files of the Unity, Unreal, Godot and
-//! GameMaker engines, then any other log file, read before the box is deleted. Only their
+//! Logs written by the game in the box: the standard files of its engine, then any other log
+//! file, read before the box is deleted. Only their
 //! end is kept, with the lines that mention an error, and the Windows user name is hidden.
 
 use std::io::{Read, Seek, SeekFrom};
@@ -77,7 +77,7 @@ pub struct LogLine {
 pub struct LogExtract {
     /// Path on the real machine, the user name hidden.
     pub path: String,
-    /// Engine whose standard log it is (`unity`, `unreal`, `godot`, `gamemaker`).
+    /// Engine whose standard log it is (`unity`, `renpy`…).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
     /// The main log of the engine of the game.
@@ -99,8 +99,8 @@ impl LogExtract {
 }
 
 /// Standard log files of the engines, relative to the user profile or to the game folder:
-/// (engine, pattern, main log).
-const ENGINE_LOGS: [(&str, &str, bool); 10] = [
+/// (engine, pattern, main log). The first ones of an engine are shown first.
+const ENGINE_LOGS: [(&str, &str, bool); 24] = [
     ("unity", r"appdata\locallow\*\player.log", true),
     ("unity", r"appdata\locallow\*\player-prev.log", false),
     ("unity", r"appdata\local\temp\*\crashes\*\error.log", false),
@@ -115,7 +115,26 @@ const ENGINE_LOGS: [(&str, &str, bool); 10] = [
     ("godot", r"appdata\roaming\*\logs\*.log", true),
     ("gamemaker", r"appdata\local\*.log", true),
     ("gamemaker", r"appdata\local\*\*.log", true),
+    // written by Chromium beside the program
+    ("rpgmaker_mv", "debug.log", true),
+    ("nwjs", "debug.log", true),
+    ("electron", r"appdata\roaming\*\logs\*.log", true),
+    ("electron", "debug.log", false),
+    // the error that stopped the game, then its other logs
+    ("renpy", "traceback.txt", true),
+    ("renpy", "errors.txt", true),
+    ("renpy", "log.txt", true),
+    ("renpy", r"appdata\roaming\renpy\*\traceback.txt", true),
+    ("java", r"*hs_err_pid*.log", true),
+    ("java", r"*logs\latest.log", true),
+    ("dosbox", r"*stderr.txt", true),
+    ("dosbox", r"*stdout.txt", false),
+    ("scummvm", r"appdata\roaming\scummvm\logs\scummvm.log", true),
+    ("scummvm", r"*scummvm.log", true),
 ];
+
+/// Words in the name of a text file written by a program that failed.
+const LOG_WORDS: [&str; 5] = ["log", "crash", "error", "output", "traceback"];
 
 /// Folders of Windows whose logs are not the game's.
 const NOT_GAME: [&str; 5] = [
@@ -139,8 +158,9 @@ pub struct LogSearch<'a> {
 
 #[derive(Debug)]
 struct Candidate {
-    /// Order: main log of the game engine, its other logs, other engines, other files.
-    rank: u8,
+    /// Order: main log of the game engine, its other logs, other engines, other files; then
+    /// the order of [`ENGINE_LOGS`].
+    rank: (u8, usize),
     engine: Option<&'static str>,
     main: bool,
     box_path: PathBuf,
@@ -182,10 +202,7 @@ fn files_under(root: &Path) -> Vec<(PathBuf, String)> {
 fn generic_log(relative: &str) -> bool {
     let name = base_name(relative);
     name.ends_with(".log")
-        || (name.ends_with(".txt")
-            && ["log", "crash", "error", "output"]
-                .iter()
-                .any(|word| name.contains(word)))
+        || (name.ends_with(".txt") && LOG_WORDS.iter().any(|word| name.contains(word)))
 }
 
 /// Log files of the box, best first.
@@ -213,16 +230,19 @@ fn candidates(search: &LogSearch) -> Vec<Candidate> {
             {
                 continue;
             }
-            let engine_log = ENGINE_LOGS
-                .iter()
-                .find(|(_, pattern, _)| glob_match(pattern, &relative));
-            // Only the logs of the engine of the game are named after it.
-            let (rank, engine, main) = match engine_log {
-                Some((engine, _, main)) if Some(*engine) == search.engine => {
-                    (if *main { 0 } else { 1 }, Some(*engine), *main)
+            let matching = |(_, (_, pattern, _)): &(usize, &(&str, &str, bool))| {
+                glob_match(pattern, &relative)
+            };
+            let known = || ENGINE_LOGS.iter().enumerate().filter(matching);
+            // Only the logs of the engine of the game are named after it: several engines
+            // write the same files.
+            let own = known().find(|(_, (engine, _, _))| Some(*engine) == search.engine);
+            let (rank, engine, main) = match own {
+                Some((order, (engine, _, main))) => {
+                    ((u8::from(!*main), order), Some(*engine), *main)
                 }
-                Some(_) => (2, None, false),
-                None if generic_log(&relative) => (3, None, false),
+                None if known().next().is_some() => ((2, 0), None, false),
+                None if generic_log(&relative) => ((3, 0), None, false),
                 None => continue,
             };
             let Some(real) = box_path
@@ -466,6 +486,50 @@ mod tests {
         // Long lines are cut.
         let long = logs[2].text.lines().next().unwrap();
         assert_eq!(long.chars().count(), MAX_LINE_CHARS + 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn each_engine_has_its_own_logs() {
+        let root = std::env::temp_dir().join(format!("gd-logs-engines-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let game = root.join("drive/D/Jeux/Lost Isle");
+        for name in [
+            "errors.txt",
+            "log.txt",
+            "traceback.txt",
+            "readme.txt",
+            "hs_err_pid42.log",
+            "debug.log",
+        ] {
+            write(game.join(name), name.as_bytes());
+        }
+        let main_log = "user/current/AppData/Roaming/Lost Isle/logs/main.log";
+        write(root.join(main_log), b"main");
+        let logs = |engine| {
+            let search = LogSearch {
+                box_folder: &root,
+                mapping: &mapping(),
+                game_folder: Some(r"D:\Jeux\Lost Isle"),
+                engine,
+            };
+            collect(&search)
+                .into_iter()
+                .map(|log| (base_name(&log.path).to_owned(), log.main))
+                .collect::<Vec<_>>()
+        };
+        let first = |engine| logs(Some(engine)).remove(0);
+        assert_eq!(first("renpy"), ("traceback.txt".to_owned(), true));
+        assert_eq!(logs(Some("renpy"))[1], ("errors.txt".to_owned(), false));
+        assert_eq!(first("rpgmaker_mv"), ("debug.log".to_owned(), true));
+        assert_eq!(first("electron"), ("main.log".to_owned(), true));
+        assert_eq!(first("java"), ("hs_err_pid42.log".to_owned(), true));
+        // without a known engine, no file is the main log
+        assert!(
+            logs(None)
+                .iter()
+                .all(|(name, main)| !main && name != "readme.txt")
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

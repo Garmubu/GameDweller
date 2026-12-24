@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Old games delivered with DOSBox or ScummVM: the emulator is started with the configuration of the
+  game, and a DOS program is never proposed, since Windows cannot run it.
+- More game engines recognised, with their logs in the report of a test: RPG Maker, NW.js, Electron,
+  Ren'Py, Java, Godot games in a single file. The report names the engine.
+
+### Fixed
+
+- The `SETUP.EXE` of a DOS game, which sets its sound, was taken for the installer of the game.
+
 ### Changed
 
 - Bundled Sandboxie Classic 5.74.2 instead of 5.74.1: programs based on Chromium are better

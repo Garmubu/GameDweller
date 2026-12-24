@@ -174,7 +174,7 @@ normally.
   controllers, files, waiting for another thread) are data:
   [`crates/gd-monitor/diagnostic-modules.toml`](../crates/gd-monitor/diagnostic-modules.toml).
 - **Logs of the game**, read in the box before it is deleted: the standard places of
-  Unity, Unreal, Godot and GameMaker (the engine is found from the files of the game, its
+  Unity, Unreal, Godot, GameMaker, RPG Maker, NW.js, Electron, Ren'Py, Java, DOSBox and ScummVM (the engine is found from the files of the game, its
   log first), then any `.log` file, or `.txt` file whose name holds `log`, `crash`,
   `error` or `output`, written under the user profile of the box or the game folder. At
   most 5 files, the last 400 lines or 64 KiB of each, 256 KiB in all; lines cut at

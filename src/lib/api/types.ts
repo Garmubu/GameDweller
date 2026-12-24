@@ -1055,6 +1055,8 @@ export interface ExeCandidate {
   size: number;
   hasIcon: boolean | null;
   score: number;
+  /** Arguments that start the game, for the emulator of an old game. */
+  arguments: string | null;
 }
 
 export interface ExeSelection {

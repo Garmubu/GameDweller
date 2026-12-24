@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SandboxReportDetails } from '$lib/api';
   import { getLocale, t, tOr } from '$lib/i18n/index.svelte';
+  import { engineName } from '$lib/utils/diagnostic';
   import { formatBytes, formatDuration } from '$lib/utils/format';
   import { groupNetworkAttempts, networkAttemptCount } from '$lib/utils/network';
 
@@ -39,6 +40,7 @@
   const installError = $derived(details.probe?.installError ?? null);
   const endReason = $derived(details.probe?.endReason ?? null);
   const networkGroups = $derived(groupNetworkAttempts(details.network ?? []));
+  const engine = $derived(details.diagnostic?.synthesis.engine ?? null);
   const installedFiles = $derived(installError?.files ?? []);
   const diagnostic = $derived(
     details.diagnostic && details.diagnostic.outcome !== 'ran_normally' ? details.diagnostic : null,
@@ -124,6 +126,10 @@
         <span class="font-mono text-xs break-all">{install.executable}</span>
         {#if details.probe?.openedByInstaller}<span class="chip ml-1">{t('test.openedByInstaller')}</span>{/if}
       </dd>
+    {/if}
+    {#if engine}
+      <dt class="text-muted">{t('test.engine')}</dt>
+      <dd>{engineName(engine)}</dd>
     {/if}
     {#if details.probe?.runError}
       <dt class="text-muted">{t('test.runError')}</dt>

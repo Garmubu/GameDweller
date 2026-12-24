@@ -301,6 +301,8 @@ struct TestPlan {
     idle_secs: u64,
     /// Executable chosen by the user, or the one of the installed game, relative to `target`.
     executable: Option<String>,
+    /// Arguments of the installed game.
+    arguments: Option<String>,
     /// Password of the protected archives, given to the probe through a file of the test
     /// folder that is deleted as soon as the installation starts.
     password: Option<String>,
@@ -398,6 +400,9 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
             .and_then(|installation| installation.executable.clone())
             .filter(|path| Path::new(path).is_relative())
     });
+    let arguments = installed
+        .as_ref()
+        .and_then(|installation| installation.arguments.clone());
     let installed = if installed.is_some() {
         let (folder, box_root) = (target.clone(), box_root.clone());
         let read = move || installed_files(&folder, &box_root);
@@ -437,6 +442,7 @@ async fn prepare(app: &AppHandle, report_id: i64) -> CommandResult<TestPlan> {
         run_secs: settings.sandbox_run_secs,
         idle_secs: settings.sandbox_idle_secs,
         executable,
+        arguments,
         password: crate::protection::password(&state, download.id),
         download,
     })
@@ -539,6 +545,10 @@ async fn start_probe(plan: &TestPlan) -> Result<std::process::Child, String> {
     if let Some(executable) = &plan.executable {
         arguments.push("--executable".to_owned());
         arguments.push(executable.clone());
+    }
+    if let Some(game_arguments) = &plan.arguments {
+        arguments.push("--arguments".to_owned());
+        arguments.push(game_arguments.clone());
     }
     if let Some(password) = &plan.password {
         let file = plan.password_file();
