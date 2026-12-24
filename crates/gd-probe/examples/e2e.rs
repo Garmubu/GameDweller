@@ -123,7 +123,8 @@ impl Scenario {
             Self::Malware | Self::UpdateMalware | Self::MalwareFilter => "FakeGame.exe",
             Self::Network | Self::NetworkLost => "NetworkGame.exe",
             Self::NwjsStrict | Self::NwjsFilter => "Game.exe",
-            Self::DirectX => "DirectXGame.exe",
+            // `directx` in its name would mark an installer
+            Self::DirectX => "OldGame.exe",
             Self::Message => "MessageGame.exe",
             Self::Hung => "HungGame.exe",
             Self::Crash => "FaultyGame.exe",

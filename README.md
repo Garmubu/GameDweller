@@ -46,6 +46,10 @@ you when a newer version exists. It installs the release you choose over the gam
 checks and the same isolated test, and keeps the previous version for 14 days so that you can go
 back.
 
+When a game needs a component that Windows does not include (Visual C++, old DirectX libraries),
+GameDweller says so before the test and the installation, and installs it from the site of Microsoft
+when you ask for it.
+
 Optionally, **cross-seed** shares a downloaded release on your other trackers too, without
 downloading it again (off by default; check the rules of your trackers first).
 
@@ -109,6 +113,9 @@ simulated but never granted, and every change made by the installer is redirecte
 box and analysed afterwards. A test is still **not** a guarantee:
 
 - Sandboxie is not a virtual machine: it relies on a kernel driver on your real machine.
+- Some games do not bear the blocking of Internet: a compatible mode, proposed when it is the likely
+  cause, blocks it with the network filter of Sandboxie instead. Games protected by an anti-cheat
+  program usually do not start in a sandbox.
 - Sandboxie can be detected, and advanced malware may stay inactive during the test, delay
   its actions or only trigger after several launches.
 
