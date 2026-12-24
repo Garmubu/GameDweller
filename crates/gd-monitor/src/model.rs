@@ -146,6 +146,21 @@ pub struct ProbeFile {
 /// Code of the probe error written when the installation gave no executable to run.
 pub const NO_EXECUTABLE: &str = "install_no_executable";
 
+/// Code of the probe error written when the network filter does not block the box: nothing is
+/// started.
+pub const NETWORK_NOT_BLOCKED: &str = "network_not_blocked";
+
+/// State of the network filter of a test, written by `gd-probe filter`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FilterState {
+    pub active: bool,
+    /// It was turned off during the test: the programs of the box were stopped at once.
+    pub lost: bool,
+    /// Why it could not be turned on.
+    pub error: Option<String>,
+}
+
 /// Outcome of the installation performed by the probe in the box.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

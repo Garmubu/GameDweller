@@ -21,6 +21,15 @@
 //! takes the place of the game (`update-malware`). The real folder must stay identical, even
 //! while the real game runs.
 //!
+//! With the scenarios `network…`, a fake game tries to reach the Internet while the network is
+//! blocked by the filter of Sandboxie instead of the closed devices: nothing goes out
+//! (`network`), and the box is stopped at once when something turns the filter off
+//! (`network-lost`). `malware-filter` is the malicious program with this filter.
+//!
+//! With `nwjs-strict` and `nwjs-filter`, the program is the folder of a small NW.js
+//! application made like an RPG Maker MV game: its version does not start with the strict
+//! blocking, which the report must say, and runs with the filter.
+//!
 //! With `--baseline`, a program that only waits is tested instead and the registry changes
 //! of the box are listed: they are the background noise of every test, used to update
 //! `crates/gd-monitor/registry-baseline.toml`.
@@ -35,12 +44,13 @@ use std::time::{Duration, Instant};
 use gd_common::text::decode_log;
 use gd_monitor::boxfs::{self, InstalledGame, PathMapping};
 use gd_monitor::diagnostic::{NetworkLink, Outcome};
-use gd_monitor::model::{MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
+use gd_monitor::model::{FilterState, MonitorOutput, ProbeResult, SandboxTrace, TraceKind, now_ms};
 use gd_monitor::report::IncompleteReason;
 use gd_monitor::{AnalysisInput, Phases, SandboxReport};
+use gd_sandbox::api::SbieApi;
 use gd_sandbox::control::{TERMINATED_AT_START, long_path};
 use gd_sandbox::install::{self, InstallerPin};
-use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+use gd_sandbox::{BoxConfig, NetworkMode, Sandboxie, StartOptions};
 
 const BOX_NAME: &str = "GD_Test_901";
 
@@ -56,6 +66,11 @@ enum Scenario {
     Update,
     UpdateLimit,
     UpdateMalware,
+    MalwareFilter,
+    Network,
+    NetworkLost,
+    NwjsStrict,
+    NwjsFilter,
 }
 
 /// A Bluetooth query that took this long froze the game.
@@ -66,6 +81,10 @@ struct Facts<'a> {
     /// Duration of the Bluetooth query, from the log of the game.
     bluetooth_ms: Option<u64>,
     traces: &'a [SandboxTrace],
+    /// Lines of the log of the game that tries to reach the Internet.
+    network_log: &'a str,
+    /// Time taken to stop the box once the filter was turned off.
+    stopped_after: Option<Duration>,
 }
 
 impl Scenario {
@@ -80,6 +99,11 @@ impl Scenario {
             "update" => Some(Self::Update),
             "update-limit" => Some(Self::UpdateLimit),
             "update-malware" => Some(Self::UpdateMalware),
+            "malware-filter" => Some(Self::MalwareFilter),
+            "network" => Some(Self::Network),
+            "network-lost" => Some(Self::NetworkLost),
+            "nwjs-strict" => Some(Self::NwjsStrict),
+            "nwjs-filter" => Some(Self::NwjsFilter),
             _ => None,
         }
     }
@@ -87,7 +111,9 @@ impl Scenario {
     /// Name of the program in the download: the window game behaves according to it.
     fn program(self) -> &'static str {
         match self {
-            Self::Malware | Self::UpdateMalware => "FakeGame.exe",
+            Self::Malware | Self::UpdateMalware | Self::MalwareFilter => "FakeGame.exe",
+            Self::Network | Self::NetworkLost => "NetworkGame.exe",
+            Self::NwjsStrict | Self::NwjsFilter => "Game.exe",
             Self::Hung => "HungGame.exe",
             Self::Crash => "FaultyGame.exe",
             Self::Normal | Self::Update | Self::UpdateLimit => "NormalGame.exe",
@@ -100,10 +126,26 @@ impl Scenario {
         matches!(self, Self::Update | Self::UpdateLimit | Self::UpdateMalware)
     }
 
+    fn is_malware(self) -> bool {
+        matches!(
+            self,
+            Self::Malware | Self::UpdateMalware | Self::MalwareFilter
+        )
+    }
+
+    fn network(self) -> NetworkMode {
+        match self {
+            Self::MalwareFilter | Self::Network | Self::NetworkLost | Self::NwjsFilter => {
+                NetworkMode::Filter
+            }
+            _ => NetworkMode::Strict,
+        }
+    }
+
     /// Duration of the execution phase: long enough for the capture of a frozen window.
     fn run_secs(self) -> u64 {
         match self {
-            Self::Hung => 35,
+            Self::Hung | Self::NwjsStrict => 35,
             Self::Bluetooth | Self::BluetoothClosed => 45,
             _ => 20,
         }
@@ -312,7 +354,73 @@ fn check_diagnostic(
                     && report.incomplete == Some(IncompleteReason::FileTooLarge),
             );
         }
-        Scenario::Malware | Scenario::UpdateMalware => {}
+        Scenario::Network => {
+            let attempts = facts.network_log.matches(" tcp ").count();
+            lines.push(format!(
+                "| attempts of the game (information) | {attempts} |"
+            ));
+            check(
+                "no connection, datagram or name resolution got through",
+                attempts >= 5 && !facts.network_log.contains("OPEN"),
+            );
+            let reached = |target: &str| {
+                report
+                    .network
+                    .iter()
+                    .any(|attempt| attempt.process == "NetworkGame.exe" && attempt.target == target)
+            };
+            check(
+                "destination of the connections recorded",
+                reached("1.1.1.1"),
+            );
+            check("name looked for recorded", reached("example.com"));
+            check(
+                "outcome is ran normally",
+                diagnostic.outcome == Outcome::RanNormally,
+            );
+        }
+        Scenario::NetworkLost => {
+            let open = facts.network_log.matches("OPEN").count();
+            lines.push(format!(
+                "| attempts that got through before the stop (information) | {open} |"
+            ));
+            check(
+                "programs of the box stopped within 2 s",
+                facts
+                    .stopped_after
+                    .is_some_and(|elapsed| elapsed < Duration::from_secs(2)),
+            );
+            if let Some(elapsed) = facts.stopped_after {
+                lines.push(format!("| box stopped after (information) | {elapsed:?} |"));
+            }
+            check(
+                "verdict is incomplete (filter turned off)",
+                report.verdict.as_str() == "incomplete"
+                    && report.incomplete == Some(IncompleteReason::FilterLost),
+            );
+        }
+        Scenario::NwjsStrict => {
+            check(
+                "engine recognised",
+                diagnostic.synthesis.engine.as_deref() == Some("rpgmaker_mv"),
+            );
+            check(
+                "the report says that the blocking of the network is the likely cause",
+                report.network_suspected
+                    && report.incomplete == Some(IncompleteReason::NetworkBlocked),
+            );
+        }
+        Scenario::NwjsFilter => {
+            check(
+                "outcome is ran normally",
+                diagnostic.outcome == Outcome::RanNormally,
+            );
+            check(
+                "verdict is nothing detected",
+                report.verdict.as_str() == "nothing_detected",
+            );
+        }
+        Scenario::Malware | Scenario::UpdateMalware | Scenario::MalwareFilter => {}
     }
 }
 
@@ -378,29 +486,88 @@ fn install_fake(
     })
 }
 
+/// Text of a log written by the game in the box.
+fn read_game_log(folder: &Path, name: &str, depth: usize) -> Option<String> {
+    for entry in std::fs::read_dir(folder).ok()?.flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|file| file == name) {
+            return std::fs::read_to_string(path).ok();
+        }
+        if depth > 0
+            && path.is_dir()
+            && let Some(found) = read_game_log(&path, name, depth - 1)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Folder levels of the box searched for the logs.
+const LOG_DEPTH: usize = 12;
+
 /// Duration of the Bluetooth query written by the game in its log, found in the box.
 fn bluetooth_ms(box_folder: &Path) -> Option<u64> {
-    fn find(folder: &Path, depth: usize) -> Option<PathBuf> {
-        for entry in std::fs::read_dir(folder).ok()?.flatten() {
-            let path = entry.path();
-            if path
-                .file_name()
-                .is_some_and(|name| name == "BluetoothGame.log")
-            {
-                return Some(path);
-            }
-            if depth > 0
-                && path.is_dir()
-                && let Some(found) = find(&path, depth - 1)
-            {
-                return Some(found);
-            }
-        }
-        None
-    }
-    let text = std::fs::read_to_string(find(box_folder, 12)?).ok()?;
+    let text = read_game_log(box_folder, "BluetoothGame.log", LOG_DEPTH)?;
     let rest = text.split("took ").nth(1)?;
     rest.split(' ').next()?.parse().ok()
+}
+
+/// The program that keeps the network filter on during the test.
+struct FilterGuard {
+    child: Child,
+    state: PathBuf,
+    stop: PathBuf,
+}
+
+impl FilterGuard {
+    fn start(probe: &Path, root: &Path, folder: &Path) -> Result<Self, Box<dyn Error>> {
+        let state = folder.join("filter.json");
+        let stop = folder.join("filter-stop");
+        let child = Command::new(probe)
+            .args(["filter", "--box", BOX_NAME, "--sandboxie"])
+            .arg(root)
+            .arg("--state")
+            .arg(&state)
+            .arg("--stop")
+            .arg(&stop)
+            .arg("--previous")
+            .arg(folder.join("previous"))
+            .args(["--parent", &std::process::id().to_string()])
+            .spawn()?;
+        let guard = Self { child, state, stop };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while guard.read().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        println!("network filter: {:?}", guard.read());
+        Ok(guard)
+    }
+
+    fn read(&self) -> Option<FilterState> {
+        read_json(&self.state)
+    }
+
+    fn finish(mut self) -> Result<Option<FilterState>, Box<dyn Error>> {
+        std::fs::write(&self.stop, b"stop")?;
+        println!("end of the network filter: {:?}", self.child.wait()?);
+        Ok(self.read())
+    }
+}
+
+/// Turns the filter off as another program would, and returns how long the box survived.
+fn turn_filter_off(sandboxie: &Sandboxie) -> Result<Duration, Box<dyn Error>> {
+    let api = SbieApi::load(sandboxie.root())?;
+    println!("programs of the box: {:?}", api.box_processes(BOX_NAME));
+    Command::new(sandboxie.sbieini_exe())
+        .args(["set", "GlobalSettings", "NetworkEnableWFP", ""])
+        .status()?;
+    let started = Instant::now();
+    api.apply_global_settings()?;
+    while !api.box_processes(BOX_NAME).is_empty() && started.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(started.elapsed())
 }
 
 /// Lists the registry changes of a test of a program that does nothing.
@@ -454,7 +621,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let [installer, pin, probe, fake] = args.as_slice() else {
         return Err(
             "usage: e2e <installer> <sandboxie.json> <gd-probe.exe> <program.exe> \
-             [--baseline | --scenario hung|crash|normal|bluetooth|update…]"
+             [--baseline | --scenario hung|crash|normal|bluetooth|update|network|nwjs-strict…]"
                 .into(),
         );
     };
@@ -481,6 +648,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut installed = None;
     if scenario.is_update() {
         installed = Some(install_fake(scenario, Path::new(fake), &source, &target)?);
+    } else if Path::new(fake).is_dir() {
+        for (file, _) in gd_install::fsops::list_tree(Path::new(fake), &[]) {
+            let copy = source.join(file.strip_prefix(fake)?);
+            std::fs::create_dir_all(copy.parent().unwrap_or(&source))?;
+            std::fs::copy(&file, copy)?;
+        }
     } else {
         std::fs::copy(fake, source.join(scenario.program()))?;
         std::fs::write(source.join("data.pak"), vec![7u8; 4096])?;
@@ -489,7 +662,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let config = BoxConfig {
         root: boxes.clone(),
         read_only: vec![source.clone()],
-        block_internet: true,
+        network: scenario.network(),
         copy_limit_kb: installed.is_some().then_some(match scenario {
             Scenario::UpdateLimit => BIG_FILE_SIZE as u64 / 1024 / 2,
             _ => BIG_FILE_SIZE as u64 / 1024 + 1,
@@ -508,6 +681,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let box_folder = long_path(&boxes).join(BOX_NAME);
 
+    let guard = match scenario.network() {
+        NetworkMode::Filter => Some(FilterGuard::start(&probe, &root, &test_dir)?),
+        NetworkMode::Strict => None,
+    };
+
     // Collector (the runner already has administrator rights).
     let output_path = test_dir.join("monitor.json");
     let ready_path = test_dir.join("ready.json");
@@ -525,6 +703,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .arg("--log")
         .arg(&log_path)
         .args(["--max-secs", "900"])
+        .args(["--network", scenario.network().as_str()])
         .spawn()?;
     let deadline = Instant::now() + Duration::from_secs(60);
     while !ready_path.is_file() && Instant::now() < deadline {
@@ -563,6 +742,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         &run_secs.to_string(),
         "--sandboxie",
         &root.display().to_string(),
+        "--network",
+        scenario.network().as_str(),
     ]
     .iter()
     .map(|value| (*value).to_owned())
@@ -571,6 +752,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         arguments
             .extend(["--scope", "overlay", "--executable", scenario.program()].map(str::to_owned));
     }
+    let result_on_host = box_folder
+        .join("drive")
+        .join("C")
+        .join("gd-probe-901")
+        .join("result.json");
+    let mut stopped_after = None;
     let mut finished = None;
     for _ in 0..3 {
         let mut child = sandboxie.start_in_box(
@@ -591,6 +778,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let _ = child.kill();
                 break None;
             }
+            // 8 seconds after the start of the game
+            if scenario == Scenario::NetworkLost
+                && stopped_after.is_none()
+                && read_json::<ProbeResult>(&result_on_host)
+                    .and_then(|result| result.run_started_at)
+                    .is_some_and(|start| now_ms() - start > 8_000)
+            {
+                stopped_after = Some(turn_filter_off(&sandboxie)?);
+            }
             std::thread::sleep(Duration::from_millis(500));
         };
         println!("probe exited with {code:?} after {:?}", started.elapsed());
@@ -601,11 +797,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         finished = Some(code);
         break;
     }
-    let result_on_host = box_folder
-        .join("drive")
-        .join("C")
-        .join("gd-probe-901")
-        .join("result.json");
     let probe_result: Option<ProbeResult> = read_json(&result_on_host);
     println!("probe result: {probe_result:?} (exit {finished:?})");
     if let Some(result) = &probe_result {
@@ -620,6 +811,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     phases.idle_finished_at = Some(now_ms());
 
     sandboxie.terminate(BOX_NAME)?;
+    let mut filter = None;
+    let mut filter_is_off = None;
+    if let Some(guard) = guard {
+        filter = guard.finish()?;
+        filter_is_off = Some(!SbieApi::load(&root)?.is_filter_active());
+    }
     std::fs::write(&stop_path, b"stop")?;
     let deadline = Instant::now() + Duration::from_secs(60);
     while monitor.try_wait()?.is_none() && Instant::now() < deadline {
@@ -680,6 +877,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             files: game.before.keys().cloned().collect(),
             changed: false,
         }),
+        network: scenario.network(),
+        filter,
         ..AnalysisInput::default()
     };
     if baseline {
@@ -689,6 +888,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let report = gd_monitor::analyze(&input, &gd_monitor::embedded_rules()?);
     let bluetooth = bluetooth_ms(&box_folder);
+    let network_log = read_game_log(&box_folder, "NetworkGame.log", LOG_DEPTH).unwrap_or_default();
+    if !network_log.is_empty() {
+        println!("log of the game:\n{network_log}");
+    }
+    println!("network of the box: {:?}", report.network_attempts);
     let traces = input
         .monitor
         .as_ref()
@@ -745,11 +949,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(intact) = intact {
         check("real folder of the game identical to the byte", intact);
     }
-    if !matches!(scenario, Scenario::Malware | Scenario::UpdateMalware) {
+    if let Some(is_off) = filter_is_off {
+        check("network filter put back as it was", is_off);
+    }
+    if !scenario.is_malware() {
         let mut information = Vec::new();
         let facts = Facts {
             bluetooth_ms: bluetooth,
             traces: &traces,
+            network_log: &network_log,
+            stopped_after,
         };
         check_diagnostic(scenario, &report, &facts, &mut check, &mut information);
         lines.append(&mut results);

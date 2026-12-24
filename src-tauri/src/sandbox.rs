@@ -1,9 +1,10 @@
 //! Sandboxie status, installation of the bundled installer and cleanup of test boxes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use gd_common::win::quiet_command;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_sandbox::install::{self, InstallerPin};
 use gd_sandbox::{Sandboxie, SandboxieStatus};
@@ -47,6 +48,11 @@ impl From<gd_sandbox::SandboxError> for CommandError {
 /// Folder holding the content of the test boxes.
 pub fn box_root(state: &AppState) -> PathBuf {
     state.data_dir.join("sandbox")
+}
+
+/// File that keeps the setting of the network filter as it was before a test.
+pub fn previous_filter(box_root: &Path) -> PathBuf {
+    box_root.join("network-filter")
 }
 
 pub(crate) fn resource(app: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -152,10 +158,12 @@ pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
     }
 }
 
-/// Removes the test boxes left by an interrupted session.
+/// Removes the test boxes left by an interrupted session, then puts the network filter of
+/// Sandboxie back as it was.
 pub fn cleanup_leftovers(app: &AppHandle) {
     let state = app.state::<AppState>();
     let root = box_root(&state);
+    let probe = crate::testing::probe_path(app);
     tauri::async_runtime::spawn_blocking(move || {
         let status = install::detect();
         if let (true, Some(folder)) = (status.is_ready(), status.root) {
@@ -170,6 +178,16 @@ pub fn cleanup_leftovers(app: &AppHandle) {
                     }
                 }
                 Err(error) => tracing::warn!(%error, "could not list the Sandboxie boxes"),
+            }
+            let previous = previous_filter(&root);
+            if let (true, Some(probe)) = (previous.is_file(), probe) {
+                let restored = quiet_command(probe)
+                    .args(["restore-filter", "--sandboxie"])
+                    .arg(sandboxie.root())
+                    .arg("--previous")
+                    .arg(&previous)
+                    .status();
+                tracing::info!(?restored, "network filter of an interrupted test put back");
             }
         }
         gd_sandbox::control::cleanup_box_folders(&root, None);

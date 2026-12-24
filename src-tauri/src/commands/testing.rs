@@ -1,3 +1,4 @@
+use gd_sandbox::NetworkMode;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandResult;
@@ -5,14 +6,16 @@ use crate::state::AppState;
 use crate::testing::{self, TestStatus};
 
 /// Queues the isolated test of a completed download, optionally with the executable to
-/// run (relative to the installation folder). Returns the report id.
+/// run (relative to the installation folder) and the way to block the network. Returns the
+/// report id.
 #[tauri::command]
 pub async fn test_start(
     app: AppHandle,
     download_id: i64,
     executable: Option<String>,
+    network: Option<NetworkMode>,
 ) -> CommandResult<i64> {
-    testing::queue_test(&app, download_id, executable).await
+    testing::queue_test(&app, download_id, executable, network.unwrap_or_default()).await
 }
 
 #[tauri::command]

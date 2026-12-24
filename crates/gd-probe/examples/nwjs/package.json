@@ -1,0 +1,6 @@
+{
+  "name": "gamedweller-test",
+  "main": "www/index.html",
+  "js-flags": "--expose-gc",
+  "window": { "title": "GameDweller test", "width": 816, "height": 624 }
+}

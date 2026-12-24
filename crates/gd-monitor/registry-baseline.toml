@@ -15,7 +15,7 @@
 # "baseline" checked (`e2e … quiet_game.exe --baseline`). Keep only the keys found on
 # every machine and harmless, as precise as possible (a value name rather than a whole
 # key). First measure: GitHub runner (Windows Server 2025, Sandboxie Classic 5.71),
-# 7 December 2026.
+# 7 December 2026. Measured again with Sandboxie Classic 5.74.2 on 24 December 2026: the same keys.
 
 # ----------------------------------------------------------------------------------------
 # Windows: settings written when any program starts

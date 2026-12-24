@@ -7,11 +7,14 @@
 //!   a [`FINISH_FILE`] next to the result.
 //! * `gd-probe monitor …` runs elevated outside the box and records the behaviour of the
 //!   box processes (ETW, resource usage, Sandboxie messages).
+//! * `gd-probe filter …` keeps the network filter of Sandboxie on during a test that uses it,
+//!   and `gd-probe restore-filter …` puts it back after an interrupted one.
 //!
 //! The probe has no console window; results are written to JSON files.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod filter;
 mod own_box;
 mod watch;
 
@@ -22,9 +25,11 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay};
 use gd_monitor::model::{
-    FINISH_FILE, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall, ProbeResult, RunEndReason,
-    now_ms,
+    FINISH_FILE, NETWORK_NOT_BLOCKED, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall,
+    ProbeResult, RunEndReason, now_ms,
 };
+
+use gd_sandbox::NetworkMode;
 
 use crate::own_box::OwnBox;
 
@@ -100,6 +105,18 @@ fn install(options: &Options) -> Result<()> {
         ..ProbeResult::default()
     };
     write_json(&result_path, &result)?;
+    let sandboxie = options.path("sandboxie").ok();
+    if options.get("network").ok() == Some(NetworkMode::Filter.as_str())
+        && let Err(message) = filter::check_blocked(sandboxie.as_deref())
+    {
+        result.install_error = Some(ProbeError {
+            code: NETWORK_NOT_BLOCKED.to_owned(),
+            message,
+            ..ProbeError::default()
+        });
+        result.finished_at = now_ms();
+        return write_json(&result_path, &result);
+    }
 
     let request = InstallRequest {
         source: options.path("source")?,
@@ -132,7 +149,7 @@ fn install(options: &Options) -> Result<()> {
             InstallScope::Complete
         },
     };
-    let own_box = OwnBox::of_this_process(options.path("sandboxie").ok().as_deref());
+    let own_box = OwnBox::of_this_process(sandboxie.as_deref());
     // Executable chosen by the user after a test that found none (relative path).
     let chosen = options
         .get("executable")
@@ -418,6 +435,7 @@ mod monitor {
     use anyhow::Result;
     use gd_common::win::quiet_command;
     use gd_monitor::collector::{Collector, sandboxie_api};
+    use gd_sandbox::NetworkMode;
     use serde_json::json;
 
     use super::{Options, write_json};
@@ -468,7 +486,8 @@ mod monitor {
             Err(_) => false,
         };
 
-        let collector = Collector::start(&box_name);
+        let connections = options.get("network").ok() == Some(NetworkMode::Filter.as_str());
+        let collector = Collector::start(&box_name, connections);
         let api = options
             .get("sandboxie")
             .ok()
@@ -526,8 +545,10 @@ fn main() {
         }
         "install" => Options::parse(args).and_then(|options| install(&options)),
         "monitor" => Options::parse(args).and_then(|options| monitor::run(&options)),
+        "filter" => Options::parse(args).and_then(|options| filter::run(&options)),
+        "restore-filter" => Options::parse(args).and_then(|options| filter::restore(&options)),
         _ => Err(anyhow::anyhow!(
-            "usage: gd-probe <install|monitor> [--option value]…"
+            "usage: gd-probe <install|monitor|filter|restore-filter> [--option value]…"
         )),
     };
     if let Err(error) = result {

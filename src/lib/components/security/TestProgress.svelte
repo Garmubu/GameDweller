@@ -74,6 +74,7 @@
       <div class="min-w-0">
         <p class="text-sm font-medium">
           {t('security.kind.sandbox')} — {t(`test.phase.${status.phase}`)}
+          {#if status.network === 'filter'}<span class="chip ml-1">{t('test.filter.mode.filter')}</span>{/if}
         </p>
         <p class="text-xs text-muted">
           {#if remaining !== null}

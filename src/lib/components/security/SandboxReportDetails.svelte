@@ -154,6 +154,10 @@
         idle: Math.round(details.resources.idleCpuWithoutWindow),
       })}
     </dd>
+    {#if details.networkMode}
+      <dt class="text-muted">{t('test.filter.label')}</dt>
+      <dd title={t(`test.filter.help.${details.networkMode}`)}>{t(`test.filter.mode.${details.networkMode}`)}</dd>
+    {/if}
     <dt class="text-muted">Sandboxie</dt>
     <dd>{details.sandboxieVersion ?? '—'} · {details.boxName}</dd>
     {#if !details.collected}

@@ -9,6 +9,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Compatible mode of the isolated test, for the games that do not bear the blocking of Internet, such
+  as those made with RPG Maker MV, which never opened. The report proposes to test again with the
+  network filter of Sandboxie: Internet stays blocked, but the game sees a network that does not
+  answer. The filter is turned on for the test only, and the game is not started, or is closed at
+  once, if it does not work.
 - Old games delivered with DOSBox or ScummVM: the emulator is started with the configuration of the
   game, and a DOS program is never proposed, since Windows cannot run it.
 - More game engines recognised, with their logs in the report of a test: RPG Maker, NW.js, Electron,
@@ -16,6 +21,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The test of a game that never opened because of the blocking of Internet said "nothing detected": it
+  is now incomplete.
 - The `SETUP.EXE` of a DOS game, which sets its sound, was taken for the installer of the game.
 
 ### Changed

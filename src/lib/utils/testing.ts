@@ -40,6 +40,9 @@ export function incompleteSentence(info: IncompleteInfo, t: Translate, tOr: Tran
     case 'not_run':
     case 'file_too_large':
     case 'game_changed':
+    case 'filter_unavailable':
+    case 'filter_lost':
+    case 'network_blocked':
       return t(`test.incomplete.${info.reason}`);
     case 'run_failed':
       return t('test.incomplete.run_failed', { message: info.runError ?? '' });

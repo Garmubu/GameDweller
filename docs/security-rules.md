@@ -174,10 +174,10 @@ normally.
   controllers, files, waiting for another thread) are data:
   [`crates/gd-monitor/diagnostic-modules.toml`](../crates/gd-monitor/diagnostic-modules.toml).
 - **Logs of the game**, read in the box before it is deleted: the standard places of
-  Unity, Unreal, Godot, GameMaker, RPG Maker, NW.js, Electron, Ren'Py, Java, DOSBox and ScummVM (the engine is found from the files of the game, its
-  log first), then any `.log` file, or `.txt` file whose name holds `log`, `crash`,
-  `error` or `output`, written under the user profile of the box or the game folder. At
-  most 5 files, the last 400 lines or 64 KiB of each, 256 KiB in all; lines cut at
+  Unity, Unreal, Godot, GameMaker, RPG Maker, NW.js, Electron, Ren'Py, Java, DOSBox and
+  ScummVM (the engine is found from the files of the game, its log first), then any `.log`
+  file, or `.txt` file whose name holds `log`, `crash`, `error`, `output` or `traceback`,
+  written under the user profile of the box or the game folder. At most 5 files, the last 400 lines or 64 KiB of each, 256 KiB in all; lines cut at
   1,000 characters; the Windows user name is replaced by `%USERNAME%`. Lines holding
   `Exception`, `Error`, `Failed`, `Crash`, `Fatal`, `Assert`, `NullReference`,
   `Could not`, `Unable to`, `SteamAPI`, `timeout`, `socket`, `D3D` or `Vulkan` are shown
@@ -222,7 +222,7 @@ processes.
 | Template | Decision | Reason |
 |---|---|---|
 | `OpenBluetooth` | kept | Lets programs query the Bluetooth service of Windows (`bthserv`) through an RPC binding with a short timeout (`RpcPortBinding=BluetoothApis.dll,…,TimeOut=y`). Unity games enumerate the Bluetooth devices at startup and otherwise wait about 30 seconds for an answer that never comes. Files, registry and network stay isolated and Internet stays blocked. Sandboxie only adds this template to boxes without `DropAdminRights`: it is opened here on purpose, the programs of the box keep the rights of a standard user towards the service. The setting `OpenBluetooth=y` of Sandboxie-Plus 0.6.5 was replaced by this template in 0.7.3. |
-| `qWave` | kept | Opens the device of the network quality driver (`\Device\QWAVEdrv`), used by some games for voice or online play. Nothing can be sent while the network devices are closed. |
+| `qWave` | kept | Opens the device of the network quality driver (`\Device\QWAVEdrv`), used by some games for voice or online play. Nothing can be sent while the network is blocked. |
 | `SkipHook` | left out | Skips hooks of Sandboxie for a few named programs (two games, media players); those programs could then list the windows and processes outside of the box, which weakens the process isolation. |
 | `FileCopy` | left out | Only changes how existing files of the machine are copied into the box (thumbnail caches, Firefox, media files left read-only); a tested game writes its own files in the box. For the test of an update, the size limit is set directly (`CopyLimitKb`). No gain. |
 | `BlockPorts` | left out | Blocks a few network ports; redundant with the blocking of all Internet accesses. |
@@ -299,7 +299,8 @@ processes.
 ### Network
 
 Internet access is blocked in the box: no connection made during a test reaches its
-destination. What the report shows is which program tried to reach the network and where.
+destination. The blocking is strict by default; the user can choose the network filter for a game
+that does not bear it ([compatible mode](sandboxie.md#compatible-mode-the-network-filter)). What the report shows is which program tried to reach the network and where.
 The attempts (name resolutions, connections, `SBIE1307` messages) are grouped by program
 and destination, and each program is classified:
 
