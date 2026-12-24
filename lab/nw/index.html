@@ -1,0 +1,20 @@
+<!doctype html><html><body style="background:black"><canvas id="c" width="816" height="624"></canvas>
+<script>
+const fs = require('fs'), path = require('path');
+const out = process.env.GD_LAB_OUT || 'C:\\lab\\nw.log';
+try { fs.mkdirSync(path.dirname(out)); } catch (e) {}
+const t0 = Date.now();
+const log = (m) => { try { fs.appendFileSync(out, (Date.now() - t0) + ' ' + m + '\n'); } catch (e) {} };
+log('start nw=' + process.versions.nw + ' chromium=' + process.versions.chromium);
+window.onerror = (m) => log('error ' + m);
+let frames = 0;
+const c = document.getElementById('c');
+const gl = c.getContext('webgl');
+log('webgl ' + (gl ? gl.getParameter(gl.VERSION) : 'none'));
+function draw() { frames++; if (gl) { gl.clearColor(Math.random(), 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); } requestAnimationFrame(draw); }
+draw();
+const x = new XMLHttpRequest(); x.open('GET', 'data.json'); x.onload = () => log('xhr ' + x.status + ' ' + x.responseText.trim()); x.onerror = () => log('xhr failed'); x.send();
+try { const a = new (window.AudioContext || window.webkitAudioContext)(); log('audio ' + a.state); } catch (e) { log('audio failed ' + e.message); }
+let n = 0; setInterval(() => { log('tick ' + (++n) + ' frames=' + frames); }, 1000);
+if (window.fetch) fetch('http://example.com/').then(r => log('fetch ' + r.status)).catch(e => log('fetch failed ' + e.message));
+</script></body></html>

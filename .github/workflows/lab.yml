@@ -1,0 +1,19 @@
+name: Lab (measures, never merged)
+on:
+  push:
+    branches: ['lab/**']
+permissions:
+  contents: read
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Measure
+        shell: pwsh
+        continue-on-error: true
+        run: ./lab/lab.ps1

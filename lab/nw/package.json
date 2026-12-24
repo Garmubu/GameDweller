@@ -1,0 +1,1 @@
+{ "name": "gd-lab", "main": "index.html", "js-flags": "--expose-gc", "window": { "title": "GD Lab", "width": 816, "height": 624, "show": true } }
