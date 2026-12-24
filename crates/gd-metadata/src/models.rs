@@ -153,7 +153,8 @@ pub struct FeaturedResponse {
 pub struct DlcInfo {
     pub appid: i64,
     pub title: String,
-    pub release_date_label: Option<String>,
+    /// ISO date.
+    pub release_date: Option<String>,
     pub header: Option<String>,
     /// Soundtrack, artbook…: nothing that the game uses.
     pub extra: bool,

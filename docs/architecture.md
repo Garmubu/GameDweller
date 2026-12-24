@@ -226,7 +226,8 @@ once. Nothing is downloaded: the user chooses the release. "Check all updates" u
 Steam, without the soundtracks and artbooks: installed (`installed_components.dlc_appid`, from the
 releases, a mark of the user, or the `goggame-*.info` files of GOG), included in the release of the
 game, or not installed. In every search, the results are compared with the English names of these
-DLC (read once a week; a background search only uses those already read). A release named after a
+DLC (one request for 50 of them, kept in the metadata cache; a background search only uses those
+already read). A release named after a
 DLC counts as a result of the game, and holds the DLC alone, or the game with it when its name says
 so. Without such a hint its size decides, against the median of the complete releases: less than
 half is a DLC, three quarters or more is the game with the DLC. In between, or without a size, the

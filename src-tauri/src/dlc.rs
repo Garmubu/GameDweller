@@ -115,7 +115,7 @@ mod tests {
         DlcInfo {
             appid,
             title: title.to_owned(),
-            release_date_label: None,
+            release_date: None,
             header: None,
             extra: false,
         }

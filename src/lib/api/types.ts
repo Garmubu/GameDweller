@@ -234,7 +234,8 @@ export interface SearchResponse {
 export interface DlcInfo {
   appid: number;
   title: string;
-  releaseDateLabel: string | null;
+  /** ISO date. */
+  releaseDate: string | null;
   header: string | null;
   /** Soundtrack, artbook…: nothing that the game uses. */
   extra: boolean;
@@ -928,6 +929,8 @@ export interface InstalledPreview {
   partial: boolean;
   /** Named after a DLC, the release may also hold the game: the user must tell. */
   undecided: boolean;
+  /** Applied as a DLC: its version does not have to be newer than the one of the game. */
+  dlc: boolean;
   version: string | null;
   releaseVersion: string | null;
   /** The release compared with the installed version. */

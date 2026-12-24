@@ -1,9 +1,10 @@
 import type { Download, InstallationView, InstalledPreview } from '$lib/api';
 
-/** Whether the user must confirm that an update suits the installed version. */
+/** Whether the user must confirm that an update or a DLC suits the installed version. */
 export function needsVersionConfirmation(installed: InstalledPreview | null): boolean {
   if (!installed?.overGame) return false;
-  return installed.wrongBase !== null || installed.relation === 'older' || installed.relation === 'same';
+  if (installed.wrongBase !== null) return true;
+  return !installed.dlc && (installed.relation === 'older' || installed.relation === 'same');
 }
 
 /** Key of the text of the button that installs a download. */

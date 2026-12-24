@@ -13,7 +13,7 @@ use gd_indexers::links::redact_api_key;
 use gd_indexers::magnet::magnet_info_hash;
 use gd_indexers::search::{Found, IndexerOutcome, SearchTarget};
 use gd_indexers::{LOW_RELEVANCE, ReleaseType, parse_release_name, release_relevance, year_of};
-use gd_metadata::DlcInfo;
+use gd_metadata::{DlcInfo, MetadataLanguage};
 use gd_security::release_checks::{ReleaseFacts, median_size, release_risks};
 
 use crate::error::CommandResult;
@@ -74,7 +74,12 @@ pub async fn dlcs_of(state: &AppState, game: &Game) -> Vec<Dlc> {
     let Some(appid) = game.steam_appid else {
         return Vec::new();
     };
-    match tokio::time::timeout(DLC_NAMES_TIMEOUT, state.metadata.dlc_names(appid)).await {
+    match tokio::time::timeout(
+        DLC_NAMES_TIMEOUT,
+        state.metadata.dlcs(appid, MetadataLanguage::English),
+    )
+    .await
+    {
         Ok(Ok(dlcs)) => named(dlcs),
         Ok(Err(error)) => {
             tracing::warn!(%error, "the DLC of the game are not known");
@@ -90,7 +95,7 @@ pub async fn dlcs_of(state: &AppState, game: &Game) -> Vec<Dlc> {
 /// The DLC of a game already read by a search of the user, without any request.
 pub async fn known_dlcs_of(state: &AppState, game: &Game) -> Vec<Dlc> {
     match game.steam_appid {
-        Some(appid) => named(state.metadata.known_dlc_names(appid).await),
+        Some(appid) => named(state.metadata.known_dlcs(appid).await),
         None => Vec::new(),
     }
 }

@@ -8,6 +8,7 @@ const preview: InstalledPreview = {
   overGame: true,
   partial: true,
   undecided: false,
+  dlc: false,
   version: '1.2',
   releaseVersion: '1.3',
   relation: 'newer',
@@ -27,6 +28,8 @@ describe('needsVersionConfirmation', () => {
     expect(needsVersionConfirmation({ ...preview, relation: 'same' })).toBe(true);
     expect(needsVersionConfirmation({ ...preview, relation: 'older' })).toBe(true);
     expect(needsVersionConfirmation({ ...preview, wrongBase: '1.0' })).toBe(true);
+    // a DLC may be named after the installed version
+    expect(needsVersionConfirmation({ ...preview, dlc: true, relation: 'same' })).toBe(false);
     // a complete game replaces the installed one, whatever its version
     expect(needsVersionConfirmation({ ...preview, overGame: false, relation: 'older' })).toBe(false);
   });
