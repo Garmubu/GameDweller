@@ -9,11 +9,21 @@ concurrency:
   cancel-in-progress: false
 jobs:
   measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        with: [sandboxie, nothing]
     runs-on: windows-latest
-    timeout-minutes: 80
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - name: Download the pinned Sandboxie Classic installer
+        shell: pwsh
+        run: ./scripts/fetch-sandboxie.ps1 -Destination "$env:RUNNER_TEMP\sandboxie"
       - name: Measure
         shell: pwsh
         continue-on-error: true
-        run: ./lab/lab.ps1
+        run: ./lab/lab.ps1 ${{ matrix.with }}
