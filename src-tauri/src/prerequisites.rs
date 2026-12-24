@@ -419,7 +419,8 @@ mod tests {
         assert_eq!(install.snapshot(), None);
     }
 
-    /// Installs DirectX for real: only run by hand on a disposable computer.
+    /// Installs DirectX for real: only run by hand on a disposable computer, by starting the test
+    /// program itself. The installer of DirectX fails (code -9) in the environment of `cargo test`.
     #[cfg(windows)]
     #[tokio::test]
     #[ignore = "changes the computer"]
