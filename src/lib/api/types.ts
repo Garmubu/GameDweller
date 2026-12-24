@@ -1090,6 +1090,8 @@ export interface BundledInstaller {
 export interface SandboxieView {
   status: SandboxieStatus;
   bundled: BundledInstaller | null;
+  /** The bundled installer updates the installed version. */
+  outdated: boolean;
   installing: boolean;
 }
 

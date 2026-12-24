@@ -73,7 +73,8 @@
     "sandbox_api": "The Sandboxie interface could not be loaded.",
     "sandbox_unsupported": "This operation is only available on Windows.",
     "sandbox": {
-      "installing": "Sandboxie is already being installed."
+      "installing": "Sandboxie is already being installed.",
+      "busy": "An isolated test is running: Sandboxie can be updated once it is finished."
     },
     "test": {
       "not_completed": "The download is not complete.",
@@ -304,7 +305,10 @@
         "bundledMissing": "The Sandboxie installer is not included in this GameDweller build (development build). Install Sandboxie Classic or Sandboxie-Plus manually.",
         "limitsTitle": "Limits",
         "limitVm": "Sandboxie is not a virtual machine: it relies on a driver and interceptions on the real computer. A flaw in Sandboxie or Windows would allow escaping it.",
-        "limitDetection": "Sandboxie can be detected: advanced malware may stay inactive during the test."
+        "limitDetection": "Sandboxie can be detected: advanced malware may stay inactive during the test.",
+        "update": "Update to version {version}",
+        "updateHelp": "GameDweller includes a more recent version of Sandboxie Classic ({version}). It replaces the installed one after the administrator authorisation. Your sandboxes and their settings are kept.",
+        "updated": "Sandboxie is up to date."
       }
     }
   },

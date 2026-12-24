@@ -213,8 +213,8 @@ normally.
 ### Templates of the test box
 
 The boxes are created with `ConfigLevel=10`, so that Sandboxie adds none of its default
-templates without our knowledge. The templates that Sandboxie-Plus 1.19.1 (Classic
-5.74.1) adds to a new box were reviewed; those kept are written explicitly
+templates without our knowledge. The templates that Sandboxie-Plus 1.19.2 (Classic
+5.74.2) adds to a new box were reviewed; those kept are written explicitly
 (`Template=…`, list `TEMPLATES` of `crates/gd-sandbox/src/config.rs`). Criterion: better
 compatibility for games without weakening the isolation of files, registry, network or
 processes.
