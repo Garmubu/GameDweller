@@ -141,8 +141,9 @@ write in the box, so no copy of the game is needed. The probe starts the program
 game. A complete game, even a newer version of an installed one, is tested in an empty folder.
 
 - To change a file of the machine, Sandboxie copies it into the box first, and refuses beyond
-  `CopyLimitKb` (a few tens of megabytes by default). The box of an update gets the size of the
-  largest file of the game, within the free space of the disk (1 GB is kept).
+  `CopyLimitKb`. Without this setting the recent versions copy everything, which could fill the
+  disk, and the old ones refuse the files of most games (48 MB). The box of an update gets the size
+  of the largest file of the game, within the free space of the disk (1 GB is kept).
 - When a file of the game is still too large (`SBIE2102`), the test is "Incomplete": it is never
   "Nothing suspicious", since the update was not applied entirely.
 - The size and the date of every file of the game are compared before and after the test. A

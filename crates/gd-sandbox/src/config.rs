@@ -49,8 +49,9 @@ pub struct BoxConfig {
     /// Block every Internet access from the box.
     pub block_internet: bool,
     /// Largest file of the real machine, in kilobytes, that the sandboxed programs may change:
-    /// Sandboxie copies it into the box first, and refuses beyond this size (a few tens of
-    /// megabytes by default, less than the files of a game).
+    /// Sandboxie copies it into the box first, and refuses beyond this size. Without it, the
+    /// limit is the one of the version installed: none for the recent ones, 48 MB for the old
+    /// ones, less than the files of a game.
     pub copy_limit_kb: Option<u64>,
 }
 
@@ -113,6 +114,8 @@ impl BoxConfig {
         }
         if let Some(limit) = self.copy_limit_kb {
             settings.push(setting("CopyLimitKb", limit.to_string()));
+            // The refusal is a message read by the collector, not a question to the user.
+            settings.push(setting("PromptForFileMigration", "n"));
         }
         for path in &self.read_only {
             settings.push(setting("ReadFilePath", windows_path(path)));
@@ -181,5 +184,6 @@ mod tests {
         let settings = open.settings();
         assert!(settings.iter().all(|s| s.name != "ClosedFilePath"));
         assert!(settings.contains(&setting("CopyLimitKb", "5000000")));
+        assert!(settings.contains(&setting("PromptForFileMigration", "n")));
     }
 }

@@ -490,9 +490,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         root: boxes.clone(),
         read_only: vec![source.clone()],
         block_internet: true,
-        // `update-limit` keeps the default limit of Sandboxie, below the big file
-        copy_limit_kb: (installed.is_some() && scenario != Scenario::UpdateLimit)
-            .then_some(BIG_FILE_SIZE as u64 / 1024 + 1),
+        copy_limit_kb: installed.is_some().then_some(match scenario {
+            Scenario::UpdateLimit => BIG_FILE_SIZE as u64 / 1024 / 2,
+            _ => BIG_FILE_SIZE as u64 / 1024 + 1,
+        }),
     };
     sandboxie.create_box(BOX_NAME, &config)?;
     if scenario == Scenario::BluetoothClosed {
