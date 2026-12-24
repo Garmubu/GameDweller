@@ -10,9 +10,17 @@ concurrency:
 jobs:
   measure:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - name: Download the pinned Sandboxie Classic installer
+        shell: pwsh
+        run: ./scripts/fetch-sandboxie.ps1 -Destination "$env:RUNNER_TEMP\sandboxie"
+      - name: Build the probe
+        run: cargo build --locked -p gd-probe --bins --examples
       - name: Measure
         shell: pwsh
         continue-on-error: true
