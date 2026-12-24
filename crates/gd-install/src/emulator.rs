@@ -311,8 +311,9 @@ mod tests {
     #[test]
     fn a_windows_version_of_the_game_is_preferred_to_the_emulator() {
         let dir = dos_game("dos-port", &[]);
-        fs::write(dir.join("Blood.exe"), windows_program_bytes()).unwrap();
-        assert_eq!(chosen(&dir), ("Blood.exe".to_owned(), None));
+        // Windows ignores the case of the names: not `Blood.exe`, beside `BLOOD.EXE`
+        fs::write(dir.join("BloodGL.exe"), windows_program_bytes()).unwrap();
+        assert_eq!(chosen(&dir), ("BloodGL.exe".to_owned(), None));
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -150,6 +150,11 @@ pub enum IncompleteReason {
 /// or stop, when the network devices are closed.
 const CHROMIUM_ENGINES: [&str; 3] = ["rpgmaker_mv", "nwjs", "electron"];
 
+fn is_chromium(diagnostic: &Diagnostic) -> bool {
+    let engine = diagnostic.synthesis.engine.as_deref();
+    engine.is_some_and(|engine| CHROMIUM_ENGINES.contains(&engine))
+}
+
 /// Whether the strict blocking of the network may explain that the game did not run normally:
 /// the test is then worth doing again with the network filter.
 fn is_network_suspected(diagnostic: &Diagnostic) -> bool {
@@ -157,10 +162,7 @@ fn is_network_suspected(diagnostic: &Diagnostic) -> bool {
     if !matches!(synthesis.cause, None | Some(Cause::Message(_))) {
         return false;
     }
-    let is_chromium = synthesis
-        .engine
-        .as_deref()
-        .is_some_and(|engine| CHROMIUM_ENGINES.contains(&engine));
+    let is_chromium = is_chromium(diagnostic);
     match diagnostic.outcome {
         Outcome::RanNormally => false,
         Outcome::Crashed | Outcome::Hung | Outcome::Stalled => {
@@ -511,8 +513,16 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
         incomplete_reason(input.probe.as_ref())
             .or_else(|| {
                 let diagnostic = diagnostic.as_ref()?;
+                let never_opened = !input
+                    .probe
+                    .as_ref()
+                    .is_some_and(|probe| probe.diagnostic.window_seen);
                 match diagnostic.outcome {
                     _ if diagnostic.synthesis.cause.is_some() => Some(IncompleteReason::NotStarted),
+                    // Another process of the game may have crashed while the main one waited.
+                    _ if network_suspected && never_opened && is_chromium(diagnostic) => {
+                        Some(IncompleteReason::NetworkBlocked)
+                    }
                     Outcome::Crashed => Some(IncompleteReason::GameCrashed),
                     Outcome::Hung => Some(IncompleteReason::GameHung),
                     Outcome::Stalled if diagnostic.synthesis.stopped_after => {
@@ -884,6 +894,21 @@ mod tests {
         assert!(report.network_suspected);
         assert_eq!(report.incomplete, Some(IncompleteReason::NetworkBlocked));
         assert_eq!(report.verdict, Verdict::Incomplete);
+        // the crash of its graphics process does not hide the reason
+        let mut crashed = input.clone();
+        if let Some(probe) = crashed.probe.as_mut() {
+            probe.diagnostic.events.insert(
+                0,
+                GameEvent::Exit {
+                    time: start + 2_000,
+                    pid: 10,
+                    image: r"D:\Games\Undertale\Game.exe".into(),
+                    code: 0x8000_0003,
+                },
+            );
+        }
+        let report = analyze(&crashed, &rules);
+        assert_eq!(report.incomplete, Some(IncompleteReason::NetworkBlocked));
 
         // with the filter, the network is no longer the likely cause
         input.network = NetworkMode::Filter;

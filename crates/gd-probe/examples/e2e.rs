@@ -404,10 +404,10 @@ fn check_diagnostic(
             if let Some(elapsed) = facts.stopped_after {
                 lines.push(format!("| box stopped after (information) | {elapsed:?} |"));
             }
+            // the verdict keeps what was detected before: a direct connection to an address
             check(
-                "verdict is incomplete (filter turned off)",
-                report.verdict.as_str() == "incomplete"
-                    && report.incomplete == Some(IncompleteReason::FilterLost),
+                "test is incomplete (filter turned off)",
+                report.incomplete == Some(IncompleteReason::FilterLost),
             );
         }
         Scenario::NwjsStrict => {
@@ -932,7 +932,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("Sandboxie traces of the box: {traces:#?}");
     let rules: Vec<&str> = report.detections.iter().map(|d| d.rule.as_str()).collect();
     println!("verdict: {:?}", report.verdict);
-    println!("detections: {rules:?}");
+    for detection in &report.detections {
+        println!("detection: {} {}", detection.rule, detection.evidence);
+    }
     println!("errors: {:?}", report.errors);
     println!(
         "processes: {:?}",
