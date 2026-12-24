@@ -930,11 +930,8 @@ async fn complete(app: &AppHandle, plan: &TestPlan, report: &SandboxReport) {
         tracing::error!(%error, "could not store the test report");
     }
     let game_id = plan.download.game_id;
-    if security_reports::is_complete_test(report.verdict.as_str())
-        && let Ok(game) = games::get(&state.db, game_id).await
-        && game.status != GameStatus::Installed
-    {
-        let _ = games::set_status(&state.db, game_id, GameStatus::Tested, None).await;
+    if security_reports::is_complete_test(report.verdict.as_str()) {
+        let _ = games::set_transfer_status(&state.db, game_id, GameStatus::Tested, None).await;
     }
     let level = crate::analysis::activity_level(report.verdict);
     let install_error = report

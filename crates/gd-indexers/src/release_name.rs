@@ -42,6 +42,12 @@ pub struct ParsedRelease {
     pub title: String,
     /// Version such as `1.4.2` (without the leading `v`).
     pub version: Option<String>,
+    /// Version the release updates from (`Update.v1.2.to.v1.3`).
+    #[serde(default)]
+    pub from_version: Option<String>,
+    /// Number of an update without version (`Update.3`).
+    #[serde(default)]
+    pub update_number: Option<u32>,
     /// Build number.
     pub build: Option<String>,
     /// Language codes (`MULTI`, `FR`, `EN`…). `MULTI` may be followed by a count (`MULTI13`).
@@ -244,6 +250,19 @@ fn version_from_v_token(token: &str) -> Option<String> {
     valid.then(|| rest.trim_end_matches('.').to_owned())
 }
 
+/// Words between the two versions of an update (`v1.2 to v1.3`).
+const VERSION_RANGE_WORDS: [&str; 4] = ["to", "-", "->", "→"];
+
+/// Digits of the number of an update, longer ones are builds or dates.
+const MAX_UPDATE_DIGITS: usize = 3;
+
+/// `20231205`: a version in the form of a date.
+fn is_date_version(token: &str) -> bool {
+    token.len() == 8
+        && token.chars().all(|c| c.is_ascii_digit())
+        && (token.starts_with("19") || token.starts_with("20"))
+}
+
 fn is_dotted_number(token: &str) -> bool {
     let parts: Vec<&str> = token.split('.').collect();
     parts.len() >= 2
@@ -287,9 +306,11 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
     let mut title_words: Vec<String> = Vec::new();
     let mut title_done = false;
 
-    let mut has_update = false;
+    // Token of the first "update" and of the first "incl": what comes first is what the
+    // release is, the rest is what it also holds.
+    let mut update_at = None;
+    let mut inclusion_at = None;
     let mut has_dlc = false;
-    let mut has_inclusion = false;
     let mut has_repack = false;
 
     let lowers: Vec<String> = tokens.iter().map(Token::lower).collect();
@@ -304,8 +325,39 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
             .map(String::as_str);
         let mut marker = true;
 
-        if let Some(version) = version_from_v_token(&token.text) {
-            parsed.version.get_or_insert(version);
+        if let Some((from, to)) = token
+            .text
+            .split_once("-v")
+            .or_else(|| token.text.split_once("-V"))
+            && let Some(from) = version_from_v_token(from)
+            && let Some(to) = version_from_v_token(&format!("v{to}"))
+        {
+            // `v1.2-v1.3`
+            parsed.from_version = Some(from);
+            parsed.version = Some(to);
+        } else if let Some(version) = version_from_v_token(&token.text)
+            .or_else(|| is_dotted_number(lower).then(|| token.text.clone()))
+            .filter(|_| previous.is_some_and(|word| VERSION_RANGE_WORDS.contains(&word)))
+            .filter(|_| parsed.version.is_some())
+        {
+            // `v1.2 to v1.3`, `1.2 to 1.3`
+            parsed.from_version = parsed.version.replace(version);
+        } else if let Some(version) = version_from_v_token(&token.text) {
+            if previous == Some("from") {
+                parsed.from_version.get_or_insert(version);
+            } else {
+                parsed.version.get_or_insert(version);
+            }
+        } else if let Some(number) = lower
+            .parse::<u32>()
+            .ok()
+            .filter(|_| lower.len() <= MAX_UPDATE_DIGITS)
+            .filter(|_| matches!(previous, Some("update" | "patch" | "hotfix")))
+        {
+            parsed.update_number.get_or_insert(number);
+        } else if is_date_version(lower) && matches!(previous, Some("update" | "patch" | "hotfix"))
+        {
+            parsed.version.get_or_insert(token.text.clone());
         } else if lower == "build" || lower == "b" {
             if let Some(number) = tokens
                 .get(i + 1)
@@ -341,7 +393,7 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
                 parsed.languages.push(language);
             }
         } else if matches!(lower.as_str(), "update" | "patch" | "hotfix" | "crackfix") {
-            has_update = true;
+            update_at.get_or_insert(i);
         } else if lower.starts_with("dlc") || lower == "dlcs" {
             has_dlc = true;
         } else if matches!(
@@ -349,7 +401,7 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
             "incl" | "including" | "included" | "inc" | "with" | "+" | "&"
         ) || lower.starts_with("incl")
         {
-            has_inclusion = true;
+            inclusion_at.get_or_insert(i);
         } else if lower == "repack" || lower == "repacked" {
             has_repack = true;
         } else if PASSWORD_WORDS.contains(&lower.as_str()) {
@@ -383,8 +435,8 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
             || lower == "edition"
         {
             marker = false;
-            if lower != "edition" && matches!(lower.as_str(), "complete" | "goty") {
-                has_inclusion = has_inclusion || has_dlc;
+            if matches!(lower.as_str(), "complete" | "goty") && has_dlc {
+                inclusion_at.get_or_insert(i);
             }
             if !title_done {
                 title_words.push(token.text.clone());
@@ -408,10 +460,13 @@ pub fn parse_release_name(name: &str) -> ParsedRelease {
         has_repack = true;
     }
 
-    parsed.dlc_included = has_dlc && (has_inclusion || has_repack);
-    parsed.release_type = if has_update && !has_inclusion && !has_repack {
+    // `Update.v1.10.incl.DLC` is an update, `Game.incl.Update.3` a complete game.
+    let is_update =
+        update_at.is_some_and(|update| inclusion_at.is_none_or(|inclusion| update < inclusion));
+    parsed.dlc_included = has_dlc && (inclusion_at.is_some() || has_repack);
+    parsed.release_type = if is_update && !has_repack {
         ReleaseType::UpdateOnly
-    } else if has_dlc && !has_inclusion && !has_repack {
+    } else if has_dlc && inclusion_at.is_none() && !has_repack {
         ReleaseType::DlcOnly
     } else if has_repack {
         ReleaseType::Repack
@@ -511,6 +566,50 @@ mod tests {
         let p = parse("Some.Game.Update.1.05-CODEX");
         assert_eq!(p.version.as_deref(), Some("1.05"));
         assert_eq!(p.release_type, ReleaseType::UpdateOnly);
+    }
+
+    #[test]
+    fn update_from_a_version_to_another() {
+        for name in [
+            "Hades.II.Update.v1.2.to.v1.3-RUNE",
+            "Hades II Update v1.2 - v1.3",
+            "Hades.II.Update.1.2.to.1.3-RUNE",
+            "Hades.II.Update.v1.3.from.v1.2-RUNE",
+            "Hades II Update v1.2-v1.3",
+        ] {
+            let p = parse(name);
+            assert_eq!(p.title, "Hades II", "{name}");
+            assert_eq!(p.from_version.as_deref(), Some("1.2"), "{name}");
+            assert_eq!(p.version.as_deref(), Some("1.3"), "{name}");
+            assert_eq!(p.release_type, ReleaseType::UpdateOnly, "{name}");
+        }
+        assert_eq!(parse("Hades.II.v1.3-RUNE").from_version, None);
+    }
+
+    #[test]
+    fn update_with_its_dlc_is_not_a_complete_game() {
+        let p = parse("Elden.Ring.Update.v1.10.1.incl.DLC-RUNE");
+        assert_eq!(p.release_type, ReleaseType::UpdateOnly);
+        assert_eq!(p.version.as_deref(), Some("1.10.1"));
+        assert!(p.dlc_included);
+        // the other way round, the game is there
+        let p = parse("Game.Name.Incl.Update.3-GRP");
+        assert_eq!(p.release_type, ReleaseType::Full);
+        let p = parse("Game Name + Update 3 [FitGirl Repack]");
+        assert_eq!(p.release_type, ReleaseType::Repack);
+    }
+
+    #[test]
+    fn numbered_and_dated_updates() {
+        let p = parse("Game.Update.3-CODEX");
+        assert_eq!(p.title, "Game");
+        assert_eq!(p.update_number, Some(3));
+        assert_eq!(p.version, None);
+        assert_eq!(p.release_type, ReleaseType::UpdateOnly);
+        let p = parse("Game.Update.20231205-CODEX");
+        assert_eq!(p.version.as_deref(), Some("20231205"));
+        assert_eq!(p.update_number, None);
+        assert_eq!(parse("Frostpunk 2 v1.2.0-GRP").update_number, None);
     }
 
     #[test]

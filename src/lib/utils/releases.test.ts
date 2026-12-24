@@ -7,6 +7,7 @@ import {
   isLowRelevance,
   isPartialRelease,
   isProtected,
+  releaseVersion,
   riskLevel,
   sortReleases,
 } from './releases';
@@ -44,6 +45,25 @@ describe('compareVersions', () => {
     expect(compareVersions('1.2', '1.2.0')).toBe(0);
     expect(compareVersions('2.0', '10.0')).toBeLessThan(0);
     expect(compareVersions('1.0a', '1.0b')).toBeLessThan(0);
+  });
+});
+
+describe('releaseVersion', () => {
+  const parsed = {
+    title: 'Game',
+    version: null,
+    build: null,
+    languages: [],
+    releaseType: 'update_only' as const,
+    group: null,
+    dlcIncluded: false,
+  };
+
+  it('tells where an update starts from, or its number', () => {
+    expect(releaseVersion(release({ version: '1.3', parsed: { ...parsed, fromVersion: '1.2' } }))).toBe('1.2 → 1.3');
+    expect(releaseVersion(release({ parsed: { ...parsed, updateNumber: 3 } }))).toBe('#3');
+    expect(releaseVersion(release({ version: '1.3', parsed }))).toBe('1.3');
+    expect(releaseVersion(release({}))).toBeNull();
   });
 });
 

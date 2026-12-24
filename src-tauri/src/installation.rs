@@ -521,7 +521,7 @@ async fn failure(
         message,
         "installation failed"
     );
-    let _ = games::set_status(
+    let _ = games::set_transfer_status(
         &state.db,
         download.game_id,
         GameStatus::Error,

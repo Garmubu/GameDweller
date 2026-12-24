@@ -7,6 +7,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A game already installed stays "Installed" while an update or another release of it is
+  downloaded, analysed or tested, and when one of these steps fails.
+- Release names: `Update.v1.2.to.v1.3` is version 1.3 for a game in version 1.2 (it was read as
+  1.2), `Update.3` is an update number, and an update that includes DLC is an update, no longer a
+  complete game.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
