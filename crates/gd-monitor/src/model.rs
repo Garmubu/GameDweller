@@ -1,5 +1,6 @@
 //! Data exchanged between the probe, the collector and the application.
 
+use gd_install::prerequisites::Requirements;
 use serde::{Deserialize, Serialize};
 
 /// Event recorded by the collector for a process of the box.
@@ -233,6 +234,14 @@ pub enum GameEvent {
     HangEnd { time: i64, pid: u32 },
     /// The program showed no visible window 20 seconds after it was first seen.
     NoWindow { time: i64, pid: u32, image: String },
+    /// The program showed a message box.
+    Message {
+        time: i64,
+        pid: u32,
+        image: String,
+        title: String,
+        text: String,
+    },
 }
 
 impl GameEvent {
@@ -241,7 +250,8 @@ impl GameEvent {
             GameEvent::Exit { time, .. }
             | GameEvent::HangStart { time, .. }
             | GameEvent::HangEnd { time, .. }
-            | GameEvent::NoWindow { time, .. } => *time,
+            | GameEvent::NoWindow { time, .. }
+            | GameEvent::Message { time, .. } => *time,
         }
     }
 }
@@ -287,7 +297,7 @@ pub struct ProbeDump {
 pub struct ProbeDiagnostic {
     pub events: Vec<GameEvent>,
     pub dumps: Vec<ProbeDump>,
-    /// A program of the game showed a visible window.
+    /// A program of the game showed a visible window, other than a message box.
     pub window_seen: bool,
 }
 
@@ -301,6 +311,9 @@ pub struct ProbeResult {
     pub install_finished_at: Option<i64>,
     pub install: Option<ProbeInstall>,
     pub install_error: Option<ProbeError>,
+    /// The components of Windows the installed game needs, as seen from the box.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirements: Option<Requirements>,
     pub run_started_at: Option<i64>,
     pub run_finished_at: Option<i64>,
     pub run_error: Option<String>,

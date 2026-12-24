@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::boxfs::{self, GameChanges, InstalledGame, LoggedMessage, PathMapping};
-use crate::diagnostic::{self, Diagnostic, DiagnosticInput, NetworkLink, Outcome};
+use crate::diagnostic::{self, Cause, Diagnostic, DiagnosticInput, NetworkLink, Outcome};
 use crate::dump;
 use crate::hive::RegistryEntry;
 use crate::model::{
@@ -142,6 +142,8 @@ pub enum IncompleteReason {
     /// The game never started for good, probably because its engine does not bear the strict
     /// blocking of the network.
     NetworkBlocked,
+    /// The game did not open, for a known cause (see the synthesis of the diagnostic).
+    NotStarted,
 }
 
 /// Engines based on Chromium: some of their versions wait for ever for the network settings,
@@ -152,6 +154,9 @@ const CHROMIUM_ENGINES: [&str; 3] = ["rpgmaker_mv", "nwjs", "electron"];
 /// the test is then worth doing again with the network filter.
 fn is_network_suspected(diagnostic: &Diagnostic) -> bool {
     let synthesis = &diagnostic.synthesis;
+    if !matches!(synthesis.cause, None | Some(Cause::Message(_))) {
+        return false;
+    }
     let is_chromium = synthesis
         .engine
         .as_deref()
@@ -507,6 +512,7 @@ pub fn analyze(input: &AnalysisInput, rules: &[Rule]) -> SandboxReport {
             .or_else(|| {
                 let diagnostic = diagnostic.as_ref()?;
                 match diagnostic.outcome {
+                    _ if diagnostic.synthesis.cause.is_some() => Some(IncompleteReason::NotStarted),
                     Outcome::Crashed => Some(IncompleteReason::GameCrashed),
                     Outcome::Hung => Some(IncompleteReason::GameHung),
                     Outcome::Stalled if diagnostic.synthesis.stopped_after => {

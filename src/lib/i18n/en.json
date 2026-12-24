@@ -234,7 +234,15 @@
       "no_version": "The installed version is not known: write it on the page of the game.",
       "no_answer": "No indexer answered: the updates could not be searched."
     },
-    "sandbox_filter": "The network filter of Sandboxie could not be turned on."
+    "sandbox_filter": "The network filter of Sandboxie could not be turned on.",
+    "prerequisite": {
+      "download": "The download from the Microsoft website failed: {detail}",
+      "signature": "The downloaded file is not signed by Microsoft: it was not started.",
+      "refused": "The administrator rights request was refused: nothing was installed.",
+      "failed": "The installation of the component failed: {detail}",
+      "timeout": "The installation of the component is not finished after 20 minutes.",
+      "busy": "Another component is being installed."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -1025,7 +1033,7 @@
       "sentence": {
         "crashed": "The game stopped at {at} with error {code}.",
         "crashedAtStartup": "Crash at startup: the game stopped at {at} with error {code}.",
-        "crashReport": "The game crashed at {at} (Windows error report).",
+        "crashReport": "The game crashed at {at} (an error report program opened).",
         "hung": "The game has not responded since {at}.",
         "noWindow": "The game showed no window (noticed at {at}).",
         "closed": "The game closed at {at} without error, by the user or by itself.",
@@ -1055,8 +1063,9 @@
         "no_window": "{program} showed no window",
         "network_blocked": "Internet access attempt blocked",
         "networkTarget": "Internet access attempt blocked: {target}",
-        "crash_report": "Windows error report (WerFault)",
-        "capture": "capture of {program}"
+        "crash_report": "error report opened ({program})",
+        "capture": "capture of {program}",
+        "message": "{program} showed a message: “{message}”"
       },
       "services": {
         "bthserv": "Bluetooth",
@@ -1092,6 +1101,14 @@
       "suggestion": "The blocking of Internet may have kept the game from working. Some games, mostly those made with RPG Maker MV, do not bear it.",
       "retry": "Test again in compatible mode",
       "explanation": "Internet stays blocked, but in another way: the game sees a network that does not answer.\n\nFor this, GameDweller turns on the network filter of Sandboxie during the test. This setting applies to all your sandboxes: it is put back as it was at the end.\n\nIf the filter does not work, the game is not started. If it stops during the test, the game is closed at once."
+    },
+    "cause": {
+      "missing": "The game could not start: {name} is missing on this PC.",
+      "outdated": "The game could not start: {name} is too old on this PC (version {installed}, the game needs at least {required}).",
+      "library": "The game could not start: the file {name} was not found.",
+      "unknownLibrary": "The game could not start: a file it needs is missing.",
+      "antiCheat": "The game did not open. It uses the {name} anti-cheat, which usually does not work in a sandbox: it could not be observed.",
+      "message": "The game only showed this message: “{message}”"
     }
   },
   "activity": {
@@ -1177,7 +1194,8 @@
       "installation_interrupted": "Update of {title} interrupted: previous version put back",
       "installation_carriedOver": "{count, plural, one {# saved game taken over} other {# saved games taken over}} ({files}).",
       "installation_notApplied": "{count, plural, one {# file not applied} other {# files not applied}} ({files}): the decision is yours.",
-      "update_found": "{title}: version {version} found"
+      "update_found": "{title}: version {version} found",
+      "prerequisite_installed": "{name} installed"
     }
   },
   "catalog": {
@@ -1494,5 +1512,21 @@
     "unsureHelp": "Neither the name nor the size says whether the game is there too.",
     "withGame": "Game with DLC",
     "undecided": "This release is named after a DLC, but it may also hold the game. Say what it holds."
+  },
+  "prerequisites": {
+    "names": {
+      "visual_cpp_x64": "Visual C++ (64-bit)",
+      "visual_cpp_x86": "Visual C++ (32-bit)",
+      "directx": "DirectX (June 2010 components)"
+    },
+    "missing": "{name} is missing on this PC: the game will not be able to start.",
+    "outdated": "{name} is old on this PC: version {installed}, while the game was made with version {required}. It may crash.",
+    "usual": "{name} is not installed on this PC. Most games need it.",
+    "antiCheat": "This game uses the {name} anti-cheat: it will probably not start in the sandbox.",
+    "install": "Install from the Microsoft website",
+    "downloading": "Downloading… {percent}%",
+    "installing": "Installing…",
+    "installed": "{name} is installed.",
+    "restartNeeded": "{name} is installed. Restart Windows before starting the game."
   }
 }

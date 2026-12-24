@@ -23,12 +23,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay};
+use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay, prerequisites};
 use gd_monitor::model::{
     FINISH_FILE, NETWORK_NOT_BLOCKED, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall,
     ProbeResult, RunEndReason, now_ms,
 };
-
 use gd_sandbox::NetworkMode;
 
 use crate::own_box::OwnBox;
@@ -205,6 +204,12 @@ fn install(options: &Options) -> Result<()> {
             None
         }
     };
+    result.requirements = executable
+        .as_deref()
+        .zip(prerequisites::System::current())
+        .map(|(executable, system)| {
+            prerequisites::requirements(&request.target, executable, &system)
+        });
     write_json(&result_path, &result)?;
 
     if let Some(executable) = executable {
@@ -345,6 +350,7 @@ mod game {
     use anyhow::{Context, Result};
     use gd_common::win::OwnedHandle;
     use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
     };
@@ -367,6 +373,10 @@ mod game {
         use std::os::windows::io::AsRawHandle;
         use std::os::windows::process::CommandExt;
 
+        // Inherited by the game: when one of its libraries is missing, it ends at once with
+        // its error code, instead of waiting behind a message of Windows that nobody sees.
+        // SAFETY: only changes how the errors of this process are shown.
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
         let directory = executable.parent().unwrap_or(executable);
         let child = std::process::Command::new(executable)
             .raw_arg(arguments.unwrap_or_default())

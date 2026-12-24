@@ -12,6 +12,7 @@
   import Toasts from '$lib/components/Toasts.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { trackInstallations } from '$lib/stores/installs.svelte';
+  import { trackPrerequisites } from '$lib/stores/prerequisites.svelte';
   import { appState, loadAppState } from '$lib/stores/settings.svelte';
   import { trackTests } from '$lib/stores/tests.svelte';
   import { notify } from '$lib/stores/toasts.svelte';
@@ -100,12 +101,14 @@
     void downloadsApi.list().then(countActive).catch(() => {});
     const stopTracking = trackInstallations();
     const stopTests = trackTests();
+    const stopPrerequisites = trackPrerequisites();
     return () => {
       unlisten();
       unlistenReleased();
       unlistenUpdates();
       stopTracking();
       stopTests();
+      stopPrerequisites();
     };
   });
 </script>
