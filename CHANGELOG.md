@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Added
 
 - Installed version of a game, on its page: read in the name of the installed release, or in the
@@ -446,7 +448,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Garmubu/GameDweller/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Garmubu/GameDweller/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Garmubu/GameDweller/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Garmubu/GameDweller/compare/v0.2.6...v0.3.0
