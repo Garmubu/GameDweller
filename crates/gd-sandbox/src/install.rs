@@ -55,6 +55,24 @@ impl SandboxieStatus {
     pub fn is_ready(&self) -> bool {
         self.installed && self.service == ServiceState::Running
     }
+
+    /// Whether the bundled installer can update this installation: Sandboxie Classic, in an
+    /// older version. Sandboxie-Plus has its own updates.
+    pub fn is_older_than(&self, pin: &InstallerPin) -> bool {
+        self.edition == Some(Edition::Classic)
+            && self
+                .version
+                .as_deref()
+                .is_some_and(|version| numbers(version) < numbers(&pin.version))
+    }
+}
+
+/// Numbers of a version, compared one by one.
+fn numbers(version: &str) -> Vec<u32> {
+    version
+        .split('.')
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
 }
 
 /// Bundled Sandboxie Classic installer, as pinned in `sandboxie.json`.
@@ -143,10 +161,8 @@ pub fn read_pin(path: &Path) -> Result<InstallerPin> {
 
 #[cfg(windows)]
 mod imp {
-    use std::time::Instant;
-
-    use gd_common::win::{OwnedHandle, start_elevated, wide};
-    use windows::Win32::Foundation::{ERROR_SUCCESS, WAIT_OBJECT_0};
+    use gd_common::win::{run_elevated, wide};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::Storage::FileSystem::{
         GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
     };
@@ -158,7 +174,6 @@ mod imp {
         SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START_PENDING, SERVICE_STATUS,
         SERVICE_STOPPED,
     };
-    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows::core::PCWSTR;
 
     use super::*;
@@ -300,27 +315,13 @@ mod imp {
     }
 
     pub fn run_installer(path: &Path, timeout: Duration) -> Result<()> {
-        let process = start_elevated(path, "/S", None, false)
-            .map(OwnedHandle)
-            .map_err(|error| SandboxError::InstallFailed(error.to_string()))?;
-        let started = Instant::now();
-        loop {
-            // SAFETY: valid process handle.
-            if unsafe { WaitForSingleObject(process.0, 500) } == WAIT_OBJECT_0 {
-                let mut code = 0u32;
-                // SAFETY: valid process handle and output pointer.
-                let _ = unsafe { GetExitCodeProcess(process.0, &mut code) };
-                break if code == 0 {
-                    Ok(())
-                } else {
-                    Err(SandboxError::InstallFailed(format!(
-                        "the installer exited with code {code}"
-                    )))
-                };
-            }
-            if started.elapsed() > timeout {
-                break Err(SandboxError::Timeout);
-            }
+        match run_elevated(path, "/S", timeout) {
+            Ok(Some(0)) => Ok(()),
+            Ok(Some(code)) => Err(SandboxError::InstallFailed(format!(
+                "the installer exited with code {code}"
+            ))),
+            Ok(None) => Err(SandboxError::Timeout),
+            Err(error) => Err(SandboxError::InstallFailed(error.to_string())),
         }
     }
 }
@@ -341,19 +342,23 @@ mod imp {
 pub use imp::{detect, run_installer};
 
 /// Runs the bundled installer (with the UAC prompt) after checking it, then waits until
-/// the Sandboxie service runs.
+/// the Sandboxie service runs. An older Sandboxie Classic is updated in place.
 pub fn install(installer: &Path, pin: &InstallerPin, timeout: Duration) -> Result<SandboxieStatus> {
     verify_installer(installer, pin)?;
     run_installer(installer, timeout)?;
     for _ in 0..60 {
         let status = detect();
-        if status.is_ready() {
+        if status.is_ready() && !status.is_older_than(pin) {
             return Ok(status);
         }
         std::thread::sleep(Duration::from_millis(500));
     }
     let status = detect();
-    if status.installed {
+    if status.is_older_than(pin) {
+        Err(SandboxError::InstallFailed(
+            "the previous version is still in use: restart Windows, then try again".to_owned(),
+        ))
+    } else if status.installed {
         Ok(status)
     } else {
         Err(SandboxError::InstallFailed(
@@ -388,6 +393,27 @@ mod tests {
     fn versions() {
         assert_eq!(format_version((5 << 16) | 74, 1 << 16), "5.74.1");
         assert_eq!(format_version((1 << 16) | 15, (2 << 16) | 3), "1.15.2.3");
+    }
+
+    #[test]
+    fn only_an_older_classic_edition_is_updated() {
+        let pin: InstallerPin =
+            serde_json::from_str(include_str!("../../../scripts/sandboxie.json")).unwrap();
+        let older = |edition, version: &str| {
+            let status = SandboxieStatus {
+                installed: true,
+                edition: Some(edition),
+                version: Some(version.to_owned()),
+                ..SandboxieStatus::not_installed()
+            };
+            status.is_older_than(&pin)
+        };
+        assert!(older(Edition::Classic, "5.74.1"));
+        assert!(older(Edition::Classic, "5.9.12"));
+        assert!(!older(Edition::Classic, &pin.version));
+        assert!(!older(Edition::Classic, "6.0.0"));
+        assert!(!older(Edition::Plus, "1.15.0"));
+        assert!(!SandboxieStatus::not_installed().is_older_than(&pin));
     }
 
     #[test]

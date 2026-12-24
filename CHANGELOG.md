@@ -7,6 +7,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Compatible mode of the isolated test, for the games that do not bear the blocking of Internet, such
+  as those made with RPG Maker MV, which never opened. The report proposes to test again with the
+  network filter of Sandboxie: Internet stays blocked, but the game sees a network that does not
+  answer. The filter is turned on for the test only, and the game is not started, or is closed at
+  once, if it does not work.
+- Old games delivered with DOSBox or ScummVM: the emulator is started with the configuration of the
+  game, and a DOS program is never proposed, since Windows cannot run it.
+- More game engines recognised, with their logs in the report of a test: RPG Maker, NW.js, Electron,
+  Ren'Py, Java, Godot games in a single file. The report names the engine.
+
+### Fixed
+
+- The test of a game that never opened because of the blocking of Internet said "nothing detected": it
+  is now incomplete.
+- The `SETUP.EXE` of a DOS game, which sets its sound, was taken for the installer of the game.
+
+### Changed
+
+- Bundled Sandboxie Classic 5.74.2 instead of 5.74.1: programs based on Chromium are better
+  recognised, and a program started right after another one in the box is no longer stopped by
+  mistake. When an older Sandboxie Classic is installed, Settings › Security proposes to update it.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

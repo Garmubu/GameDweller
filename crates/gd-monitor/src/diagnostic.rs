@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use gd_common::files::base_name;
+use gd_install::prerequisites::{AntiCheat, Lack, Lacking, Prerequisite};
 use serde::Serialize;
 
 use crate::boxfs::{self, BoxFile, PathMapping};
@@ -60,9 +61,11 @@ pub enum EventKind {
     HangEnd,
     NoWindow,
     NetworkBlocked,
-    /// Windows Error Reporting started in the box (a program crashed).
+    /// Windows Error Reporting, or the crash reporter of Unreal, started in the box.
     CrashReport,
     Capture,
+    /// The game showed a message box.
+    Message,
 }
 
 /// An event of the timeline.
@@ -81,6 +84,16 @@ pub struct DiagnosticEvent {
     /// Destination of a network attempt.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
+}
+
+/// A message box shown by the game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    pub title: String,
+    pub text: String,
 }
 
 /// A summarized capture.
@@ -131,6 +144,20 @@ pub struct ServiceHint {
     pub name: String,
 }
 
+/// Why the game never opened, when it is known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Cause {
+    /// A component of Windows is missing, or too old.
+    Prerequisite(Lacking),
+    /// Another library is missing, with its name when it is known.
+    Library { name: Option<String> },
+    /// The game comes with an anti-cheat program that rarely works in a sandbox.
+    AntiCheat { name: AntiCheat },
+    /// The game only showed this message.
+    Message(Message),
+}
+
 /// Elements of the synthesis sentence, translated by the interface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,6 +192,8 @@ pub struct Synthesis {
     pub log_line: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Cause>,
 }
 
 /// The section "Diagnostic".
@@ -256,18 +285,23 @@ fn network_attempts(input: &DiagnosticInput) -> Vec<(i64, Option<String>)> {
     list
 }
 
-/// Start of Windows Error Reporting in the box.
-fn crash_reports(monitor: Option<&MonitorOutput>) -> Vec<i64> {
+/// Programs that start when a game crashes: Windows Error Reporting and the reporter that
+/// Unreal games carry.
+const CRASH_REPORTERS: [&str; 2] = ["werfault.exe", "crashreportclient.exe"];
+
+/// Starts of a crash reporter in the box: time and name of the program.
+fn crash_reports(monitor: Option<&MonitorOutput>) -> Vec<(i64, String)> {
     monitor
         .map(|monitor| {
             monitor
                 .events
                 .iter()
                 .filter_map(|event| match event {
-                    MonitorEvent::ProcessStart { time, image, .. }
-                        if base_name(image).eq_ignore_ascii_case("werfault.exe") =>
-                    {
-                        Some(*time)
+                    MonitorEvent::ProcessStart { time, image, .. } => {
+                        let name = base_name(image);
+                        CRASH_REPORTERS
+                            .contains(&name.to_lowercase().as_str())
+                            .then(|| (*time, name.to_owned()))
                     }
                     _ => None,
                 })
@@ -431,6 +465,85 @@ fn service_hint(
     })
 }
 
+/// The message box of an event.
+fn message(event: &GameEvent) -> Option<Message> {
+    match event {
+        GameEvent::Message { title, text, .. } => Some(Message {
+            title: title.clone(),
+            text: text.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// The component named by the message that Unreal games show before they stop: "The following
+/// component(s) are required to run this program".
+fn announced(message: &Message, is_x64: bool) -> Option<Prerequisite> {
+    let text = message.text.to_lowercase();
+    if !text.contains("required to run this program") {
+        None
+    } else if text.contains("visual c++") {
+        Some(Prerequisite::visual_cpp(is_x64))
+    } else {
+        text.contains("directx").then_some(Prerequisite::DirectX)
+    }
+}
+
+/// Why the game never opened: a missing library, an anti-cheat program, or what the game itself
+/// said. An older Visual C++ is only blamed for a crash in its libraries, or for a missing
+/// function: most of the time, it works.
+fn cause(
+    outcome: Outcome,
+    code: Option<u32>,
+    thread: Option<&ThreadHint>,
+    probe: &ProbeResult,
+) -> Option<Cause> {
+    /// `STATUS_DLL_NOT_FOUND`.
+    const DLL_NOT_FOUND: u32 = 0xC000_0135;
+    /// `STATUS_ENTRYPOINT_NOT_FOUND`.
+    const FUNCTION_NOT_FOUND: u32 = 0xC000_0139;
+
+    if matches!(outcome, Outcome::RanNormally | Outcome::Stalled) {
+        return None;
+    }
+    let requirements = probe.requirements.clone().unwrap_or_default();
+    let lacking = |reason| {
+        let found = requirements.lacking.iter().find(|l| l.reason == reason);
+        found.cloned().map(Cause::Prerequisite)
+    };
+    let in_visual_cpp = thread.is_some_and(|thread| {
+        let module = thread.module.to_lowercase();
+        module.starts_with("msvcp140") || module.starts_with("vcruntime140")
+    });
+    let is_blamed = code == Some(FUNCTION_NOT_FOUND) || in_visual_cpp;
+    let outdated = || lacking(Lack::Outdated).filter(|_| is_blamed);
+    if probe.diagnostic.window_seen {
+        return outdated();
+    }
+    let messages: Vec<Message> = probe.diagnostic.events.iter().filter_map(message).collect();
+    let announced = || {
+        let is_x64 = requirements.needs.first().is_none_or(|need| need.is_x64);
+        let prerequisite = messages
+            .iter()
+            .find_map(|message| announced(message, is_x64))?;
+        Some(Cause::Prerequisite(Lacking::missing(prerequisite)))
+    };
+    let library = || {
+        (code == Some(DLL_NOT_FOUND)).then(|| Cause::Library {
+            name: requirements.unknown.first().cloned(),
+        })
+    };
+    lacking(Lack::Missing)
+        .or_else(announced)
+        .or_else(library)
+        .or_else(outdated)
+        .or_else(|| {
+            let name = requirements.anti_cheat?;
+            Some(Cause::AntiCheat { name })
+        })
+        .or_else(|| messages.last().cloned().map(Cause::Message))
+}
+
 /// Builds the diagnostic of a test whose game ran.
 pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     let probe = input.probe;
@@ -447,8 +560,8 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
     let crash = crash.or_else(|| {
         reports
             .iter()
-            .find(|time| (start..=end).contains(*time))
-            .map(|time| (*time, String::new(), None))
+            .find(|(time, _)| (start..=end).contains(time))
+            .map(|(time, _)| (*time, String::new(), None))
     });
     let hang = hangs(game_events).into_iter().find(|hang| {
         hang.end
@@ -513,6 +626,9 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
                 GameEvent::NoWindow { image, .. } => {
                     (EventKind::NoWindow, Some(base_name(image).to_owned()), None)
                 }
+                GameEvent::Message { image, .. } => {
+                    (EventKind::Message, Some(base_name(image).to_owned()), None)
+                }
             };
             DiagnosticEvent {
                 at_ms: event.time() - start,
@@ -520,6 +636,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
                 program,
                 code,
                 target: None,
+                message: message(event),
             }
         })
         .collect();
@@ -534,18 +651,20 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
                 program: None,
                 code: None,
                 target: target.clone(),
+                message: None,
             }),
     );
     events.extend(
         reports
             .iter()
-            .filter(|time| (start..=end).contains(*time))
-            .map(|time| DiagnosticEvent {
+            .filter(|(time, _)| (start..=end).contains(time))
+            .map(|(time, program)| DiagnosticEvent {
                 at_ms: time - start,
                 kind: EventKind::CrashReport,
-                program: None,
+                program: Some(program.clone()),
                 code: None,
                 target: None,
+                message: None,
             }),
     );
     events.extend(probe.diagnostic.dumps.iter().map(|dump| DiagnosticEvent {
@@ -554,6 +673,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         program: Some(base_name(&dump.image).to_owned()),
         code: None,
         target: None,
+        message: None,
     }));
     events.sort_by_key(|event| event.at_ms);
 
@@ -569,7 +689,10 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         let in_box = relative
             .split('\\')
             .fold(input.box_folder.to_path_buf(), |path, part| path.join(part));
-        gd_install::fsops::engine(&in_box).map(|engine| engine.as_str())
+        // the box only holds the changed files of an installed game
+        gd_install::engine::find(&in_box)
+            .or_else(|| gd_install::engine::find(Path::new(folder)))
+            .map(gd_install::Engine::as_str)
     });
     let logs = if troubled {
         logs::collect(&LogSearch {
@@ -677,6 +800,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
             .map(|line| line.text.clone())
             .or_else(|| log.text.lines().last().map(str::to_owned))
     });
+    let cause = cause(outcome, code, thread.as_ref(), probe);
     let synthesis = Synthesis {
         outcome,
         at_ms: problem_at.map(|at| at - start),
@@ -695,6 +819,7 @@ pub fn build(input: &DiagnosticInput) -> Option<Diagnostic> {
         network_gap_ms,
         log_line: log_line.filter(|_| troubled),
         engine: engine.map(str::to_owned),
+        cause,
     };
     Some(Diagnostic {
         outcome,
@@ -795,6 +920,132 @@ mod tests {
         assert_eq!(diagnostic.events[0].kind, EventKind::Exit);
         assert_eq!(diagnostic.events[0].at_ms, 3_000);
         assert!(!is_error_code(0) && !is_error_code(1) && is_error_code(0xE06D_7363));
+    }
+
+    #[test]
+    fn the_reason_of_a_game_that_never_opened_is_found() {
+        use gd_install::prerequisites::Requirements;
+
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let cause = |events: Vec<GameEvent>, window, requirements: Requirements| {
+            let mut probe = probe(events, window);
+            probe.requirements = Some(requirements);
+            let diagnostic = build(&input(&probe, &[], &folder, &mapping)).unwrap();
+            diagnostic.synthesis.cause
+        };
+        let exit = |code| {
+            vec![GameEvent::Exit {
+                time: START + 500,
+                pid: 4,
+                image: image(),
+                code,
+            }]
+        };
+        let no_window = |text: Option<&str>| {
+            let message = text.map(|text| GameEvent::Message {
+                time: START + 900,
+                pid: 4,
+                image: image(),
+                title: "Error".into(),
+                text: text.into(),
+            });
+            let no_window = GameEvent::NoWindow {
+                time: START + 20_000,
+                pid: 4,
+                image: image(),
+            };
+            message.into_iter().chain([no_window]).collect::<Vec<_>>()
+        };
+        let old = Lacking {
+            reason: Lack::Outdated,
+            installed: Some("14.29".into()),
+            required: Some("14.38".into()),
+            ..Lacking::missing(Prerequisite::VisualCppX64)
+        };
+        let lacking = |lacking: &Lacking| Requirements {
+            lacking: vec![lacking.clone()],
+            ..Requirements::default()
+        };
+        let directx = Lacking::missing(Prerequisite::DirectX);
+        let prerequisite = |lacking: &Lacking| Some(Cause::Prerequisite(lacking.clone()));
+
+        assert_eq!(
+            cause(exit(0xC000_0135), false, lacking(&directx)),
+            prerequisite(&directx)
+        );
+        let unknown = Requirements {
+            unknown: vec!["steam_api64.dll".into()],
+            ..Requirements::default()
+        };
+        assert_eq!(
+            cause(exit(0xC000_0135), false, unknown.clone()),
+            Some(Cause::Library {
+                name: Some("steam_api64.dll".into())
+            })
+        );
+        assert_eq!(cause(exit(0xC000_0005), false, unknown), None);
+        // an older version is not blamed for any crash
+        assert_eq!(cause(exit(0xC000_0005), false, lacking(&old)), None);
+        assert_eq!(
+            cause(exit(0xC000_0139), false, lacking(&old)),
+            prerequisite(&old)
+        );
+        // Unreal names what is missing
+        let text = "The following component(s) are required to run this program:\n\n\
+                    Microsoft Visual C++ 2015-2022 Runtime";
+        assert_eq!(
+            cause(no_window(Some(text)), false, Requirements::default()),
+            prerequisite(&Lacking::missing(Prerequisite::VisualCppX64))
+        );
+        let protected = Requirements {
+            anti_cheat: Some(AntiCheat::BattlEye),
+            ..Requirements::default()
+        };
+        assert_eq!(
+            cause(no_window(Some("Error 30005")), false, protected.clone()),
+            Some(Cause::AntiCheat {
+                name: AntiCheat::BattlEye
+            })
+        );
+        assert_eq!(
+            cause(no_window(Some("No disc")), false, Requirements::default()),
+            Some(Cause::Message(Message {
+                title: "Error".into(),
+                text: "No disc".into()
+            }))
+        );
+        assert_eq!(cause(no_window(None), false, Requirements::default()), None);
+        // the game opened: nothing kept it from starting
+        assert_eq!(cause(exit(0xC000_0005), true, protected), None);
+    }
+
+    #[test]
+    fn the_crash_reporter_of_unreal_is_a_crash() {
+        let monitor = MonitorOutput {
+            events: vec![MonitorEvent::ProcessStart {
+                time: START + 8_000,
+                pid: 9,
+                parent_pid: 4,
+                image: r"D:\Jeux\Demo\Engine\Binaries\Win64\CrashReportClient.exe".into(),
+                command_line: String::new(),
+            }],
+            ..MonitorOutput::default()
+        };
+        let probe = probe(Vec::new(), true);
+        let folder = PathBuf::from("/nonexistent");
+        let mapping = PathMapping::default();
+        let diagnostic = build(&DiagnosticInput {
+            monitor: Some(&monitor),
+            ..input(&probe, &[], &folder, &mapping)
+        })
+        .unwrap();
+        assert_eq!(diagnostic.outcome, Outcome::Crashed);
+        assert_eq!(diagnostic.events[0].kind, EventKind::CrashReport);
+        assert_eq!(
+            diagnostic.events[0].program.as_deref(),
+            Some("CrashReportClient.exe")
+        );
     }
 
     #[test]

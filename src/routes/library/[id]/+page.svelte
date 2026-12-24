@@ -34,6 +34,7 @@
   import RiskBadges from '$lib/components/RiskBadges.svelte';
   import ScreenshotStrip from '$lib/components/ScreenshotStrip.svelte';
   import PasswordDialog from '$lib/components/security/PasswordDialog.svelte';
+  import PrerequisitesNotice from '$lib/components/prerequisites/PrerequisitesNotice.svelte';
   import SecurityReportCard from '$lib/components/security/SecurityReportCard.svelte';
   import TestProgress from '$lib/components/security/TestProgress.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -431,6 +432,7 @@
             {t('game.remove')}
           </button>
         </div>
+        <PrerequisitesNotice {gameId} testable={completedDownload !== null && !tested} />
       </div>
     </div>
 

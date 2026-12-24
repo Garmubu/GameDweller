@@ -2,7 +2,7 @@
   import type { Diagnostic } from '$lib/api';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import { t, tOr } from '$lib/i18n/index.svelte';
-  import { eventLabel, formatClock, formatFrame, synthesisSentence } from '$lib/utils/diagnostic';
+  import { engineName, eventLabel, formatClock, formatFrame, synthesisSentence } from '$lib/utils/diagnostic';
 
   interface Props {
     diagnostic: Diagnostic;
@@ -83,7 +83,7 @@
   {#each diagnostic.logs as log (log.path)}
     <details>
       <summary class="cursor-pointer text-xs">
-        <span class="font-semibold">{log.main ? t('test.diagnostic.mainLog', { engine: log.engine ?? '' }) : t('test.diagnostic.log')}</span>
+        <span class="font-semibold">{log.main ? t('test.diagnostic.mainLog', { engine: engineName(log.engine ?? '') }) : t('test.diagnostic.log')}</span>
         <span class="ml-1 font-mono break-all text-muted">{log.path}</span>
       </summary>
       <div class="mt-2 space-y-2">

@@ -400,17 +400,14 @@ pub async fn link_folder(
     })
     .await
     .unwrap_or_default();
-    let executable = if selection.ambiguous {
-        None
-    } else {
-        selection.best().map(|exe| exe.relative.clone())
-    };
+    let program = selection.chosen();
     installations::save(
         &state.db,
         &NewInstallation {
             game_id: game.id,
             path: folder.display().to_string(),
-            executable,
+            executable: program.map(|exe| exe.relative.clone()),
+            arguments: program.and_then(|exe| exe.arguments.clone()),
             title: folder
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())

@@ -17,7 +17,7 @@ use gd_common::text::decode_log;
 use gd_sandbox::api::{MonitorRead, SbieApi, monitor};
 use gd_sandbox::control::TERMINATED_AT_START;
 use gd_sandbox::install::{self, InstallerPin};
-use gd_sandbox::{BoxConfig, Sandboxie, StartOptions};
+use gd_sandbox::{BoxConfig, NetworkMode, Sandboxie, StartOptions};
 
 const BOX_NAME: &str = "GD_Test_900";
 
@@ -183,7 +183,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let config = BoxConfig {
         root: boxes.clone(),
         read_only: vec![download.clone()],
-        block_internet: true,
+        network: NetworkMode::Strict,
         copy_limit_kb: None,
     };
     sandboxie.create_box(BOX_NAME, &config)?;

@@ -69,14 +69,14 @@ describe('synthesisSentence', () => {
         atMs: 3_000,
         code: 0xc0000135,
         startup: true,
-        engine: 'Unity',
+        engine: 'renpy',
         logLine: 'Failed to load mono',
       }),
       t,
       tOr,
     );
     expect(sentence).toContain('crashedAtStartup {"at":"0:03","code":"test.diagnostic.codeWithMeaning');
-    expect(sentence).toContain('logLineEngine {"engine":"Unity","line":"Failed to load mono"}');
+    expect(sentence).toContain('logLineEngine {"engine":"Ren\'Py","line":"Failed to load mono"}');
     expect(sentence).not.toContain('noCause');
   });
 

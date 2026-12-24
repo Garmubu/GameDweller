@@ -7,11 +7,14 @@
 //!   a [`FINISH_FILE`] next to the result.
 //! * `gd-probe monitor …` runs elevated outside the box and records the behaviour of the
 //!   box processes (ETW, resource usage, Sandboxie messages).
+//! * `gd-probe filter …` keeps the network filter of Sandboxie on during a test that uses it,
+//!   and `gd-probe restore-filter …` puts it back after an interrupted one.
 //!
 //! The probe has no console window; results are written to JSON files.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod filter;
 mod own_box;
 mod watch;
 
@@ -20,11 +23,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay};
+use gd_install::{InstallMode, InstallRequest, InstallScope, Overlay, prerequisites};
 use gd_monitor::model::{
-    FINISH_FILE, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall, ProbeResult, RunEndReason,
-    now_ms,
+    FINISH_FILE, NETWORK_NOT_BLOCKED, NO_EXECUTABLE, ProbeError, ProbeFile, ProbeInstall,
+    ProbeResult, RunEndReason, now_ms,
 };
+use gd_sandbox::NetworkMode;
 
 use crate::own_box::OwnBox;
 
@@ -100,6 +104,18 @@ fn install(options: &Options) -> Result<()> {
         ..ProbeResult::default()
     };
     write_json(&result_path, &result)?;
+    let sandboxie = options.path("sandboxie").ok();
+    if options.get("network").ok() == Some(NetworkMode::Filter.as_str())
+        && let Err(message) = filter::check_blocked(sandboxie.as_deref())
+    {
+        result.install_error = Some(ProbeError {
+            code: NETWORK_NOT_BLOCKED.to_owned(),
+            message,
+            ..ProbeError::default()
+        });
+        result.finished_at = now_ms();
+        return write_json(&result_path, &result);
+    }
 
     let request = InstallRequest {
         source: options.path("source")?,
@@ -132,7 +148,7 @@ fn install(options: &Options) -> Result<()> {
             InstallScope::Complete
         },
     };
-    let own_box = OwnBox::of_this_process(options.path("sandboxie").ok().as_deref());
+    let own_box = OwnBox::of_this_process(sandboxie.as_deref());
     // Executable chosen by the user after a test that found none (relative path).
     let chosen = options
         .get("executable")
@@ -145,11 +161,24 @@ fn install(options: &Options) -> Result<()> {
     let ran_installer = outcome
         .as_ref()
         .is_ok_and(|outcome| outcome.ran_installer());
+    let mut game_arguments = None;
     let executable = match outcome {
         Ok(outcome) => {
             let best = chosen
                 .filter(|path| path.is_file())
                 .or_else(|| outcome.executables.best().map(|exe| exe.path.clone()));
+            // those of the installed game, else those of the emulator of an old game
+            game_arguments = options
+                .get("arguments")
+                .ok()
+                .map(str::to_owned)
+                .or_else(|| {
+                    let candidates = &outcome.executables.candidates;
+                    let exe = candidates
+                        .iter()
+                        .find(|exe| Some(&exe.path) == best.as_ref())?;
+                    exe.arguments.clone()
+                });
             result.install = Some(ProbeInstall {
                 steps: outcome.kinds_label(),
                 interactive: outcome.interactive,
@@ -175,6 +204,12 @@ fn install(options: &Options) -> Result<()> {
             None
         }
     };
+    result.requirements = executable
+        .as_deref()
+        .zip(prerequisites::System::current())
+        .map(|(executable, system)| {
+            prerequisites::requirements(&request.target, executable, &system)
+        });
     write_json(&result_path, &result)?;
 
     if let Some(executable) = executable {
@@ -193,7 +228,7 @@ fn install(options: &Options) -> Result<()> {
         let launched = if result.opened_by_installer {
             Ok(None)
         } else {
-            game::launch(&executable).map(Some)
+            game::launch(&executable, game_arguments.as_deref()).map(Some)
         };
         match launched {
             Ok(launched) => {
@@ -315,6 +350,7 @@ mod game {
     use anyhow::{Context, Result};
     use gd_common::win::OwnedHandle;
     use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
     };
@@ -333,11 +369,17 @@ mod game {
     }
 
     /// Starts the game in a job, so that its whole process tree can be stopped.
-    pub fn launch(executable: &Path) -> Result<Launched> {
+    pub fn launch(executable: &Path, arguments: Option<&str>) -> Result<Launched> {
         use std::os::windows::io::AsRawHandle;
+        use std::os::windows::process::CommandExt;
 
+        // Inherited by the game: when one of its libraries is missing, it ends at once with
+        // its error code, instead of waiting behind a message of Windows that nobody sees.
+        // SAFETY: only changes how the errors of this process are shown.
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
         let directory = executable.parent().unwrap_or(executable);
         let child = std::process::Command::new(executable)
+            .raw_arg(arguments.unwrap_or_default())
             .current_dir(directory)
             .env("__COMPAT_LAYER", "RunAsInvoker")
             .spawn()
@@ -382,7 +424,7 @@ mod game {
         }
     }
 
-    pub fn launch(_executable: &Path) -> Result<Launched> {
+    pub fn launch(_executable: &Path, _arguments: Option<&str>) -> Result<Launched> {
         bail!("games can only be started on Windows")
     }
 
@@ -403,6 +445,7 @@ mod monitor {
     use anyhow::Result;
     use gd_common::win::quiet_command;
     use gd_monitor::collector::{Collector, sandboxie_api};
+    use gd_sandbox::NetworkMode;
     use serde_json::json;
 
     use super::{Options, write_json};
@@ -453,7 +496,8 @@ mod monitor {
             Err(_) => false,
         };
 
-        let collector = Collector::start(&box_name);
+        let connections = options.get("network").ok() == Some(NetworkMode::Filter.as_str());
+        let collector = Collector::start(&box_name, connections);
         let api = options
             .get("sandboxie")
             .ok()
@@ -511,8 +555,10 @@ fn main() {
         }
         "install" => Options::parse(args).and_then(|options| install(&options)),
         "monitor" => Options::parse(args).and_then(|options| monitor::run(&options)),
+        "filter" => Options::parse(args).and_then(|options| filter::run(&options)),
+        "restore-filter" => Options::parse(args).and_then(|options| filter::restore(&options)),
         _ => Err(anyhow::anyhow!(
-            "usage: gd-probe <install|monitor> [--option value]…"
+            "usage: gd-probe <install|monitor|filter|restore-filter> [--option value]…"
         )),
     };
     if let Err(error) = result {

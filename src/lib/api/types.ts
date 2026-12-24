@@ -1055,6 +1055,8 @@ export interface ExeCandidate {
   size: number;
   hasIcon: boolean | null;
   score: number;
+  /** Arguments that start the game, for the emulator of an old game. */
+  arguments: string | null;
 }
 
 export interface ExeSelection {
@@ -1090,6 +1092,8 @@ export interface BundledInstaller {
 export interface SandboxieView {
   status: SandboxieStatus;
   bundled: BundledInstaller | null;
+  /** The bundled installer updates the installed version. */
+  outdated: boolean;
   installing: boolean;
 }
 
@@ -1114,6 +1118,7 @@ export interface TestStatus {
   phaseStartedAt: number;
   phaseEndsAt: number | null;
   finishRequested: boolean;
+  network: NetworkMode;
 }
 
 export interface RuleDescription {
@@ -1183,7 +1188,14 @@ export type IncompleteReason =
   | 'game_crashed'
   | 'game_hung'
   | 'file_too_large'
-  | 'game_changed';
+  | 'game_changed'
+  | 'filter_unavailable'
+  | 'filter_lost'
+  | 'network_blocked'
+  | 'not_started';
+
+/** How the network of a test is blocked: closed devices, or the filter of Sandboxie. */
+export type NetworkMode = 'strict' | 'filter';
 
 /** What an update changed in the installed game, as seen from the box. */
 export interface GameChanges {
@@ -1199,11 +1211,13 @@ export type DiagnosticOutcome = 'ran_normally' | 'crashed' | 'hung' | 'stalled' 
 export interface DiagnosticEvent {
   /** Milliseconds since the start of the game. */
   atMs: number;
-  kind: 'exit' | 'hang_start' | 'hang_end' | 'no_window' | 'network_blocked' | 'crash_report' | 'capture';
+  kind: 'exit' | 'hang_start' | 'hang_end' | 'no_window' | 'network_blocked' | 'crash_report' | 'capture' | 'message';
   program?: string;
   code?: number;
   /** Destination of a blocked network attempt. */
   target?: string;
+  /** Message box shown by the game. */
+  message?: { title: string; text: string };
 }
 
 export interface StackFrame {
@@ -1240,6 +1254,37 @@ export interface LogExtract {
   important: { number: number; text: string }[];
 }
 
+/** Component that Microsoft distributes apart from Windows. */
+export type Prerequisite = 'visual_cpp_x64' | 'visual_cpp_x86' | 'directx';
+
+/** A component that this computer lacks, or that is older than the game. */
+export interface LackingPrerequisite {
+  prerequisite: Prerequisite;
+  reason: 'missing' | 'outdated';
+  installed?: string;
+  required?: string;
+}
+
+export interface GameRequirements {
+  lacking: LackingPrerequisite[];
+  /** The program of the game was read; otherwise only what most games need is checked. */
+  known: boolean;
+  antiCheat: string | null;
+}
+
+export interface PrerequisiteProgress {
+  prerequisite: Prerequisite;
+  phase: 'downloading' | 'installing';
+  percent: number | null;
+}
+
+/** Why a game never opened. */
+export type DiagnosticCause =
+  | ({ kind: 'prerequisite' } & LackingPrerequisite)
+  | { kind: 'library'; name: string | null }
+  | { kind: 'anti_cheat'; name: string }
+  | { kind: 'message'; title: string; text: string };
+
 /** Elements of the synthesis sentence of a diagnostic. */
 export interface DiagnosticSynthesis {
   outcome: DiagnosticOutcome;
@@ -1259,6 +1304,7 @@ export interface DiagnosticSynthesis {
   networkGapMs?: number;
   logLine?: string;
   engine?: string;
+  cause?: DiagnosticCause;
 }
 
 export interface Diagnostic {
@@ -1335,6 +1381,12 @@ export interface SandboxReportDetails {
   gameChanges?: GameChanges | null;
   /** Absent from the reports written before version 0.2.5. */
   diagnostic?: Diagnostic | null;
+  /** The three following fields are absent before version 0.6.0. */
+  networkMode?: NetworkMode;
+  /** The blocking of the network may have kept the game from running. */
+  networkSuspected?: boolean;
+  /** Program chosen by the user for this test. */
+  chosenExecutable?: string | null;
   messages: { code: number; text: string; time?: number | null }[];
   resources: {
     peakCpuPercent: number;

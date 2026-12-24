@@ -5,6 +5,8 @@
 
 pub mod backup;
 pub mod detect;
+pub mod emulator;
+pub mod engine;
 pub mod error;
 pub mod executables;
 pub mod extract;
@@ -14,10 +16,15 @@ pub mod install;
 pub mod installer;
 pub mod overlay;
 pub mod platform;
+pub mod prerequisites;
+mod program;
 pub mod progress;
+#[cfg(test)]
+mod testing;
 pub mod uninstall;
 
 pub use detect::{Detected, InstallerKind, detect};
+pub use engine::Engine;
 pub use error::{InstallError, Result};
 pub use executables::{ExeCandidate, ExeSelection, find_executables};
 pub use install::{

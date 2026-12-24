@@ -73,7 +73,8 @@
     "sandbox_api": "L'interface de Sandboxie n'a pas pu être chargée.",
     "sandbox_unsupported": "Opération disponible uniquement sous Windows.",
     "sandbox": {
-      "installing": "Sandboxie est déjà en cours d'installation."
+      "installing": "Sandboxie est déjà en cours d'installation.",
+      "busy": "Un test isolé est en cours : Sandboxie pourra être mis à jour une fois le test terminé."
     },
     "test": {
       "not_completed": "Le téléchargement n'est pas terminé.",
@@ -232,6 +233,15 @@
       "confirm_version": "Cette mise à jour ne convient pas à la version installée : confirmez-la.",
       "no_version": "La version installée n'est pas connue : indiquez-la sur la page du jeu.",
       "no_answer": "Aucun indexeur n'a répondu : les mises à jour n'ont pas pu être cherchées."
+    },
+    "sandbox_filter": "Le filtre réseau de Sandboxie n'a pas pu être activé.",
+    "prerequisite": {
+      "download": "Le téléchargement depuis le site de Microsoft a échoué : {detail}",
+      "signature": "Le fichier téléchargé n'est pas signé par Microsoft : il n'a pas été lancé.",
+      "refused": "La demande de droits administrateur a été refusée : rien n'a été installé.",
+      "failed": "L'installation du composant a échoué : {detail}",
+      "timeout": "L'installation du composant n'est pas terminée après 20 minutes.",
+      "busy": "Un autre composant est en cours d'installation."
     }
   },
   "settings": {
@@ -304,7 +314,10 @@
         "bundledMissing": "L'installeur de Sandboxie n'est pas inclus dans cette version de GameDweller (version de développement). Installez Sandboxie Classic ou Sandboxie-Plus manuellement.",
         "limitsTitle": "Limites",
         "limitVm": "Sandboxie n'est pas une machine virtuelle : il s'appuie sur un pilote et des interceptions sur la vraie machine. Une faille de Sandboxie ou de Windows permettrait d'en sortir.",
-        "limitDetection": "Sandboxie est détectable : un logiciel malveillant évolué peut rester inactif pendant le test."
+        "limitDetection": "Sandboxie est détectable : un logiciel malveillant évolué peut rester inactif pendant le test.",
+        "update": "Mettre à jour vers la version {version}",
+        "updateHelp": "GameDweller inclut une version plus récente de Sandboxie Classic ({version}). Elle remplace celle installée après autorisation administrateur. Vos bacs à sable et leurs réglages sont conservés.",
+        "updated": "Sandboxie est à jour."
       }
     }
   },
@@ -936,7 +949,10 @@
       "game_crashed": "Le jeu a planté pendant le test : il n'a pas pu être observé normalement.",
       "game_hung": "Le jeu s'est figé pendant le test : il n'a pas pu être observé normalement.",
       "file_too_large": "Un fichier du jeu est trop gros pour être copié dans le bac à sable : la mise à jour n'a pas pu être testée entièrement.",
-      "game_changed": "Le dossier du jeu installé a changé pendant le test. Relancez le test sans modifier le jeu."
+      "game_changed": "Le dossier du jeu installé a changé pendant le test. Relancez le test sans modifier le jeu.",
+      "filter_unavailable": "Le filtre réseau n'a pas pu être activé : le jeu n'a pas été lancé.",
+      "filter_lost": "Le filtre réseau s'est arrêté pendant le test : le jeu a été fermé aussitôt. Relancez le test sans modifier les réglages de Sandboxie.",
+      "network_blocked": "Le jeu ne s'est pas ouvert, sans doute à cause du blocage d'Internet : il n'a pas pu être observé."
     },
     "runError": "Erreur au lancement",
     "installedFiles": "{count, plural, one {# fichier obtenu par l'installation} other {# fichiers obtenus par l'installation}}",
@@ -1017,7 +1033,7 @@
       "sentence": {
         "crashed": "Le jeu s'est arrêté à {at} avec l'erreur {code}.",
         "crashedAtStartup": "Plantage au démarrage : le jeu s'est arrêté à {at} avec l'erreur {code}.",
-        "crashReport": "Le jeu a planté à {at} (rapport d'erreur de Windows).",
+        "crashReport": "Le jeu a planté à {at} (un programme de rapport d'erreur s'est ouvert).",
         "hung": "Le jeu ne répond plus depuis {at}.",
         "noWindow": "Le jeu n'a affiché aucune fenêtre (constaté à {at}).",
         "closed": "Le jeu s'est fermé à {at} sans erreur, par l'utilisateur ou de lui-même.",
@@ -1047,8 +1063,9 @@
         "no_window": "{program} n'a affiché aucune fenêtre",
         "network_blocked": "tentative d'accès à Internet bloquée",
         "networkTarget": "tentative d'accès à Internet bloquée : {target}",
-        "crash_report": "rapport d'erreur de Windows (WerFault)",
-        "capture": "capture de {program}"
+        "crash_report": "rapport d'erreur ouvert ({program})",
+        "capture": "capture de {program}",
+        "message": "{program} a affiché un message : « {message} »"
       },
       "services": {
         "bthserv": "Bluetooth",
@@ -1069,7 +1086,30 @@
       "programs": "Programmes remplacés :",
       "help": "Changements vus depuis le bac à sable : le vrai dossier du jeu n'est pas touché."
     },
-    "filesTooLarge": "Fichiers trop gros pour le bac à sable"
+    "filesTooLarge": "Fichiers trop gros pour le bac à sable",
+    "engine": "Moteur du jeu",
+    "filter": {
+      "label": "Blocage d'Internet",
+      "mode": {
+        "strict": "Strict",
+        "filter": "Mode compatible"
+      },
+      "help": {
+        "strict": "Windows refuse tout accès au réseau.",
+        "filter": "Le filtre réseau de Sandboxie bloque les connexions. La recherche des adresses de sites est fermée aussi."
+      },
+      "suggestion": "Le blocage d'Internet a peut-être empêché le jeu de fonctionner. Certains jeux, surtout ceux faits avec RPG Maker MV, ne le supportent pas.",
+      "retry": "Refaire le test en mode compatible",
+      "explanation": "Internet reste bloqué, mais d'une autre manière : le jeu voit un réseau qui ne répond pas.\n\nPour cela, GameDweller active le filtre réseau de Sandboxie pendant le test. Ce réglage concerne tous vos bacs à sable : il est remis comme avant à la fin.\n\nSi le filtre ne fonctionne pas, le jeu n'est pas lancé. S'il s'arrête pendant le test, le jeu est fermé aussitôt."
+    },
+    "cause": {
+      "missing": "Le jeu n'a pas pu démarrer : il manque {name} sur ce PC.",
+      "outdated": "Le jeu n'a pas pu démarrer : {name} est trop ancien sur ce PC (version {installed}, le jeu demande au moins la {required}).",
+      "library": "Le jeu n'a pas pu démarrer : le fichier {name} est introuvable.",
+      "unknownLibrary": "Le jeu n'a pas pu démarrer : il manque un fichier dont il a besoin.",
+      "antiCheat": "Le jeu ne s'est pas ouvert. Il utilise l'anti-triche {name}, qui ne fonctionne généralement pas dans un bac à sable : il n'a pas pu être observé.",
+      "message": "Le jeu n'a affiché que ce message : « {message} »"
+    }
   },
   "activity": {
     "subtitle": "Journal de tout ce que fait GameDweller.",
@@ -1154,7 +1194,8 @@
       "installation_interrupted": "Mise à jour de {title} interrompue : version précédente remise en place",
       "installation_carriedOver": "{count, plural, one {# partie enregistrée reprise} other {# parties enregistrées reprises}} ({files}).",
       "installation_notApplied": "{count, plural, one {# fichier non appliqué} other {# fichiers non appliqués}} ({files}) : à vous de décider.",
-      "update_found": "{title} : version {version} trouvée"
+      "update_found": "{title} : version {version} trouvée",
+      "prerequisite_installed": "{name} installé"
     }
   },
   "catalog": {
@@ -1471,5 +1512,21 @@
     "unsureHelp": "Ni le nom ni la taille n'indiquent si le jeu est compris.",
     "withGame": "Jeu avec DLC",
     "undecided": "Cette release porte le nom d'un DLC, mais elle contient peut-être aussi le jeu. Indiquez ce qu'elle contient."
+  },
+  "prerequisites": {
+    "names": {
+      "visual_cpp_x64": "Visual C++ (64 bits)",
+      "visual_cpp_x86": "Visual C++ (32 bits)",
+      "directx": "DirectX (composants de juin 2010)"
+    },
+    "missing": "Il manque {name} sur ce PC : le jeu ne pourra pas démarrer.",
+    "outdated": "{name} est ancien sur ce PC : version {installed}, alors que le jeu a été créé avec la {required}. Il peut planter.",
+    "usual": "{name} n'est pas installé sur ce PC. La plupart des jeux en ont besoin.",
+    "antiCheat": "Ce jeu utilise l'anti-triche {name} : il ne démarrera probablement pas dans le bac à sable.",
+    "install": "Installer depuis le site de Microsoft",
+    "downloading": "Téléchargement… {percent} %",
+    "installing": "Installation…",
+    "installed": "{name} est installé.",
+    "restartNeeded": "{name} est installé. Redémarrez Windows avant de lancer le jeu."
   }
 }

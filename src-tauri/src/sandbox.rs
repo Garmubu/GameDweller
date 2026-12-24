@@ -1,9 +1,10 @@
 //! Sandboxie status, installation of the bundled installer and cleanup of test boxes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use gd_common::win::quiet_command;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_sandbox::install::{self, InstallerPin};
 use gd_sandbox::{Sandboxie, SandboxieStatus};
@@ -33,6 +34,8 @@ pub struct BundledInstaller {
 pub struct SandboxieView {
     pub status: SandboxieStatus,
     pub bundled: Option<BundledInstaller>,
+    /// The bundled installer updates the installed version.
+    pub outdated: bool,
     pub installing: bool,
 }
 
@@ -45,6 +48,11 @@ impl From<gd_sandbox::SandboxError> for CommandError {
 /// Folder holding the content of the test boxes.
 pub fn box_root(state: &AppState) -> PathBuf {
     state.data_dir.join("sandbox")
+}
+
+/// File that keeps the setting of the network filter as it was before a test.
+pub fn previous_filter(box_root: &Path) -> PathBuf {
+    box_root.join("network-filter")
 }
 
 pub(crate) fn resource(app: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -69,9 +77,12 @@ async fn detect() -> CommandResult<SandboxieStatus> {
 
 pub async fn view(app: &AppHandle) -> CommandResult<SandboxieView> {
     let state = app.state::<AppState>();
+    let status = detect().await?;
+    let pin = bundled(app).map(|(pin, _)| pin);
     Ok(SandboxieView {
-        status: detect().await?,
-        bundled: bundled(app).map(|(pin, _)| BundledInstaller {
+        outdated: pin.as_ref().is_some_and(|pin| status.is_older_than(pin)),
+        status,
+        bundled: pin.map(|pin| BundledInstaller {
             edition: pin.edition,
             version: pin.version,
             file_name: pin.file_name,
@@ -81,13 +92,22 @@ pub async fn view(app: &AppHandle) -> CommandResult<SandboxieView> {
     })
 }
 
-/// Installs the bundled Sandboxie Classic (UAC prompt), unless Sandboxie is present.
+/// Installs the bundled Sandboxie Classic (UAC prompt), or updates an older one.
 pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
     let state = app.state::<AppState>();
-    if detect().await?.installed {
+    let status = detect().await?;
+    let bundled = bundled(app);
+    let is_older = |(pin, _): &(InstallerPin, PathBuf)| status.is_older_than(pin);
+    if status.installed && !bundled.as_ref().is_some_and(is_older) {
         return view(app).await;
     }
-    let (pin, installer) = bundled(app).ok_or_else(|| {
+    if !state.tests.snapshot().is_empty() {
+        return Err(CommandError::new(
+            "sandbox.busy",
+            "An isolated test is running: Sandboxie can be updated once it is finished.",
+        ));
+    }
+    let (pin, installer) = bundled.ok_or_else(|| {
         CommandError::new(
             "sandbox_installer_missing",
             "The Sandboxie installer is not bundled with this build.",
@@ -138,10 +158,12 @@ pub async fn install_bundled(app: &AppHandle) -> CommandResult<SandboxieView> {
     }
 }
 
-/// Removes the test boxes left by an interrupted session.
+/// Removes the test boxes left by an interrupted session, then puts the network filter of
+/// Sandboxie back as it was.
 pub fn cleanup_leftovers(app: &AppHandle) {
     let state = app.state::<AppState>();
     let root = box_root(&state);
+    let probe = crate::testing::probe_path(app);
     tauri::async_runtime::spawn_blocking(move || {
         let status = install::detect();
         if let (true, Some(folder)) = (status.is_ready(), status.root) {
@@ -156,6 +178,16 @@ pub fn cleanup_leftovers(app: &AppHandle) {
                     }
                 }
                 Err(error) => tracing::warn!(%error, "could not list the Sandboxie boxes"),
+            }
+            let previous = previous_filter(&root);
+            if let (true, Some(probe)) = (previous.is_file(), probe) {
+                let restored = quiet_command(probe)
+                    .args(["restore-filter", "--sandboxie"])
+                    .arg(sandboxie.root())
+                    .arg("--previous")
+                    .arg(&previous)
+                    .status();
+                tracing::info!(?restored, "network filter of an interrupted test put back");
             }
         }
         gd_sandbox::control::cleanup_box_folders(&root, None);

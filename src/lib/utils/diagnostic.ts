@@ -1,4 +1,4 @@
-import type { DiagnosticEvent, DiagnosticSynthesis, StackFrame } from '$lib/api';
+import type { DiagnosticCause, DiagnosticEvent, DiagnosticSynthesis, StackFrame } from '$lib/api';
 
 import type { Translate, TranslateOr } from './activity';
 
@@ -44,6 +44,29 @@ export function describeCode(code: number, t: Translate): string {
 /** `ws2_32!connect`, or the module alone. */
 export function formatFrame(frame: StackFrame): string {
   return frame.function ? `${frame.module}!${frame.function}` : frame.module;
+}
+
+/** `Error: No disc` on one line, from a message box. */
+function shownMessage(message: { title: string; text: string }): string {
+  return [message.title, message.text.replace(/\s+/g, ' ')].filter(Boolean).join(': ');
+}
+
+/** The sentence that says why the game never opened. */
+export function causeSentence(cause: DiagnosticCause, t: Translate): string {
+  switch (cause.kind) {
+    case 'prerequisite':
+      return t(`test.cause.${cause.reason}`, {
+        name: t(`prerequisites.names.${cause.prerequisite}`),
+        installed: cause.installed ?? '',
+        required: cause.required ?? '',
+      });
+    case 'library':
+      return cause.name ? t('test.cause.library', { name: cause.name }) : t('test.cause.unknownLibrary');
+    case 'anti_cheat':
+      return t('test.cause.antiCheat', { name: cause.name });
+    case 'message':
+      return t('test.cause.message', { message: shownMessage(cause) });
+  }
 }
 
 /** The sentence that explains how the game ended, built from the synthesis. */
@@ -121,7 +144,7 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
   if (synthesis.logLine) {
     parts.push(
       synthesis.engine
-        ? t('test.diagnostic.sentence.logLineEngine', { engine: synthesis.engine, line: synthesis.logLine })
+        ? t('test.diagnostic.sentence.logLineEngine', { engine: engineName(synthesis.engine), line: synthesis.logLine })
         : t('test.diagnostic.sentence.logLine', { line: synthesis.logLine }),
     );
   }
@@ -130,11 +153,33 @@ export function synthesisSentence(synthesis: DiagnosticSynthesis, t: Translate, 
     thread !== undefined ||
     service !== undefined ||
     synthesis.network !== 'none' ||
+    synthesis.cause !== undefined ||
     !!synthesis.logLine;
   if (!explained && synthesis.outcome !== 'closed_by_user') {
     parts.push(t('test.diagnostic.sentence.noCause'));
   }
   return parts.join(' ');
+}
+
+/** Names of the engines recognised by the test. */
+const ENGINES: Record<string, string> = {
+  unity: 'Unity',
+  unreal: 'Unreal Engine',
+  godot: 'Godot',
+  gamemaker: 'GameMaker',
+  rpgmaker_mv: 'RPG Maker MV/MZ',
+  rpgmaker_rgss: 'RPG Maker XP/VX/Ace',
+  nwjs: 'NW.js',
+  electron: 'Electron',
+  renpy: "Ren'Py",
+  java: 'Java',
+  dosbox: 'DOSBox',
+  scummvm: 'ScummVM',
+};
+
+/** Name of an engine, or its identifier when it is not known here. */
+export function engineName(id: string): string {
+  return ENGINES[id] ?? id;
 }
 
 /** One line of the timeline. */
@@ -154,8 +199,11 @@ export function eventLabel(event: DiagnosticEvent, t: Translate): string {
     case 'no_window':
     case 'capture':
       return t(`test.diagnostic.events.${event.kind}`, { program });
-    case 'hang_end':
     case 'crash_report':
-      return t(`test.diagnostic.events.${event.kind}`);
+      return t('test.diagnostic.events.crash_report', { program });
+    case 'message':
+      return t('test.diagnostic.events.message', { program, message: event.message ? shownMessage(event.message) : '' });
+    case 'hang_end':
+      return t('test.diagnostic.events.hang_end');
   }
 }

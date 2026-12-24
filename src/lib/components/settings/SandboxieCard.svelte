@@ -28,10 +28,11 @@
   }
 
   async function install() {
+    const done = view?.outdated ? 'updated' : 'installed';
     installing = true;
     try {
       view = await sandboxApi.install();
-      notify('success', t('settings.security.sandboxie.installed'));
+      notify('success', t(`settings.security.sandboxie.${done}`));
     } catch (err) {
       notifyError(err, { durationMs: 0 });
       await load();
@@ -48,6 +49,13 @@
   const status = $derived(view?.status ?? null);
   const busy = $derived(installing || view?.installing === true);
 </script>
+
+{#snippet installButton(action: 'install' | 'update', version: string)}
+  <button class="btn btn-primary" onclick={install} disabled={busy}>
+    {#if busy}<Spinner size={15} class="text-accent-fg" />{:else}<Icon name="shield" size={16} />{/if}
+    {t(`settings.security.sandboxie.${busy ? 'installing' : action}`, { version })}
+  </button>
+{/snippet}
 
 <section class="card space-y-4 p-6">
   <div class="flex items-start justify-between gap-4">
@@ -89,6 +97,12 @@
         {t('settings.security.sandboxie.serviceHelp')}
       </p>
     {/if}
+    {#if view?.outdated && view.bundled}
+      <div class="space-y-3 text-sm">
+        <p class="text-muted">{t('settings.security.sandboxie.updateHelp', { version: view.bundled.version })}</p>
+        {@render installButton('update', view.bundled.version)}
+      </div>
+    {/if}
   {:else}
     <div class="space-y-3 text-sm">
       <p class="flex items-center gap-2 text-warning">
@@ -99,12 +113,7 @@
         <p class="text-muted">
           {t('settings.security.sandboxie.installHelp', { version: view.bundled.version })}
         </p>
-        <button class="btn btn-primary" onclick={install} disabled={busy}>
-          {#if busy}<Spinner size={15} class="text-accent-fg" />{:else}<Icon name="shield" size={16} />{/if}
-          {busy
-            ? t('settings.security.sandboxie.installing')
-            : t('settings.security.sandboxie.install', { version: view.bundled.version })}
-        </button>
+        {@render installButton('install', view.bundled.version)}
       {:else}
         <p class="text-muted">{t('settings.security.sandboxie.bundledMissing')}</p>
       {/if}

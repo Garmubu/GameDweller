@@ -17,6 +17,7 @@ mod installation;
 mod launcher;
 mod locale;
 mod logging;
+mod prerequisites;
 mod protection;
 mod removal;
 mod sandbox;
@@ -102,6 +103,9 @@ pub fn run() {
             commands::library::library_scan_start,
             commands::library::library_scan_report,
             commands::library::library_associate_folder,
+            commands::prerequisites::prerequisites_for_game,
+            commands::prerequisites::prerequisites_progress,
+            commands::prerequisites::prerequisite_install,
             commands::settings::folders_check,
             commands::services::igdb_status,
             commands::services::igdb_test,

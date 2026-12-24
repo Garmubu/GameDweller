@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open as openFile } from '@tauri-apps/plugin-dialog';
 
-  import { type ExeSelection, installApi, type InstallationView, type ProbeFile } from '$lib/api';
+  import { type ExeCandidate, type ExeSelection, installApi, type InstallationView, type ProbeFile } from '$lib/api';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import LoadingState from '$lib/components/LoadingState.svelte';
@@ -41,7 +41,7 @@
     const candidates = files
       .filter((file) => file.path.toLowerCase().endsWith('.exe'))
       .sort((a, b) => b.size - a.size)
-      .map((file) => ({ path: file.path, relative: file.path, size: file.size, hasIcon: null, score: 0 }));
+      .map((file) => ({ path: file.path, relative: file.path, size: file.size, hasIcon: null, score: 0, arguments: null }));
     return { candidates, ambiguous: candidates.length > 1 };
   }
 
@@ -52,12 +52,17 @@
     args = installation?.arguments ?? '';
     try {
       selection = installation ? await installApi.executables(installation.gameId) : testSelection(testFiles ?? []);
-      if (!chosen && selection.candidates.length > 0) {
-        chosen = selection.candidates[0]?.relative ?? null;
-      }
+      const first = selection.candidates[0];
+      if (!chosen && first) choose(first);
     } catch (err) {
       loadError = errorMessage(err);
     }
+  }
+
+  /** Selects a program, with the arguments that an emulator needs. */
+  function choose(candidate: ExeCandidate) {
+    chosen = candidate.relative;
+    if (candidate.arguments && args.trim() === '') args = candidate.arguments;
   }
 
   async function browse() {
@@ -117,7 +122,7 @@
                 chosen === candidate.relative ? 'border-accent bg-accent/10' : 'border-line hover:bg-hover',
               ]}
             >
-              <input type="radio" value={candidate.relative} bind:group={chosen} />
+              <input type="radio" checked={chosen === candidate.relative} onchange={() => choose(candidate)} />
               <span class="min-w-0 flex-1 truncate font-mono text-xs" title={candidate.relative}>
                 {candidate.relative}
               </span>

@@ -1,7 +1,7 @@
 //! Access to the Sandboxie driver through `SbieDll.dll` (loaded from the Sandboxie
 //! folder): processes of a box, Sandboxie messages and the resource access monitor.
 //!
-//! Only used by the elevated collector of the probe, never by the application itself.
+//! Only used by the probe, never by the application itself.
 
 use std::path::Path;
 
@@ -82,6 +82,8 @@ mod imp {
     type GetMessageFn =
         unsafe extern "system" fn(*mut u32, u32, *mut u32, *mut u32, *mut u16, u32) -> u32;
     type MonitorControlFn = unsafe extern "system" fn(*mut u32, *mut u32) -> i32;
+    type QueryDriverFn = unsafe extern "system" fn(u32, *mut c_void, u32) -> i32;
+    type ReloadConfFn = unsafe extern "system" fn(u32, u32) -> i32;
     type MonitorGetExFn = unsafe extern "system" fn(*mut u32, *mut u32, *mut u32, *mut u16) -> i32;
 
     /// Maximum number of processes returned for a box.
@@ -95,6 +97,11 @@ mod imp {
     /// Characters of the buffer of `SbieApi_MonitorGetEx` (`WCHAR [256]`).
     const MONITOR_TEXT_LENGTH: usize = 256;
 
+    /// `SBIE_FEATURE_FLAG_WFP`: the driver filters the connections of the boxes.
+    const FEATURE_FILTER: u32 = 0x0000_0001;
+    /// `SBIE_CONF_FLAG_RECONFIGURE`: the driver applies its own settings too.
+    const RECONFIGURE_DRIVER: u32 = 0x0000_0001;
+
     /// Functions of `SbieDll.dll`.
     pub struct SbieApi {
         module: HMODULE,
@@ -104,6 +111,8 @@ mod imp {
         get_message: Option<GetMessageFn>,
         monitor_control: Option<MonitorControlFn>,
         monitor_get: Option<MonitorGetExFn>,
+        query_driver: Option<QueryDriverFn>,
+        reload_conf: Option<ReloadConfFn>,
     }
 
     fn function(
@@ -137,6 +146,8 @@ mod imp {
             let get_message = function(module, b"SbieApi_GetMessage\0");
             let monitor_control = function(module, b"SbieApi_MonitorControl\0");
             let monitor_get = function(module, b"SbieApi_MonitorGetEx\0");
+            let query_driver = function(module, b"SbieApi_QueryDrvInfo\0");
+            let reload_conf = function(module, b"SbieApi_ReloadConf\0");
             // SAFETY: the exported functions have the signatures declared in
             // Sandboxie's `sbieapi.h`.
             unsafe {
@@ -171,6 +182,16 @@ mod imp {
                             function,
                         )
                     }),
+                    query_driver: query_driver.map(|function| {
+                        std::mem::transmute::<unsafe extern "system" fn() -> isize, QueryDriverFn>(
+                            function,
+                        )
+                    }),
+                    reload_conf: reload_conf.map(|function| {
+                        std::mem::transmute::<unsafe extern "system" fn() -> isize, ReloadConfFn>(
+                            function,
+                        )
+                    }),
                 })
             }
         }
@@ -185,6 +206,37 @@ mod imp {
             }
             let end = buffer.iter().position(|c| *c == 0).unwrap_or(buffer.len());
             Some(String::from_utf16_lossy(&buffer[..end]))
+        }
+
+        /// Whether the driver filters the connections of the boxes.
+        pub fn is_filter_active(&self) -> bool {
+            let Some(query) = self.query_driver else {
+                return false;
+            };
+            let mut features = 0u32;
+            // SAFETY: class 0 writes the feature flags of the driver in a `ULONG`.
+            let status = unsafe {
+                query(
+                    0,
+                    (&raw mut features).cast(),
+                    std::mem::size_of::<u32>() as u32,
+                )
+            };
+            status as u32 == SUCCESS && features & FEATURE_FILTER != 0
+        }
+
+        /// Makes the driver apply the changed settings of the installation (network filter).
+        pub fn apply_global_settings(&self) -> Result<()> {
+            let reload = self.reload_conf.ok_or(SandboxError::FilterUnavailable)?;
+            // SAFETY: no pointer; every session reads the settings.
+            let status = unsafe { reload(u32::MAX, RECONFIGURE_DRIVER) } as u32;
+            if status == SUCCESS {
+                Ok(())
+            } else {
+                Err(SandboxError::Api(format!(
+                    "SbieApi_ReloadConf: status {status:#010x}"
+                )))
+            }
         }
 
         /// Box of a process, if it runs in a sandbox.
@@ -336,6 +388,14 @@ mod imp {
 
         pub fn version(&self) -> Option<String> {
             None
+        }
+
+        pub fn is_filter_active(&self) -> bool {
+            false
+        }
+
+        pub fn apply_global_settings(&self) -> Result<()> {
+            Err(SandboxError::Unsupported)
         }
 
         pub fn process_box(&self, _pid: u32) -> Option<String> {

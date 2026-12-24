@@ -5,7 +5,9 @@ use std::path::{Component, Path, PathBuf};
 use gd_common::text::compact;
 use serde::Serialize;
 
+use crate::emulator;
 use crate::fsops::list_tree;
+use crate::program::is_dos_program;
 
 /// An executable that may start the game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -17,6 +19,8 @@ pub struct ExeCandidate {
     pub size: u64,
     pub has_icon: Option<bool>,
     pub score: i32,
+    /// Arguments that start the game, for the emulator of an old game.
+    pub arguments: Option<String>,
 }
 
 /// Ranked executables of an installation.
@@ -32,10 +36,15 @@ impl ExeSelection {
     pub fn best(&self) -> Option<&ExeCandidate> {
         self.candidates.first()
     }
+
+    /// The program that starts the game, when the user has nothing to choose.
+    pub fn chosen(&self) -> Option<&ExeCandidate> {
+        self.best().filter(|_| !self.ambiguous)
+    }
 }
 
 /// File name parts of programs that never start the game.
-const EXCLUDED_NAME_PARTS: [&str; 22] = [
+const EXCLUDED_NAME_PARTS: [&str; 27] = [
     "crash",
     "redist",
     "vcredist",
@@ -58,6 +67,14 @@ const EXCLUDED_NAME_PARTS: [&str; 22] = [
     "quicksfv",
     "unarc",
     "crashpad",
+    // NW.js and Electron
+    "nwjc",
+    "chromedriver",
+    "elevate",
+    // Godot: the same game with a console
+    ".console",
+    // settings of DOSBox in the GOG games
+    "dosconfig",
 ];
 
 /// File name prefixes of programs that never start the game.
@@ -298,6 +315,38 @@ fn in_separate_folders(candidates: &[ExeCandidate]) -> bool {
     folders.len() > 1
 }
 
+/// Lowest title score of a program that is the Windows version of the game.
+const NAMED_AFTER_GAME: i32 = 45;
+
+/// The programs with the emulator of an old game first, unless a Windows program is named
+/// after the game. The user chooses when nothing tells how the emulator starts it.
+fn started_by_emulator(
+    root: &Path,
+    title: &str,
+    candidates: &[ExeCandidate],
+) -> Option<ExeSelection> {
+    let emulator = emulator::find(root)?;
+    let position = candidates
+        .iter()
+        .position(|candidate| candidate.path == emulator.program)?;
+    let is_named = |candidate: &ExeCandidate| {
+        let stem = candidate.path.file_stem().unwrap_or_default();
+        title_score(title, &stem.to_string_lossy()) >= NAMED_AFTER_GAME
+    };
+    if candidates.iter().any(is_named) {
+        return None;
+    }
+    let mut candidates = candidates.to_vec();
+    let mut first = candidates.remove(position);
+    first.arguments = emulator::arguments(root, title, &emulator);
+    let ambiguous = first.arguments.is_none();
+    candidates.insert(0, first);
+    Some(ExeSelection {
+        candidates,
+        ambiguous,
+    })
+}
+
 /// Ranks the executables of an installation folder.
 pub fn find_executables(root: &Path, title: &str) -> ExeSelection {
     find_executables_with(root, title, has_icon)
@@ -317,7 +366,7 @@ pub fn find_executables_with(
         })
         .filter_map(|(path, size)| {
             let relative = path.strip_prefix(root).ok()?.to_path_buf();
-            if is_excluded(&relative) {
+            if is_excluded(&relative) || is_dos_program(&path) {
                 return None;
             }
             Some(ExeCandidate {
@@ -326,6 +375,7 @@ pub fn find_executables_with(
                 path,
                 size,
                 has_icon: None,
+                arguments: None,
             })
         })
         .collect();
@@ -340,6 +390,9 @@ pub fn find_executables_with(
             .then_with(|| a.relative.len().cmp(&b.relative.len()))
     });
 
+    if let Some(selection) = started_by_emulator(root, title, &candidates) {
+        return selection;
+    }
     let ambiguous = match candidates.as_slice() {
         [] | [_] => false,
         [best, second, ..] => {
@@ -358,6 +411,7 @@ pub fn find_executables_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::tree;
 
     #[test]
     fn excluded_programs() {
@@ -412,17 +466,6 @@ mod tests {
         assert!(size_score(64 * 1024 * 1024) > size_score(1024 * 1024));
         assert_eq!(size_score(1024 * 1024 * 1024 * 10), 21);
         assert!(icon_score(Some(true)) > icon_score(None));
-    }
-
-    fn tree(name: &str, files: &[(&str, usize)]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("gd-exe-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        for (relative, size) in files {
-            let path = dir.join(relative);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, vec![0u8; *size]).unwrap();
-        }
-        dir
     }
 
     #[test]

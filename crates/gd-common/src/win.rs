@@ -44,27 +44,31 @@ mod imp {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
+    use std::time::Duration;
 
-    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, HWND, LPARAM};
+    use windows::Win32::Foundation::{
+        CloseHandle, ERROR_CANCELLED, HANDLE, HWND, LPARAM, WAIT_OBJECT_0, WPARAM,
+    };
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     };
     use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
     use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-        QueryFullProcessImageNameW, TerminateProcess,
+        GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     };
     use windows::Win32::UI::Shell::{
         SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         ShellExecuteExW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
+        EnumChildWindows, EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsHungAppWindow,
+        IsWindowVisible, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETTEXT,
     };
     use windows::core::{BOOL, HRESULT, PCWSTR, PWSTR};
 
-    use super::{ElevationError, Window};
+    use super::{ElevationError, ShownMessage, Window};
 
     /// `SW_SHOWNORMAL`.
     const SHOW_NORMAL: i32 = 1;
@@ -117,6 +121,26 @@ mod imp {
             ));
         }
         Ok(info.hProcess)
+    }
+
+    /// Runs `program` with administrator rights through the UAC prompt and waits for its end.
+    /// Returns its exit code, `None` when it still runs after `timeout`.
+    pub fn run_elevated(
+        program: &Path,
+        parameters: &str,
+        timeout: Duration,
+    ) -> Result<Option<u32>, ElevationError> {
+        let process = start_elevated(program, parameters, None, false).map(OwnedHandle)?;
+        let milliseconds = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: valid process handle.
+        if unsafe { WaitForSingleObject(process.0, milliseconds) } != WAIT_OBJECT_0 {
+            return Ok(None);
+        }
+        let mut code = 0u32;
+        // SAFETY: valid process handle and output pointer.
+        unsafe { GetExitCodeProcess(process.0, &raw mut code) }
+            .map_err(|error| ElevationError::Failed(error.message()))?;
+        Ok(Some(code))
     }
 
     /// A handle of the Windows API, closed when dropped.
@@ -193,7 +217,11 @@ mod imp {
             unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
             // SAFETY: valid window handle.
             let hung = unsafe { IsHungAppWindow(hwnd) }.as_bool();
-            windows.push(Window { pid, hung });
+            windows.push(Window {
+                handle: hwnd.0 as isize,
+                pid,
+                hung,
+            });
         }
         BOOL(1)
     }
@@ -204,6 +232,81 @@ mod imp {
         // SAFETY: the callback only uses the list for the duration of the call.
         let _ = unsafe { EnumWindows(Some(collect_window), LPARAM(&raw mut windows as isize)) };
         windows
+    }
+
+    fn class_name(hwnd: HWND) -> String {
+        let mut buffer = [0u16; 64];
+        // SAFETY: valid buffer; a closed window gives an empty name.
+        let length = unsafe { GetClassNameW(hwnd, &mut buffer) };
+        String::from_utf16_lossy(&buffer[..usize::try_from(length).unwrap_or(0)])
+    }
+
+    /// Text of a window of any program, given up after a short wait when it does not answer.
+    fn window_text(hwnd: HWND) -> String {
+        const TIMEOUT_MS: u32 = 300;
+        let mut buffer = [0u16; 1024];
+        let mut length = 0usize;
+        // SAFETY: Windows copies the text of the other program into the buffer, whose size is
+        // given in characters.
+        unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                WM_GETTEXT,
+                WPARAM(buffer.len()),
+                LPARAM(buffer.as_mut_ptr() as isize),
+                SMTO_ABORTIFHUNG,
+                TIMEOUT_MS,
+                Some(&raw mut length),
+            )
+        };
+        String::from_utf16_lossy(&buffer[..length.min(buffer.len())])
+            .trim()
+            .to_owned()
+    }
+
+    unsafe extern "system" fn collect_child(hwnd: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: `data` is the address of the list passed to EnumChildWindows below, which
+        // outlives the enumeration.
+        let children = unsafe { &mut *(data.0 as *mut Vec<HWND>) };
+        children.push(hwnd);
+        BOOL(1)
+    }
+
+    /// The text of a message box (`MessageBox`): a dialog that only holds texts and buttons.
+    /// `None` for any other window.
+    pub fn message_of(window: &Window) -> Option<ShownMessage> {
+        const DIALOG_CLASS: &str = "#32770";
+        const MAX_BUTTONS: usize = 4;
+        let hwnd = HWND(window.handle as *mut core::ffi::c_void);
+        if class_name(hwnd) != DIALOG_CLASS {
+            return None;
+        }
+        let mut children: Vec<HWND> = Vec::new();
+        // SAFETY: the callback only uses the list for the duration of the call.
+        let _ = unsafe {
+            EnumChildWindows(
+                Some(hwnd),
+                Some(collect_child),
+                LPARAM(&raw mut children as isize),
+            )
+        };
+        let (buttons, others): (Vec<_>, Vec<_>) = children
+            .into_iter()
+            .partition(|child| class_name(*child) == "Button");
+        if !(1..=MAX_BUTTONS).contains(&buttons.len())
+            || others.iter().any(|child| class_name(*child) != "Static")
+        {
+            return None;
+        }
+        let texts: Vec<String> = others
+            .into_iter()
+            .map(window_text)
+            .filter(|text| !text.is_empty())
+            .collect();
+        Some(ShownMessage {
+            title: window_text(hwnd),
+            text: texts.join("\n"),
+        })
     }
 
     /// Difference between the local time and UTC, in milliseconds (positive east of
@@ -226,9 +329,18 @@ mod imp {
     }
 }
 
+/// Text of a message box shown by a program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownMessage {
+    pub title: String,
+    pub text: String,
+}
+
 /// A visible top-level window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
+    /// Handle given by Windows.
+    pub handle: isize,
     /// Process that owns the window.
     pub pid: u32,
     /// Windows considers the window hung: it has not processed messages for 5 seconds.
@@ -237,15 +349,28 @@ pub struct Window {
 
 #[cfg(windows)]
 pub use imp::{
-    OwnedHandle, local_offset_ms, process_image, processes, start_elevated, terminate_process,
-    visible_windows, wide,
+    OwnedHandle, local_offset_ms, message_of, process_image, processes, run_elevated,
+    start_elevated, terminate_process, visible_windows, wide,
 };
 
-/// Stubs for the other systems, where no process or window is ever found and the local
-/// time is UTC.
+/// Stubs for the other systems, where no process or window is ever found, no program is
+/// started and the local time is UTC.
 #[cfg(not(windows))]
 mod stub {
-    use super::Window;
+    use std::path::Path;
+    use std::time::Duration;
+
+    use super::{ElevationError, Window};
+
+    pub fn run_elevated(
+        _program: &Path,
+        _parameters: &str,
+        _timeout: Duration,
+    ) -> Result<Option<u32>, ElevationError> {
+        Err(ElevationError::Failed(
+            "only available on Windows".to_owned(),
+        ))
+    }
 
     pub fn process_image(_pid: u32) -> Option<String> {
         None
@@ -269,7 +394,9 @@ mod stub {
 }
 
 #[cfg(not(windows))]
-pub use stub::{local_offset_ms, process_image, processes, terminate_process, visible_windows};
+pub use stub::{
+    local_offset_ms, process_image, processes, run_elevated, terminate_process, visible_windows,
+};
 
 /// Whether `path` is inside `folder`, as seen from the host or from inside a Sandboxie box
 /// (`…\drive\D\Games\X` for `D:\Games\X`). Case and `\\?\` prefixes are ignored.

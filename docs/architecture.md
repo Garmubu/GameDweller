@@ -181,7 +181,10 @@ by its name only (game data formats such as `.pk3` are ZIP files). When an archi
 nothing to install, the next way is tried (3 at most per level). Wrapping folders, which
 hold one subfolder and only links or notes of a download site, are skipped (4 levels at
 most) and their files are not copied; the folder kept must hold a program within 2
-levels or the marker of a known engine (Unity, Unreal, Mono). The game is launched in a Job object to follow its process tree and
+levels or the marker of a known engine (Unity, Unreal, Mono). The main executable never is a DOS program (`executables::is_dos_program`): a game delivered with
+DOSBox or ScummVM starts through this emulator (`emulator.rs`), with the arguments of the GOG
+shortcut, of its configuration files, or of its own program. `engine.rs` names the engine of a
+folder by its files, for the report of a test. The game is launched in a Job object to follow its process tree and
 count the play time.
 
 **Updates of an installed game** (`src-tauri/src/installation.rs`, `backups.rs`,

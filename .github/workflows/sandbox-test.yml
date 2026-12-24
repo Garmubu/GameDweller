@@ -7,7 +7,9 @@ name: Isolated test end to end
 # (outcome "hung" with a summarised capture), one that crashes at startup, one that runs
 # normally, updates applied over a game installed on the runner (whose real folder must stay
 # identical), and a game that queries the Bluetooth service at startup like a Unity game, with
-# the box of GameDweller and without its template OpenBluetooth.
+# the box of GameDweller and without its template OpenBluetooth. The network filter used by the
+# compatible mode must let nothing out, stop the box when it is turned off, and let a game like
+# those of RPG Maker MV run. A component of Windows that keeps a game from starting is named.
 
 on:
   workflow_dispatch:
@@ -36,7 +38,7 @@ jobs:
   e2e:
     name: Test of a program imitating malware
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -102,6 +104,63 @@ jobs:
         shell: pwsh
         run: |
           ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe --scenario update-malware
+
+      - name: Test a program imitating malware with the network filter
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/fake_malware.exe --scenario malware-filter
+
+      - name: Test that nothing reaches the Internet with the network filter
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario network
+
+      - name: Test the box when the network filter is turned off
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario network-lost
+
+      - name: Test a game that needs a missing DirectX library
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/directx_game.exe --scenario directx
+
+      - name: Test a game that only shows a message
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe target/debug/examples/window_game.exe --scenario message
+
+      # The version of NW.js delivered by RPG Maker MV 1.6, with a small application laid out
+      # like its games.
+      - name: Prepare a game like those of RPG Maker MV
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = "$env:RUNNER_TEMP\nwjs.zip"
+          Invoke-WebRequest -UseBasicParsing https://dl.nwjs.io/v0.29.0/nwjs-v0.29.0-win-x64.zip -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP\nwjs"
+          $game = "$env:RUNNER_TEMP\nwjs\nwjs-v0.29.0-win-x64"
+          Copy-Item crates/gd-probe/examples/nwjs/* $game -Recurse
+          Rename-Item "$game\nw.exe" Game.exe
+          "NWJS_GAME=$game" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Test this game with the strict blocking of the network
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe $env:NWJS_GAME --scenario nwjs-strict
+
+      - name: Test this game with the network filter
+        if: ${{ !cancelled() && !inputs.baseline }}
+        shell: pwsh
+        run: |
+          ./target/debug/examples/e2e.exe $env:SANDBOXIE_SETUP scripts/sandboxie.json target/debug/gd-probe.exe $env:NWJS_GAME --scenario nwjs-filter
 
       - name: Start the Bluetooth service of the runner
         if: ${{ !cancelled() && !inputs.baseline }}

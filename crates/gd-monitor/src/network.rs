@@ -62,6 +62,10 @@ const REDISTRIBUTABLES: [&str; 13] = [
     "xnafx",
 ];
 
+/// Address to which the programs based on Chromium open a socket, without sending anything, to
+/// know whether IPv6 works: it says nothing about the game.
+const CONNECTIVITY_CHECK: &str = "2001:4860:4860::8888";
+
 /// Distinct destinations within [`BURST_WINDOW_MS`] above which the activity is reported.
 const BURST_DESTINATIONS: usize = 20;
 const BURST_WINDOW_MS: i64 = 60_000;
@@ -389,9 +393,14 @@ pub fn analyze_network(input: &NetworkInput<'_>) -> NetworkAnalysis {
                 address,
                 port,
             } => {
+                let path = programs.by_pid.get(pid).cloned().unwrap_or_default();
+                // the check made by the probe before the installation
+                if crate::report::is_helper(&path) || address == CONNECTIVITY_CHECK {
+                    continue;
+                }
                 let resolved_before = first_dns.get(pid).is_some_and(|first| first <= time);
                 record(Seen {
-                    path: programs.by_pid.get(pid).cloned().unwrap_or_default(),
+                    path,
                     parent: programs.parent(*pid),
                     kind: NetworkKind::Connection,
                     target: address.clone(),
