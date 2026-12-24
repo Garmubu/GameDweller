@@ -11,8 +11,9 @@ use std::time::Duration;
 use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::games::{self, GameStatus};
-use gd_core::installations::{self, NewInstallation};
+use gd_core::installations::{self, NewInstallation, VersionSource};
 use gd_core::time::now_ms;
+use gd_core::version::GameVersion;
 use gd_indexers::release_name::parse_release_name;
 use gd_metadata::{GameSource, GameSummary, MetadataLanguage};
 use serde::Serialize;
@@ -391,10 +392,14 @@ pub async fn link_folder(
     }
     let root = folder.to_path_buf();
     let title = game.title.clone();
-    let selection =
-        tauri::async_runtime::spawn_blocking(move || gd_install::find_executables(&root, &title))
-            .await
-            .unwrap_or_default();
+    let (selection, version) = tauri::async_runtime::spawn_blocking(move || {
+        (
+            gd_install::find_executables(&root, &title),
+            gd_install::gog::installed_version(&root),
+        )
+    })
+    .await
+    .unwrap_or_default();
     let executable = if selection.ambiguous {
         None
     } else {
@@ -408,6 +413,12 @@ pub async fn link_folder(
             path: folder.display().to_string(),
             executable,
             installer_kind: None,
+            title: folder
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            version: GameVersion::new(version, None),
+            version_source: Some(VersionSource::Gog),
             found_by_scan: true,
         },
     )

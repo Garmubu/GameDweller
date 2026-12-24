@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Installed version of a game, on its page: read in the name of the installed release, or in the
+  registry for a GOG installation found in the games folder. It can be corrected with "Edit".
+
 ### Fixed
 
 - A game already installed stays "Installed" while an update or another release of it is

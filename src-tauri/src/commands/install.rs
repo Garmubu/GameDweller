@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use gd_core::components::{self, Component};
 use gd_core::games;
-use gd_core::installations::{self, Installation};
+use gd_core::installations::{self, Installation, VersionSource};
+use gd_core::version::GameVersion;
 use gd_install::{ExeSelection, InstallMode};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -24,6 +26,8 @@ pub struct InstallationView {
     pub executable_exists: bool,
     pub folder_exists: bool,
     pub running: bool,
+    /// The base game, then the updates and DLC applied over it.
+    pub components: Vec<Component>,
 }
 
 #[tauri::command]
@@ -71,6 +75,7 @@ pub async fn installation_get(
         executable_path: executable.map(|path| path.display().to_string()),
         folder_exists: Path::new(&installation.path).is_dir(),
         running: state.running.list().contains(&game_id),
+        components: components::list(&state.db, game_id).await?,
         installation,
     }))
 }
@@ -119,6 +124,30 @@ pub async fn installation_set_executable(
     let updated =
         installations::set_executable(&state.db, game_id, &executable, arguments.as_deref())
             .await?;
+    let _ = app.emit(events::LIBRARY_CHANGED, game_id);
+    Ok(updated)
+}
+
+/// Changes the installed version of a game; nothing written means that it is not known.
+#[tauri::command]
+pub async fn installation_set_version(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: i64,
+    version: String,
+) -> CommandResult<Installation> {
+    let version = if version.trim().is_empty() {
+        GameVersion::default()
+    } else {
+        GameVersion::from_input(&version).ok_or_else(|| {
+            CommandError::new(
+                "install.invalid_version",
+                "Write the version like 1.2.3, Build 12345 or 20231205.",
+            )
+        })?
+    };
+    let updated =
+        installations::set_version(&state.db, game_id, &version, VersionSource::User).await?;
     let _ = app.emit(events::LIBRARY_CHANGED, game_id);
     Ok(updated)
 }

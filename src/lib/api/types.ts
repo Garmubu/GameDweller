@@ -843,6 +843,25 @@ export interface Installation {
   installedAt: number;
   playtimeSeconds: number;
   lastPlayedAt: number | null;
+  /** Installed version; both are null when it is not known. */
+  version: string | null;
+  build: string | null;
+  /** Name of the release, GOG installation, or typed by the user. */
+  versionSource: 'release' | 'gog' | 'user' | null;
+}
+
+export type ComponentKind = 'base' | 'update' | 'dlc';
+
+/** A content installed for a game. */
+export interface InstalledComponent {
+  id: number;
+  kind: ComponentKind;
+  title: string;
+  version: string | null;
+  build: string | null;
+  dlcAppid: number | null;
+  downloadId: number | null;
+  installedAt: number;
 }
 
 export interface InstallationView extends Installation {
@@ -850,6 +869,8 @@ export interface InstallationView extends Installation {
   executableExists: boolean;
   folderExists: boolean;
   running: boolean;
+  /** The base game, then the updates and DLC applied over it. */
+  components: InstalledComponent[];
 }
 
 /** Folder of an installed game, before it is deleted. */

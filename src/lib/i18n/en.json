@@ -51,7 +51,8 @@
       "already_running": "This game is already being installed.",
       "not_installed": "This game is not installed.",
       "invalid_executable": "This file is not a program.",
-      "no_space": "Not enough disk space (available / needed + to keep, in MB: {detail}). Free some space or lower the space to keep in Settings › Games."
+      "no_space": "Not enough disk space (available / needed + to keep, in MB: {detail}). Free some space or lower the space to keep in Settings › Games.",
+      "invalid_version": "Version not recognised. Write it like 1.2.3, Build 12345 or 20231205."
     },
     "launch": {
       "already_running": "This game is already running.",
@@ -799,7 +800,22 @@
     "forgetMessage": "GameDweller will no longer follow this installation. The files in {path} are not deleted.",
     "forgotten": "Installation forgotten.",
     "moreActions": "More actions",
-    "forgetHint": "If you deleted the folder yourself: GameDweller stops following this installation."
+    "forgetHint": "If you deleted the folder yourself: GameDweller stops following this installation.",
+    "version": "Version",
+    "versionUnknown": "Unknown version",
+    "versionTitle": "Installed version",
+    "versionHelp": "For example 1.2.3, Build 12345 or 20231205. Leave it empty if you do not know it: updates are then not searched.",
+    "versionSource": {
+      "release": "from the release name",
+      "gog": "from the GOG installation",
+      "user": "entered by you"
+    },
+    "contents": "Installed content",
+    "componentKind": {
+      "base": "Game",
+      "update": "Update",
+      "dlc": "DLC"
+    }
   },
   "installerKind": {
     "inno_setup": "Inno Setup installer",

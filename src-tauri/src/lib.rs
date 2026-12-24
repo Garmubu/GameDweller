@@ -144,6 +144,7 @@ pub fn run() {
             commands::install::installation_get,
             commands::install::installation_executables,
             commands::install::installation_set_executable,
+            commands::install::installation_set_version,
             commands::install::installation_open_folder,
             commands::install::installation_forget,
             commands::install::installation_uninstall_preview,

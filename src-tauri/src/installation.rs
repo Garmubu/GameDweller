@@ -10,9 +10,11 @@ use gd_common::sync::lock;
 use gd_core::activity::{self, ActivityKind, ActivityLevel, NewActivity};
 use gd_core::downloads::{self, Download};
 use gd_core::games::{self, GameStatus};
-use gd_core::installations::{self, NewInstallation};
+use gd_core::installations::{self, NewInstallation, VersionSource};
+use gd_core::releases;
 use gd_core::security_reports::{self, KIND_SANDBOX, KIND_STATIC, VERDICT_RUNNING};
 use gd_core::settings::AfterInstall;
+use gd_core::version::GameVersion;
 use gd_install::{InstallError, InstallMode, InstallRequest, InstallerKind, Observer, Progress};
 use serde::Serialize;
 use serde_json::json;
@@ -424,6 +426,8 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
             } else {
                 outcome.executables.best().map(|exe| exe.relative.clone())
             };
+            let (version, source) =
+                installed_version(&state, download.release_id, &request.target).await;
             let saved = installations::save(
                 &state.db,
                 &NewInstallation {
@@ -432,6 +436,9 @@ async fn run(app: &AppHandle, job: Arc<InstallJob>, download: Download, request:
                     path: request.target.display().to_string(),
                     executable: best.clone(),
                     installer_kind: Some(outcome.kinds_label()),
+                    title: download.release_title.clone(),
+                    version,
+                    version_source: Some(source),
                     found_by_scan: false,
                 },
             )
@@ -548,6 +555,28 @@ async fn failure(
         message: Some(message.to_owned()),
         needs_executable: false,
     }
+}
+
+/// Version of a release just installed: the one of its name, or the one its GOG installer
+/// wrote.
+async fn installed_version(
+    state: &AppState,
+    release_id: i64,
+    target: &Path,
+) -> (GameVersion, VersionSource) {
+    let named = releases::get(&state.db, release_id)
+        .await
+        .map(|release| release.game_version())
+        .unwrap_or_default();
+    if named.is_known() {
+        return (named, VersionSource::Release);
+    }
+    let folder = target.to_path_buf();
+    let version =
+        tauri::async_runtime::spawn_blocking(move || gd_install::gog::installed_version(&folder))
+            .await
+            .unwrap_or_default();
+    (GameVersion::new(version, None), VersionSource::Gog)
 }
 
 fn remove_empty(folder: Option<&Path>) {

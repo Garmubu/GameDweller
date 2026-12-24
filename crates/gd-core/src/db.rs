@@ -86,9 +86,11 @@ mod tests {
                 "cross_seeds",
                 "download_clients",
                 "downloads",
+                "game_updates",
                 "games",
                 "indexers",
                 "installations",
+                "installed_components",
                 "metadata_cache",
                 "protected_releases",
                 "releases",
@@ -119,6 +121,54 @@ mod tests {
         }
         drop(connection);
         Database { pool }
+    }
+
+    #[tokio::test]
+    async fn upgrade_from_version_0_4_reads_the_installed_versions() {
+        use crate::components::{self, ComponentKind};
+        use crate::games::{self, GameStatus};
+        use crate::installations::{self, VersionSource};
+
+        let db = database_at_version(11).await;
+        for statement in [
+            "INSERT INTO games (id, title, slug, status, status_detail, added_at, updated_at) \
+             VALUES (1, 'Hades', 'hades', 'to_analyze', 'x', 0, 0), \
+             (2, 'Braid', 'braid', 'installed', NULL, 0, 0), \
+             (3, 'Celeste', 'celeste', 'downloading', NULL, 0, 0)",
+            "INSERT INTO releases (id, game_id, guid, title, version, parsed, release_type, \
+             created_at) VALUES (1, 1, 'g1', 'Hades.v1.2.Build.123-GRP', '1.2', \
+             '{\"build\":\"123\"}', 'full', 0)",
+            "INSERT INTO downloads (id, release_id, game_id, state, created_at, updated_at) \
+             VALUES (1, 1, 1, 'completed', 0, 0)",
+            "INSERT INTO installations (game_id, download_id, path, installed_at) \
+             VALUES (1, 1, 'D:/Hades', 5), (2, NULL, 'D:/Braid', 6)",
+        ] {
+            sqlx::query(statement).execute(db.pool()).await.unwrap();
+        }
+
+        MIGRATOR.run(db.pool()).await.unwrap();
+
+        // The version of the download, when it is still there.
+        let hades = installations::get_for_game(&db, 1).await.unwrap().unwrap();
+        assert_eq!(hades.version.as_deref(), Some("1.2"));
+        assert_eq!(hades.build.as_deref(), Some("123"));
+        assert_eq!(hades.version_source, Some(VersionSource::Release));
+        let contents = components::list(&db, 1).await.unwrap();
+        assert_eq!(contents.len(), 1);
+        assert_eq!(contents[0].kind, ComponentKind::Base);
+        assert_eq!(contents[0].title, "Hades.v1.2.Build.123-GRP");
+        assert_eq!(contents[0].download_id, Some(1));
+        assert_eq!(contents[0].installed_at, 5);
+        // Otherwise the version is not known.
+        let braid = installations::get_for_game(&db, 2).await.unwrap().unwrap();
+        assert!(!braid.game_version().is_known());
+        assert_eq!(braid.version_source, None);
+        let contents = components::list(&db, 2).await.unwrap();
+        assert_eq!(contents[0].title, "Braid");
+        // An installed game is shown as installed again.
+        let status = async |id| games::get(&db, id).await.unwrap().status;
+        assert_eq!(status(1).await, GameStatus::Installed);
+        assert_eq!(status(3).await, GameStatus::Downloading);
     }
 
     #[tokio::test]

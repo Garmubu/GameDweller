@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::time::now_ms;
+use crate::version::GameVersion;
 
 /// A release proposed by an indexer for a game.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -41,6 +42,14 @@ pub struct Release {
     /// `probable` or `confirmed` for a password-protected archive.
     pub protection: Option<String>,
     pub created_at: i64,
+}
+
+impl Release {
+    /// Version and build read in the name of the release.
+    pub fn game_version(&self) -> GameVersion {
+        let build = self.parsed.get("build").and_then(Value::as_str);
+        GameVersion::new(self.version.clone(), build.map(str::to_owned))
+    }
 }
 
 #[derive(sqlx::FromRow)]
