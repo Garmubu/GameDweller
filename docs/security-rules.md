@@ -308,6 +308,13 @@ processes.
 | `driver_file` | high | box content | Driver dropped in the drivers folder |
 | `appdata_executable` | medium | box content | Program or script dropped in AppData or ProgramData |
 
+Known false alert: a "portable" Electron game (a single `.exe` made by electron-builder) unpacks
+itself in the temporary folder and starts from there. Measured on 24 December 2026 with
+electron-builder 25.1.8 and Electron 33.2.1: `temp_executable` and `network_temp_program` with the
+strict blocking (Suspicious), and also `network_then_execute` with the network filter (Malicious).
+The rules are kept as they are: malware does the same. Such a program also looks like an NSIS
+installer, so it is started as one and its installation does not end.
+
 ### Network
 
 Internet access is blocked in the box: no connection made during a test reaches its
