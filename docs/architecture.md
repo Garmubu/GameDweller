@@ -75,10 +75,17 @@ a row is paused (5 minutes, then up to 24 hours); a successful test ends the pau
 top sellers, coming soon; no promotions) and the search from `storesearch`. Only games are
 shown: the kind of each application is read from `IStoreBrowseService/GetItems` (one request
 for up to 50 applications, the same `type` as `appdetails`), cached 30 days in
-`metadata_cache` (`steam:type:<appid>`). Known Valve hardware listed in
+`metadata_cache` (`steam:app:<appid>`). Known Valve hardware listed in
 `crates/gd-metadata/data/not-games.txt` is always excluded (the Steam Deck deposit is sold as
 a "game"), and names are checked ("Steam Deck", "Soundtrack", "OST"…) when the store gives no
 kind. The details of a product that is not a game say so and cannot be added to the library.
+
+The games whose main content is sexual are left out unless `show_sexual_content` is set. The same
+`GetItems` answer tells them (`app_types::is_sexual`): the content descriptors "Adult Only Sexual
+Content" and "Frequent Nudity or Sexual Content", or the tag "Hentai" among the first fifteen, since
+many games that carry it declare nothing. IGDB gives the theme "Erotic". The filter comes after the
+cache, so the setting applies at once. The scan of the games folder ignores it: these games are
+already on the disk.
 
 The search by publisher or studio needs exact names: the store search (`search/results`, as JSON)
 is asked for what was typed, `GetItems` gives the publishers and developers of the games found

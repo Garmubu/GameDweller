@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use gd_core::Database;
 use gd_core::secrets::MemoryStore;
-use gd_metadata::{MetadataLanguage, MetadataService};
+use gd_metadata::{MetadataLanguage, MetadataService, SexualContent};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,11 +19,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for name in std::env::args().skip(1) {
         let started = Instant::now();
         let found = service
-            .search_company(&name, MetadataLanguage::French)
+            .search_company(&name, MetadataLanguage::French, SexualContent::Hidden)
             .await?;
         println!(
-            "== {name}: {} games of {:?} in {:?} (Steam: {:?})",
+            "== {name}: {} games ({} hidden) of {:?} in {:?} (Steam: {:?})",
             found.items.len(),
+            found.hidden,
             found.companies,
             started.elapsed(),
             found.steam

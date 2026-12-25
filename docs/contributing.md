@@ -23,9 +23,10 @@ quality rules every change follows.
 ## Quality rules
 
 - `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `pnpm check`, `pnpm lint`,
-  `pnpm test` and `python scripts/sync_agent_docs.py --check` must pass. The CI runs them on
-  `windows-latest` for each pull request to `main` (not on the pushes of a branch without a
-  pull request), so run them before opening it.
+  `pnpm test`, `python scripts/sync_agent_docs.py --check` and
+  `python scripts/build_site.py _site` must pass. The CI runs them on `windows-latest` for
+  each pull request to `main` (not on the pushes of a branch without a pull request), so run
+  them before opening it.
 - No dead code and no duplication: remove what is no longer used, and make a shared
   function or component of code needed in several places (see `crates/gd-common`,
   `src/lib/utils`, `src/lib/components`).

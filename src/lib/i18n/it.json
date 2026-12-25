@@ -363,7 +363,9 @@
     "companyPlaceholder": "Cerca un editore o uno studio: Activision, FromSoftware…",
     "companyGames": "{count, plural, one {# gioco} other {# giochi}}",
     "noCompany": "Nessun editore o studio trovato per «{query}»",
-    "noCompanyHint": "Prova con il nome completo, come scritto sullo Steam Store."
+    "noCompanyHint": "Prova con il nome completo, come scritto sullo Steam Store.",
+    "hidden": "{count, plural, one {# gioco a contenuto sessuale è nascosto.} other {# giochi a contenuto sessuale sono nascosti.}}",
+    "hiddenHint": "Puoi mostrarli in Impostazioni › Giochi."
   },
   "library": {
     "title": "Libreria",
@@ -1290,7 +1292,9 @@
       "untested": "Non provato",
       "update": "Aggiornamento"
     },
-    "foundByScanHint": "Questo gioco è stato trovato nella cartella dei giochi: GameDweller non l'ha né scaricato né provato."
+    "foundByScanHint": "Questo gioco è stato trovato nella cartella dei giochi: GameDweller non l'ha né scaricato né provato.",
+    "sexualContent": "Mostra i giochi a contenuto sessuale",
+    "sexualContentHelp": "Se non è spuntato, questi giochi sono nascosti in Scopri: ricerche, editori, novità e giochi in arrivo. La tua libreria non cambia."
   },
   "setup": {
     "stepOf": "Passo {n} / {total}",

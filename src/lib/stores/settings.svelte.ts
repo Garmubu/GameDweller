@@ -20,6 +20,7 @@ const defaults: AppSettings = {
   hideProtectedReleases: false,
   crossSeed: { enabled: false, indexers: [], backfill: false },
   checkGameUpdates: true,
+  showSexualContent: false,
 };
 
 export const appState = $state<{

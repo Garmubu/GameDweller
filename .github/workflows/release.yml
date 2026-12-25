@@ -122,3 +122,16 @@ jobs:
           gh release download "v${VERSION}" --pattern latest.json --dir updater --clobber
           python scripts/updater_json.py updater/latest.json
           gh release upload "v${VERSION}" updater/latest.json --clobber
+
+  # Started on main: a release branch may not publish to the github-pages environment.
+  site:
+    name: Update the page of the project
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Site workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

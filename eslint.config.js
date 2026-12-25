@@ -9,6 +9,7 @@ export default ts.config(
   {
     ignores: [
       'build/',
+      '_site/',
       '.svelte-kit/',
       'node_modules/',
       'src-tauri/',

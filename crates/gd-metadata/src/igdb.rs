@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gd_common::time::now_secs;
 use gd_core::games::{GameImages, Screenshot};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -25,13 +25,15 @@ const IMAGE_URL: &str = "https://images.igdb.com/igdb/image/upload";
 const PLATFORM_WINDOWS: i64 = 6;
 /// IGDB game types that are games by themselves: neither DLC, bundles, mods nor updates.
 const FULL_GAMES: &str = "0,4,6,8,9,10,11,12";
+/// Theme of the games about sexual content.
+const EROTIC_THEME: &str = "erotic";
 /// Results that IGDB gives at most for a request.
 const MAX_RESULTS: usize = 500;
 /// IGDB external game source id of Steam.
 const EXTERNAL_STEAM: i64 = 1;
 
 const FIELDS: &str = "name,slug,summary,first_release_date,genres.name,cover.image_id,\
-     screenshots.image_id,artworks.image_id,external_games.uid,external_games.category,\
+     themes.slug,screenshots.image_id,artworks.image_id,external_games.uid,external_games.category,\
      external_games.external_game_source";
 
 /// Application credentials created by the user on the Twitch developer console.
@@ -54,10 +56,12 @@ pub struct IgdbClient {
 }
 
 /// An IGDB game, with the Steam application id when IGDB knows it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IgdbGame {
     pub details: GameDetails,
     pub steam_appid: Option<i64>,
+    /// Sexual content is what the game is about.
+    pub sexual: bool,
 }
 
 impl IgdbClient {
@@ -248,6 +252,8 @@ pub(crate) struct RawGame {
     #[serde(default)]
     genres: Vec<RawNamed>,
     #[serde(default)]
+    themes: Vec<RawTheme>,
+    #[serde(default)]
     cover: Option<RawImage>,
     #[serde(default)]
     screenshots: Vec<RawImage>,
@@ -266,6 +272,12 @@ struct RawCompany {
 #[derive(Debug, Deserialize)]
 struct RawNamed {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTheme {
+    #[serde(default)]
+    slug: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -305,6 +317,7 @@ fn convert(raw: RawGame) -> IgdbGame {
     let is_game = !crate::app_types::is_non_game_name(&title);
     IgdbGame {
         steam_appid,
+        sexual: raw.themes.iter().any(|theme| theme.slug == EROTIC_THEME),
         details: GameDetails {
             source: GameSource::Igdb,
             source_id: raw.id,
@@ -379,7 +392,7 @@ mod tests {
                 "screenshots": [{ "id": 2, "image_id": "sc1" }],
                 "external_games": [{ "id": 3, "uid": "620", "external_game_source": 1 }]
             },
-            { "id": 9, "name": "Minimal" }
+            { "id": 9, "name": "Minimal", "themes": [{ "id": 1, "slug": "action" }, { "id": 42, "slug": "erotic" }] }
         ]))
         .unwrap();
         let games: Vec<IgdbGame> = raw.into_iter().map(convert).collect();
@@ -394,6 +407,8 @@ mod tests {
             Some("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg")
         );
         assert_eq!(games[0].details.genres, ["Adventure"]);
+        assert!(!games[0].sexual);
+        assert!(games[1].sexual);
         assert_eq!(games[1].steam_appid, None);
         assert_eq!(games[1].details.images.cover, None);
         assert_eq!(games[1].summary().source, GameSource::Igdb);

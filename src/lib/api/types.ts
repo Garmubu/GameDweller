@@ -24,6 +24,8 @@ export interface AppSettings {
   crossSeed: CrossSeedSettings;
   /** Search the updates of the installed games. */
   checkGameUpdates: boolean;
+  /** List the games with sexual content in Discover. */
+  showSexualContent: boolean;
 }
 
 /** Sharing the downloads on other trackers. */
@@ -231,6 +233,8 @@ export interface SearchResponse {
   steam: SourceState;
   igdb: SourceState;
   stale: boolean;
+  /** Games left out because of their sexual content. */
+  hidden: number;
 }
 
 export interface DlcInfo {
@@ -1383,7 +1387,7 @@ export interface SandboxReportDetails {
   gameChanges?: GameChanges | null;
   /** Absent from the reports written before version 0.2.5. */
   diagnostic?: Diagnostic | null;
-  /** The three following fields are absent before version 0.6.0. */
+  /** The three following fields are absent before version 0.5.1. */
   networkMode?: NetworkMode;
   /** The blocking of the network may have kept the game from running. */
   networkSuspected?: boolean;

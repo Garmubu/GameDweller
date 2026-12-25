@@ -162,6 +162,8 @@ pub struct AppSettings {
     pub cross_seed: CrossSeedSettings,
     /// Search the updates of the installed games, once a week for each.
     pub check_game_updates: bool,
+    /// List the games with sexual content in Discover.
+    pub show_sexual_content: bool,
 }
 
 impl Default for AppSettings {
@@ -183,6 +185,7 @@ impl Default for AppSettings {
             hide_protected_releases: false,
             cross_seed: CrossSeedSettings::default(),
             check_game_updates: true,
+            show_sexual_content: false,
         }
     }
 }
@@ -312,6 +315,7 @@ mod tests {
         assert_eq!(settings.language, Language::En);
         assert!(!is_stored(&db, "language").await.unwrap());
         assert!(!settings.allow_install_without_test);
+        assert!(!settings.show_sexual_content);
     }
 
     #[test]

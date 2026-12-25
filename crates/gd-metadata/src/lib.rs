@@ -17,6 +17,7 @@ pub mod service;
 pub mod steam;
 pub mod text;
 
+pub use app_types::SexualContent;
 pub use error::{MetadataError, MetadataResult};
 pub use models::*;
 pub use service::{MAX_DLC, MetadataService};

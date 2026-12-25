@@ -45,7 +45,8 @@ License: GPL-3.0-only.
 | `src/lib/stores/`, `src/lib/utils/` | Shared state (`*.svelte.ts`) and pure helpers (tested with Vitest) |
 | `src/lib/i18n/` | Dictionaries `en.json`, `fr.json`, `es.json`, `it.json`, `de.json` |
 | `docs/` | Architecture, security rules, Sandboxie, releasing, contributing |
-| `scripts/` | Release helpers, Sandboxie pin, this file's synchronisation |
+| `site/` | Page of the project on GitHub Pages: template, style, texts in the five languages, screenshots |
+| `scripts/` | Release helpers, build of the page of the project, Sandboxie pin, this file's synchronisation |
 
 Read `docs/architecture.md` before a change that crosses several crates, and
 `docs/security-rules.md` before touching downloads, analysis, sandbox tests or installation.
@@ -65,6 +66,7 @@ pnpm check                   # svelte-check
 pnpm lint                    # ESLint
 pnpm test                    # Vitest
 python scripts/sync_agent_docs.py --check
+python scripts/build_site.py _site   # page of the project, to open in a browser
 ```
 
 `pnpm build` must run once before the Rust build (Tauri embeds the built interface). The
@@ -165,5 +167,6 @@ compiled: only the CI checks it.
 - The commands of the CI pass.
 - New texts exist in the five dictionaries; new error codes have their translation.
 - Tests cover the new behaviour (parsers, rules and repositories always get a test case).
-- `CHANGELOG.md` and the documentation in `docs/` describe the change when it is visible.
+- `CHANGELOG.md` and the documentation in `docs/` describe the change when it is visible; the page
+  of the project (`site/`) still says the truth.
 - If `AGENTS.md` changed: `python scripts/sync_agent_docs.py`.

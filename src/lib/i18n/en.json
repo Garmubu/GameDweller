@@ -363,7 +363,9 @@
     "companyPlaceholder": "Search a publisher or a studio: Activision, FromSoftware…",
     "companyGames": "{count, plural, one {# game} other {# games}}",
     "noCompany": "No publisher or studio found for “{query}”",
-    "noCompanyHint": "Try the full name, as written on the Steam Store."
+    "noCompanyHint": "Try the full name, as written on the Steam Store.",
+    "hidden": "{count, plural, one {# game with sexual content is hidden.} other {# games with sexual content are hidden.}}",
+    "hiddenHint": "You can show them in Settings › Games."
   },
   "library": {
     "title": "Library",
@@ -1290,7 +1292,9 @@
       "untested": "Not tested",
       "update": "Update"
     },
-    "foundByScanHint": "This game was found in the games folder: GameDweller neither downloaded nor tested it."
+    "foundByScanHint": "This game was found in the games folder: GameDweller neither downloaded nor tested it.",
+    "sexualContent": "Show games with sexual content",
+    "sexualContentHelp": "When unticked, these games are hidden in Discover: searches, publishers, new releases and games to come. Your library does not change."
   },
   "setup": {
     "stepOf": "Step {n} / {total}",

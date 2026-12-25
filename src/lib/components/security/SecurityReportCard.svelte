@@ -97,7 +97,7 @@
       <VerdictBadge verdict={report.verdict} kind={report.kind} />
       {#if report.mode === 'unlocked'}<span class="chip" title={t('protection.unlockedHelp')}>{t('protection.unlocked')}</span>{/if}
       <span class="text-xs text-subtle">
-        {formatDateTime(report.startedAt, getLocale())}{#if duration} · {duration}{/if}
+        {formatDateTime(report.startedAt, getLocale())}{duration ? ` · ${duration}` : ''}
       </span>
     </div>
     <div class="flex items-center gap-2">
