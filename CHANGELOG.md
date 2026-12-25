@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
 ### Added
 
 - Search by publisher or studio in Discover: the "Publisher" button beside the search bar lists all
@@ -497,7 +499,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Garmubu/GameDweller/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Garmubu/GameDweller/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Garmubu/GameDweller/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Garmubu/GameDweller/compare/v0.3.0...v0.3.1

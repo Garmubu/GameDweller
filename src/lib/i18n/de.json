@@ -363,7 +363,7 @@
     "companyPlaceholder": "Publisher oder Studio suchen: Activision, FromSoftware…",
     "companyGames": "{count, plural, one {# Spiel} other {# Spiele}}",
     "noCompany": "Kein Publisher oder Studio für „{query}“ gefunden",
-    "noCompanyHint": "Versuchen Sie den vollständigen Namen, wie er im Steam Store steht."
+    "noCompanyHint": "Versuche es mit dem vollständigen Namen, wie er im Steam Store steht."
   },
   "library": {
     "title": "Bibliothek",
@@ -490,7 +490,7 @@
     "title": "Indexer",
     "add": "Indexer hinzufügen",
     "empty": "Kein Indexer",
-    "emptyHint": "Fügen Sie mindestens eine Seite hinzu. Die Liste der Seiten stammt aus dem Prowlarr-Projekt und wird automatisch aktualisiert.",
+    "emptyHint": "Füge mindestens eine Seite hinzu. Die Liste der Seiten stammt aus dem Prowlarr-Projekt und wird automatisch aktualisiert.",
     "trusted": "Vertrauenswürdig",
     "noKey": "kein API-Schlüssel",
     "testOk": "Verbunden ({server}).",
@@ -522,7 +522,7 @@
     "reachable": "Seite erreichbar",
     "failed": "Fehlgeschlagen",
     "priority": "Priorität {n}",
-    "torznabIntro": "Torznab ist das Standardprotokoll von Jackett und Prowlarr: Wenn Sie dort bereits eine Seite eingerichtet haben, kann GameDweller sie darüber abfragen."
+    "torznabIntro": "Torznab ist das Standardprotokoll von Jackett und Prowlarr: Wenn du dort bereits eine Seite eingerichtet hast, kann GameDweller sie darüber abfragen."
   },
   "client": {
     "description": "Die Software, die die Torrents herunterlädt. GameDweller steuert sie über ihre Weboberfläche.",
@@ -532,7 +532,7 @@
       "transmission": "In Transmission: Bearbeiten › Einstellungen › Fernsteuerung, „Fernzugriff erlauben“ ankreuzen (Port 9091). Benutzername und Passwort sind optional.",
       "deluge": "In Deluge: Einstellungen › Plugins, „WebUi“ aktivieren (Port 8112). Das Standardpasswort der Weboberfläche ist „deluge“. Aktiviere auch das Plugin „Label“, damit die Torrents beschriftet werden.",
       "utorrent": "In µTorrent: Optionen › Einstellungen › Erweitert › Web-Interface, „Web-Interface aktivieren“ ankreuzen, Benutzername und Passwort festlegen und „Alternativer Port“ (8080) ankreuzen. Der Download-Ordner wird in µTorrent festgelegt.",
-      "builtin": "GameDweller lädt Torrents selbst einen nach dem anderen in einer Warteschlange herunter; fertige Torrents werden weiter geteilt. Läuft nur, solange GameDweller geöffnet ist."
+      "builtin": "GameDweller lädt Torrents selbst herunter, einen nach dem anderen in einer Warteschlange; fertige Torrents werden weiter geteilt. Läuft nur, solange GameDweller geöffnet ist."
     },
     "url": "Adresse der Weboberfläche",
     "username": "Benutzername",
@@ -573,7 +573,7 @@
       "seedingHelp": "Ratio und Dauer in Minuten (-1 = unbegrenzt).",
       "ratio": "Ratio (-1 = unbegrenzt)",
       "minutes": "Minuten (-1 = unbegrenzt)",
-      "portHelp": "Geben Sie diesen Port (TCP und UDP) im Router frei, damit sich mehr Peers mit GameDweller verbinden können. Wird über den Proxy nicht verwendet."
+      "portHelp": "Gib diesen Port (TCP und UDP) im Router frei, damit sich mehr Peers mit GameDweller verbinden können. Wird über den Proxy nicht verwendet."
     },
     "defaultValue": "Standard: {value}",
     "testConnection": "Verbindung testen",
@@ -1230,7 +1230,7 @@
     "more": "{count} weitere Seiten: Verfeinere die Suche.",
     "torznab": "Generisches Torznab",
     "torznabHint": "Für einen Indexer, den du bereits über Jackett, Prowlarr oder einen Torznab-kompatiblen Dienst nutzt: Füge seine Torznab-Adresse und seinen API-Schlüssel ein.",
-    "customHint": "Eine eigene Definition ersetzt eine offizielle Definition mit derselben Kennung. Laden Sie die Liste neu, nachdem Sie eine Datei hinzugefügt haben.",
+    "customHint": "Eine eigene Definition ersetzt eine offizielle Definition mit derselben Kennung. Lade die Liste neu, nachdem du eine Datei hinzugefügt hast.",
     "openFolder": "Ordner öffnen",
     "reload": "Neu laden",
     "configure": "Indexer einrichten",
@@ -1238,7 +1238,7 @@
     "displayName": "Anzeigename",
     "address": "Adresse der Seite",
     "mirrors": "Bekannte Mirrors:",
-    "mirrorsHint": "Sie können auch eine andere Adresse eingeben (zum Beispiel die in Prowlarr oder Jackett verwendete).",
+    "mirrorsHint": "Du kannst auch eine andere Adresse eingeben (zum Beispiel die in Prowlarr oder Jackett verwendete).",
     "secretStored": "•••••• (gespeichert, leer lassen, um es zu behalten)",
     "categories": {
       "pcGames": "PC/Spiele (4050)",
@@ -1250,7 +1250,7 @@
     "gamesOnlyHint": "Blendet Seiten aus, deren Kategorien keine Spiele enthalten. Noch nicht geprüfte Seiten bleiben sichtbar.",
     "content": "Inhalt",
     "allContents": "Alle Inhalte",
-    "customDir": "Eigene Definitionen: Legen Sie Ihre .yml-Dateien in {dir} ab"
+    "customDir": "Eigene Definitionen: Lege deine .yml-Dateien in {dir} ab"
   },
   "games": {
     "folder": "Spieleordner",
@@ -1304,13 +1304,13 @@
       "title": "Willkommen bei GameDweller",
       "lead": "Suche ein Spiel: GameDweller findet das beste Release auf deinen Seiten, lässt es von deinem Torrent-Client herunterladen, testet es in einer isolierten Umgebung, installiert es und startet es.",
       "steps": "Ein paar Minuten Einrichtung:",
-      "stepClient": "Ihr Torrent-Client (qBittorrent, Transmission, Deluge, µTorrent oder der integrierte Client)",
+      "stepClient": "dein Torrent-Client (qBittorrent, Transmission, Deluge, µTorrent oder der integrierte Client)",
       "stepGames": "den Ordner deiner Spiele",
       "stepIndexers": "deine Seiten (Indexer)",
       "stepSandboxie": "Sandboxie für die isolierten Tests (optional)"
     },
     "client": {
-      "lead": "Wählen Sie die Software, die Ihre Torrents herunterlädt: GameDweller steuert sie über ihre Weboberfläche."
+      "lead": "Wähle die Software, die deine Torrents herunterlädt: GameDweller steuert sie über ihre Weboberfläche."
     },
     "games": {
       "title": "Spieleordner",
