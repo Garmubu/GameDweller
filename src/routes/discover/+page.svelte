@@ -24,10 +24,17 @@
   import { errorMessage } from '$lib/utils/errors';
 
   const SEARCH_DELAY_MS = 300;
+  /** A search by publisher takes several requests: it waits for the end of the typing. */
+  const COMPANY_DELAY_MS = 700;
   const SECTION_SIZE = 12;
+  /** Games shown at first, then added by "Show more": a publisher may have hundreds. */
+  const PAGE_SIZE = 60;
 
   let input = $state<HTMLInputElement | null>(null);
   let query = $state('');
+  /** Searches the games of a publisher or a studio, instead of a game. */
+  let byCompany = $state(false);
+  let shown = $state(PAGE_SIZE);
   let results = $state<SearchResponse | null>(null);
   let searching = $state(false);
   let searchError = $state<string | null>(null);
@@ -51,8 +58,10 @@
     searching = true;
     searchError = null;
     try {
-      const response = await discoverApi.search(term);
-      if (id === searchId) results = response;
+      const response = await (byCompany ? discoverApi.company(term) : discoverApi.search(term));
+      if (id !== searchId) return;
+      results = response;
+      shown = PAGE_SIZE;
     } catch (error) {
       if (id === searchId) searchError = errorMessage(error);
     } finally {
@@ -69,7 +78,17 @@
       searching = false;
       return;
     }
-    timer = setTimeout(() => void runSearch(term), SEARCH_DELAY_MS);
+    timer = setTimeout(() => void runSearch(term), byCompany ? COMPANY_DELAY_MS : SEARCH_DELAY_MS);
+  }
+
+  /** Switches between the games and the publishers; what was typed is searched again. */
+  function toggleCompany() {
+    byCompany = !byCompany;
+    searchId++;
+    results = null;
+    clearTimeout(timer);
+    if (searchActive) void runSearch(query.trim());
+    input?.focus();
   }
 
   function clearSearch() {
@@ -150,41 +169,59 @@
     {/snippet}
   </PageHeader>
 
-  <div class="relative mb-8">
-    <Icon name="search" size={20} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle" />
-    <input
-      bind:this={input}
-      bind:value={query}
-      oninput={onInput}
-      onkeydown={(event) => {
-        if (event.key === 'Enter' && searchActive) {
-          clearTimeout(timer);
-          void runSearch(query.trim());
-        } else if (event.key === 'Escape') {
-          clearSearch();
-        }
-      }}
-      type="search"
-      class="input h-13 rounded-2xl pr-28 pl-12 text-base"
-      placeholder={t('discover.searchPlaceholder')}
-      aria-label={t('discover.searchPlaceholder')}
-      spellcheck="false"
-      autocomplete="off"
-    />
-    <div class="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-2">
-      {#if searching}<Spinner size={16} />{/if}
-      {#if query}
-        <button class="btn btn-ghost btn-sm" onclick={clearSearch} aria-label={t('common.clear')}>
-          <Icon name="close" size={15} />
-        </button>
-      {:else}
-        <kbd class="rounded-md border border-line bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-subtle">Ctrl K</kbd>
-      {/if}
+  <div class="mb-8 flex gap-3">
+    <div class="relative flex-1">
+      <Icon name="search" size={20} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle" />
+      <input
+        bind:this={input}
+        bind:value={query}
+        oninput={onInput}
+        onkeydown={(event) => {
+          if (event.key === 'Enter' && searchActive) {
+            clearTimeout(timer);
+            void runSearch(query.trim());
+          } else if (event.key === 'Escape') {
+            clearSearch();
+          }
+        }}
+        type="search"
+        class="input h-13 rounded-2xl pr-28 pl-12 text-base [&::-webkit-search-cancel-button]:hidden"
+        placeholder={t(byCompany ? 'discover.companyPlaceholder' : 'discover.searchPlaceholder')}
+        aria-label={t(byCompany ? 'discover.companyPlaceholder' : 'discover.searchPlaceholder')}
+        spellcheck="false"
+        autocomplete="off"
+      />
+      <div class="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-2">
+        {#if searching}<Spinner size={16} />{/if}
+        {#if query}
+          <button class="btn btn-ghost btn-sm" onclick={clearSearch} aria-label={t('common.clear')}>
+            <Icon name="close" size={15} />
+          </button>
+        {:else}
+          <kbd class="rounded-md border border-line bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-subtle">Ctrl K</kbd>
+        {/if}
+      </div>
     </div>
+    <button
+      class={['btn rounded-2xl px-4', byCompany && 'border-accent/60 bg-accent/15 text-accent']}
+      aria-pressed={byCompany}
+      title={t('discover.byCompanyHint')}
+      onclick={toggleCompany}
+    >
+      <Icon name="building" size={18} />
+      {t('discover.byCompany')}
+    </button>
   </div>
 
   {#if searchActive}
-    {#if results}
+    {#if results && results.items.length === 0 && results.steam.state === 'error'}
+      <EmptyState icon="alert" title={t('errors.generic')} description={t('discover.steamUnavailable')}>
+        <button class="btn" onclick={() => runSearch(query.trim())} disabled={searching}>
+          <Icon name="refresh" size={16} />
+          {t('common.retry')}
+        </button>
+      </EmptyState>
+    {:else if results}
       {#if results.steam.state === 'error'}
         <div class="mb-4 flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
           <Icon name="alert" size={16} />
@@ -201,9 +238,30 @@
         <p class="mb-4 text-xs text-subtle">{t('discover.stale')}</p>
       {/if}
       {#if results.items.length === 0}
-        <EmptyState icon="search" title={t('discover.noResults', { query: query.trim() })} description={results.igdb.state === 'disabled' ? t('discover.igdbHint') : undefined} />
+        <EmptyState
+          icon="search"
+          title={t(byCompany ? 'discover.noCompany' : 'discover.noResults', { query: query.trim() })}
+          description={byCompany
+            ? t('discover.noCompanyHint')
+            : results.igdb.state === 'disabled'
+              ? t('discover.igdbHint')
+              : undefined}
+        />
       {:else}
-        {@render gameGrid(results.items)}
+        {#if results.companies.length > 0}
+          <h2 class="mb-4 text-lg font-semibold">
+            {results.companies.join(' · ')}
+            <span class="ml-1 text-sm font-normal text-muted">
+              {t('discover.companyGames', { count: results.items.length })}
+            </span>
+          </h2>
+        {/if}
+        {@render gameGrid(results.items.slice(0, shown))}
+        {#if results.items.length > shown}
+          <div class="mt-6 flex justify-center">
+            <button class="btn" onclick={() => (shown += PAGE_SIZE)}>{t('game.showMore')}</button>
+          </div>
+        {/if}
         {#if results.igdb.state === 'disabled'}
           <p class="mt-6 text-center text-xs text-subtle">{t('discover.igdbHint')}</p>
         {/if}

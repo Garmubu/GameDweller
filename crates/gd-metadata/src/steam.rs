@@ -3,11 +3,13 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use gd_common::html::unescape;
 use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::app_types::{self, AppType};
+use crate::companies;
 use crate::dates::{parse_release_date, unix_to_iso_date};
 use crate::error::{MetadataError, MetadataResult};
 use crate::http::check_status;
@@ -24,6 +26,16 @@ const STORE_ITEMS: &str = "https://api.steampowered.com/IStoreBrowseService/GetI
 
 /// Applications asked in one `GetItems` request.
 pub const ITEMS_BATCH: usize = 50;
+
+/// Search page of the store: the only one that lists the games of a publisher or a studio.
+const STORE_SEARCH: &str = "https://store.steampowered.com/search/results/";
+
+/// Category of the games on this page.
+const GAMES_CATEGORY: &str = "998";
+
+/// Results asked in one page, and pages read at most for a company.
+const LIST_PAGE: usize = 100;
+const LIST_PAGES: usize = 10;
 
 /// Steam CDN serving the pictures of the store.
 const STORE_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets";
@@ -49,6 +61,15 @@ pub fn logo_url(appid: i64) -> String {
 /// Horizontal header capsule.
 pub fn header_url(appid: i64) -> String {
     format!("{STEAM_ASSETS}/{appid}/header.jpg")
+}
+
+/// A publisher or a studio, and what the games found show of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Company {
+    /// Exact name, as the store writes it.
+    pub name: String,
+    pub publisher: bool,
+    pub developer: bool,
 }
 
 pub struct SteamClient {
@@ -154,6 +175,112 @@ impl SteamClient {
         Ok(parse_dlcs(&json, appids))
     }
 
+    /// Names of the publishers and studios that answer what was typed. The search of the store
+    /// also looks at them: the games it finds give the exact names.
+    pub async fn companies(&self, typed: &str) -> MetadataResult<Vec<Company>> {
+        let language = MetadataLanguage::English;
+        let page = self.list("term", typed, 0, ITEMS_BATCH, language).await?;
+        let appids: Vec<i64> = page.games.iter().map(|game| game.source_id).collect();
+        let wanted = json!({ "include_basic_info": true });
+        let json = self.store_items(&appids, language, wanted).await?;
+        Ok(matching_companies(typed, &json))
+    }
+
+    /// Games published or developed by a company.
+    pub async fn company_games(
+        &self,
+        company: &Company,
+        language: MetadataLanguage,
+    ) -> MetadataResult<Vec<GameSummary>> {
+        let list = |wanted: bool, role: &'static str| async move {
+            if wanted {
+                self.full_list(role, &company.name, language).await
+            } else {
+                Ok(Vec::new())
+            }
+        };
+        let (published, developed) = tokio::join!(
+            list(company.publisher, "publisher"),
+            list(company.developer, "developer"),
+        );
+        let mut games = published?;
+        games.extend(developed?);
+        Ok(games)
+    }
+
+    async fn full_list(
+        &self,
+        filter: &str,
+        value: &str,
+        language: MetadataLanguage,
+    ) -> MetadataResult<Vec<GameSummary>> {
+        let mut games = Vec::new();
+        for page in 0..LIST_PAGES {
+            let found = self
+                .list(filter, value, page * LIST_PAGE, LIST_PAGE, language)
+                .await?;
+            games.extend(found.games);
+            if found.results < LIST_PAGE {
+                break;
+            }
+        }
+        Ok(games)
+    }
+
+    /// One page of the Windows games of the store that pass a filter.
+    async fn list(
+        &self,
+        filter: &str,
+        value: &str,
+        start: usize,
+        count: usize,
+        language: MetadataLanguage,
+    ) -> MetadataResult<ListPage> {
+        let json = self
+            .get_json(
+                STORE_SEARCH,
+                &[
+                    ("json", "1".to_owned()),
+                    (filter, value.to_owned()),
+                    ("category1", GAMES_CATEGORY.to_owned()),
+                    ("os", "win".to_owned()),
+                    ("start", start.to_string()),
+                    ("count", count.to_string()),
+                    ("l", language.steam_language().to_owned()),
+                    ("cc", language.steam_country().to_owned()),
+                ],
+            )
+            .await?;
+        parse_list(&json)
+    }
+
+    /// Kind and pictures of the games of a list (at most [`ITEMS_BATCH`]): the address of the
+    /// pictures cannot be guessed for the recent games.
+    pub async fn complete(
+        &self,
+        games: &mut [GameSummary],
+    ) -> MetadataResult<HashMap<i64, AppType>> {
+        let appids: Vec<i64> = games.iter().map(|game| game.source_id).collect();
+        let wanted = json!({ "include_assets": true });
+        let json = self
+            .store_items(&appids, MetadataLanguage::English, wanted)
+            .await?;
+        let items = found_items(&json);
+        for game in games {
+            let Some(item) = items.get(&game.source_id) else {
+                continue;
+            };
+            if let Some(header) = item.picture(|assets| &assets.header) {
+                game.cover_fallback = Some(header.clone());
+                game.landscape = Some(header);
+            }
+            if let Some(cover) = item.picture(|assets| &assets.library_capsule) {
+                game.cover = Some(cover);
+            }
+        }
+        Ok(kinds(&items))
+    }
+
     /// Asks the store for many applications in one request.
     async fn store_items(
         &self,
@@ -208,6 +335,22 @@ struct StoreItem {
     release: Option<StoreRelease>,
     #[serde(default)]
     assets: Option<StoreAssets>,
+    #[serde(default)]
+    basic_info: Option<StoreBasicInfo>,
+}
+
+#[derive(Deserialize)]
+struct StoreBasicInfo {
+    #[serde(default)]
+    publishers: Vec<StoreCompany>,
+    #[serde(default)]
+    developers: Vec<StoreCompany>,
+}
+
+#[derive(Deserialize)]
+struct StoreCompany {
+    #[serde(default)]
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -224,16 +367,19 @@ struct StoreAssets {
     asset_url_format: Option<String>,
     #[serde(default)]
     header: Option<String>,
+    /// Vertical cover.
+    #[serde(default)]
+    library_capsule: Option<String>,
 }
 
 impl StoreItem {
-    /// Address of the header picture: its name is not always `header.jpg`.
-    fn header(&self) -> Option<String> {
+    /// Address of a picture: the header is not always named `header.jpg`.
+    fn picture(&self, name: impl Fn(&StoreAssets) -> &Option<String>) -> Option<String> {
         let assets = self.assets.as_ref()?;
         let path = assets
             .asset_url_format
             .as_ref()?
-            .replace("${FILENAME}", assets.header.as_ref()?);
+            .replace("${FILENAME}", name(assets).as_ref()?);
         Some(format!("{STORE_ASSETS}/{path}"))
     }
 }
@@ -254,10 +400,99 @@ fn found_items(json: &Value) -> HashMap<i64, StoreItem> {
 
 /// Kind of each application of a `GetItems` response.
 pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
-    found_items(json)
-        .into_iter()
-        .map(|(appid, item)| (appid, AppType::from_store_type(item.kind)))
+    kinds(&found_items(json))
+}
+
+fn kinds(items: &HashMap<i64, StoreItem>) -> HashMap<i64, AppType> {
+    items
+        .iter()
+        .map(|(appid, item)| (*appid, AppType::from_store_type(item.kind)))
         .collect()
+}
+
+/// Publishers and studios of a `GetItems` response that answer what was typed, the ones with
+/// the most games first.
+fn matching_companies(typed: &str, json: &Value) -> Vec<Company> {
+    let mut games: HashMap<String, usize> = HashMap::new();
+    let mut publishers = HashSet::new();
+    let mut developers = HashSet::new();
+    for info in found_items(json)
+        .into_values()
+        .filter_map(|item| item.basic_info)
+    {
+        let names = |companies: Vec<StoreCompany>| -> HashSet<String> {
+            companies
+                .into_iter()
+                .map(|company| company.name)
+                .filter(|name| !name.trim().is_empty())
+                .collect()
+        };
+        let published = names(info.publishers);
+        let developed = names(info.developers);
+        for name in published.union(&developed) {
+            *games.entry(name.clone()).or_default() += 1;
+        }
+        publishers.extend(published);
+        developers.extend(developed);
+    }
+    companies::matching(typed, games)
+        .into_iter()
+        .enumerate()
+        .map(|(rank, name)| Company {
+            // Both lists are read for the main one: its other games may not be in the answer.
+            // The store limits the requests, so the others only get the lists they are in.
+            publisher: rank == 0 || publishers.contains(&name),
+            developer: rank == 0 || developers.contains(&name),
+            name,
+        })
+        .collect()
+}
+
+/// A page of the search page of the store.
+#[derive(Debug, Default)]
+struct ListPage {
+    games: Vec<GameSummary>,
+    /// Results of the page, bundles included: fewer than asked on the last page.
+    results: usize,
+}
+
+/// Parses a search page asked as JSON: a name and a picture for each result. The address of
+/// the picture tells the applications from the packages and bundles, and holds their id.
+fn parse_list(json: &Value) -> MetadataResult<ListPage> {
+    #[derive(Deserialize)]
+    struct List {
+        #[serde(default)]
+        items: Vec<ListItem>,
+    }
+    #[derive(Deserialize)]
+    struct ListItem {
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        logo: String,
+    }
+    let list: List = serde_json::from_value(json.clone())?;
+    let results = list.items.len();
+    let games = list
+        .items
+        .into_iter()
+        .filter_map(|item| {
+            let (_, path) = item.logo.split_once("/steam/apps/")?;
+            let appid: i64 = path.split('/').next()?.parse().ok()?;
+            Some(GameSummary {
+                source: GameSource::Steam,
+                source_id: appid,
+                // the names of this page are escaped, even as JSON
+                title: unescape(&item.name),
+                cover: Some(cover_url(appid)),
+                cover_fallback: Some(header_url(appid)),
+                landscape: Some(header_url(appid)),
+                release_date: None,
+                library_id: None,
+            })
+        })
+        .collect();
+    Ok(ListPage { games, results })
 }
 
 /// The DLCs of a `GetItems` response, in the order of `appids`.
@@ -278,7 +513,10 @@ fn parse_dlcs(json: &Value, appids: &[i64]) -> Vec<DlcInfo> {
                     .and_then(|release| release.steam_release_date)
                     .filter(|date| *date > 0)
                     .map(unix_to_iso_date),
-                header: Some(item.header().unwrap_or_else(|| header_url(appid))),
+                header: Some(
+                    item.picture(|assets| &assets.header)
+                        .unwrap_or_else(|| header_url(appid)),
+                ),
                 extra: kind == AppType::Music || names_an_extra(&item.name),
                 title: item.name,
             })
@@ -777,6 +1015,65 @@ mod tests {
             ]
         );
         assert!(parse_dlcs(&Value::Null, &[1]).is_empty());
+    }
+
+    #[test]
+    fn search_page_lists_the_applications_only() {
+        // answer recorded in December 2026 (trimmed)
+        let json = json!({ "desc": "", "items": [
+            { "name": "Football Manager 27", "logo": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/4530370/3d06aef381c925bb6c091f13be44dd294b205a72/capsule_sm_120.jpg?t=1796173149" },
+            { "name": "Total War: Medieval II - Definitive Edition", "logo": "https://shared.fastly.steamstatic.com/store_item_assets/steam/subs/460/capsule_sm_120.jpg?t=1769130741" },
+            { "name": "The Simpsons™: Hit &amp; Run", "logo": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/215690/capsule_sm_120.jpg?t=1763418965" },
+            { "name": "No picture" }
+        ]});
+        let page = parse_list(&json).unwrap();
+        assert_eq!(page.results, 4);
+        let found: Vec<_> = page
+            .games
+            .iter()
+            .map(|game| (game.source_id, game.title.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (4530370, "Football Manager 27"),
+                (215690, "The Simpsons™: Hit & Run")
+            ]
+        );
+        assert_eq!(page.games[1].landscape, Some(header_url(215690)));
+        assert_eq!(parse_list(&json!({ "desc": "" })).unwrap().results, 0);
+        assert!(parse_list(&json!("<html>")).is_err());
+    }
+
+    #[test]
+    fn companies_come_with_their_part_in_the_games() {
+        let json = json!({ "response": { "store_items": [
+            { "appid": 1, "success": 1, "name": "ELDEN RING", "basic_info": {
+                "publishers": [{ "name": "FromSoftware, Inc. (Japan)", "creator_clan_account_id": 5 },
+                               { "name": "Bandai Namco Entertainment" }],
+                "developers": [{ "name": "FromSoftware, Inc." }] } },
+            { "appid": 2, "success": 1, "name": "Sekiro", "basic_info": {
+                "publishers": [{ "name": "Activision" }],
+                "developers": [{ "name": "FromSoftware, Inc." }, { "name": " " }] } },
+            { "appid": 3, "success": 1, "name": "No company" },
+            { "appid": 4, "success": 2 }
+        ]}});
+        assert_eq!(
+            matching_companies("from software", &json),
+            [
+                Company {
+                    name: "FromSoftware, Inc.".into(),
+                    publisher: true,
+                    developer: true,
+                },
+                Company {
+                    name: "FromSoftware, Inc. (Japan)".into(),
+                    publisher: true,
+                    developer: false,
+                },
+            ]
+        );
+        assert!(matching_companies("ubisoft", &json).is_empty());
     }
 
     fn kinds_of(json: &Value) -> HashMap<i64, Option<AppType>> {

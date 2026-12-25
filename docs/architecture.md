@@ -80,6 +80,14 @@ for up to 50 applications, the same `type` as `appdetails`), cached 30 days in
 a "game"), and names are checked ("Steam Deck", "Soundtrack", "OST"…) when the store gives no
 kind. The details of a product that is not a game say so and cannot be added to the library.
 
+The search by publisher or studio needs exact names: the store search (`search/results`, as JSON)
+is asked for what was typed, `GetItems` gives the publishers and developers of the games found
+(`include_basic_info`), and `companies.rs` keeps the names that answer (case, accents, spaces and
+legal forms do not count; "EA" is "Electronic Arts"). The lists `publisher=` and `developer=` of
+these names, five at most, are then read by pages of 100 and merged. The store limits the requests:
+a secondary name is only asked in the role seen. When IGDB is configured, the games of the same
+companies that are not on Steam are added.
+
 **Games added before their release.** A game announced as *coming soon* is added with the
 `upcoming` release state: the torrent search is disabled. A task rereads its release at
 startup and every 24 hours; once released, the game becomes `released` ("Released, to

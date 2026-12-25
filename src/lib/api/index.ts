@@ -80,6 +80,8 @@ export const settingsApi = {
 
 export const discoverApi = {
   search: (query: string) => call<SearchResponse>('discover_search', { query }),
+  /** Games of the publishers and studios whose name answers `query`. */
+  company: (query: string) => call<SearchResponse>('discover_company', { query }),
   featured: () => call<FeaturedResponse>('discover_featured'),
   details: (source: GameSource, id: number) => call<GameDetails>('game_details', { source, id }),
   dlcs: (appid: number) => call<DlcInfo[]>('game_dlcs', { appid }),

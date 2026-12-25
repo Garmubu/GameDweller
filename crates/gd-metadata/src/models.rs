@@ -177,6 +177,8 @@ pub enum SourceState {
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
     pub items: Vec<GameSummary>,
+    /// Publishers and studios found, for a search by company.
+    pub companies: Vec<String>,
     pub steam: SourceState,
     pub igdb: SourceState,
     /// At least one source answered from an expired cache entry.
@@ -189,4 +191,13 @@ pub struct Fetched<T> {
     pub value: T,
     /// `true` when the value comes from an expired cache entry because the source failed.
     pub stale: bool,
+}
+
+impl<T> Fetched<T> {
+    pub fn map<U>(self, change: impl FnOnce(T) -> U) -> Fetched<U> {
+        Fetched {
+            value: change(self.value),
+            stale: self.stale,
+        }
+    }
 }

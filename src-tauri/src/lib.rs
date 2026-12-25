@@ -88,6 +88,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::discover::discover_search,
+            commands::discover::discover_company,
             commands::discover::discover_featured,
             commands::discover::game_details,
             commands::discover::game_dlcs,
