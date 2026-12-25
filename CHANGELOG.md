@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Search by publisher or studio in Discover: the "Publisher" button beside the search bar lists all
+  the games of Activision, FromSoftware, EA… The name does not have to be the exact one, and the
+  studios of the same name come together.
 - Compatible mode of the isolated test, for the games that do not bear the blocking of Internet, such
   as those made with RPG Maker MV, which never opened. The report proposes to test again with the
   network filter of Sandboxie: Internet stays blocked, but the game sees a network that does not
@@ -37,6 +40,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The first-launch assistant, the indexers and the choice of the torrent client now look and work as
+  in Cinearr, with the same layout and the same words:
+  - the assistant shows the list of your indexers and one button to add as many as you want, instead
+    of a selection of recommended sites that looked like a single choice; the Indexers page is the
+    same list;
+  - the window that adds an indexer is a single list, with Generic Torznab first; the filter on the
+    game sites stays;
+  - the torrent client is chosen with the same buttons, and the assistant only asks for what the
+    connection needs: the category, the folder and the limits are in Settings › Torrent client. The
+    test of the connection is no longer mandatory to go on;
+  - the integrated client proposes a folder in your downloads, and its sharing time is now in
+    minutes.
 - Bundled Sandboxie Classic 5.74.2 instead of 5.74.1: programs based on Chromium are better
   recognised, and a program started right after another one in the box is no longer stopped by
   mistake. When an older Sandboxie Classic is installed, Settings › Security proposes to update it.

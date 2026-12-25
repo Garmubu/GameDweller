@@ -14,6 +14,16 @@ pub async fn discover_search(
     Ok(state.metadata.search(&query, language).await?)
 }
 
+/// Games of a publisher or a studio.
+#[tauri::command]
+pub async fn discover_company(
+    state: State<'_, AppState>,
+    query: String,
+) -> CommandResult<SearchResponse> {
+    let language = state.metadata_language().await;
+    Ok(state.metadata.search_company(&query, language).await?)
+}
+
 /// Highlights (new releases, top sellers, specials, coming soon).
 #[tauri::command]
 pub async fn discover_featured(state: State<'_, AppState>) -> CommandResult<FeaturedResponse> {

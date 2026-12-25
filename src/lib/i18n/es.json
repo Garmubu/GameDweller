@@ -357,7 +357,13 @@
     },
     "notAGame": "Este producto no es un juego",
     "notAGameHint": "Hardware, software, banda sonora, vídeo, demo o contenido descargable: GameDweller solo gestiona juegos.",
-    "comingSoonHint": "Aún no ha salido: añádelo ahora, la búsqueda de torrents será posible en su lanzamiento."
+    "comingSoonHint": "Aún no ha salido: añádelo ahora, la búsqueda de torrents será posible en su lanzamiento.",
+    "byCompany": "Editor",
+    "byCompanyHint": "Buscar los juegos de un editor o de un estudio",
+    "companyPlaceholder": "Buscar un editor o un estudio: Activision, FromSoftware…",
+    "companyGames": "{count, plural, one {# juego} other {# juegos}}",
+    "noCompany": "Ningún editor ni estudio para «{query}»",
+    "noCompanyHint": "Pruebe con el nombre completo, tal como aparece en Steam Store."
   },
   "library": {
     "title": "Biblioteca",
@@ -482,56 +488,54 @@
   },
   "indexers": {
     "title": "Indexadores",
-    "subtitle": "Los sitios que consultan las búsquedas manuales: catálogo de definiciones o feeds Torznab.",
     "add": "Añadir un indexador",
-    "editTitle": "Editar el indexador",
     "empty": "Ningún indexador",
-    "emptyHint": "Añade al menos un sitio: la lista procede del proyecto Prowlarr y se actualiza sola. GameDweller no incluye ninguno por defecto.",
+    "emptyHint": "Añada al menos un sitio. La lista de sitios procede del proyecto Prowlarr y se actualiza automáticamente.",
     "trusted": "De confianza",
-    "noKey": "Ninguna clave API guardada",
+    "noKey": "sin clave API",
     "testOk": "Conectado ({server}).",
     "saved": "Indexador {name} guardado.",
     "deleted": "Indexador {name} eliminado.",
-    "deleteTitle": "¿Eliminar este indexador?",
+    "deleteTitle": "Eliminar el indexador",
     "deleteMessage": "{name} ya no se consultará. Se conservan los resultados ya encontrados.",
     "importedHelp": "Indexador importado de Prowlarr por la versión 0.1: funciona como un feed Torznab.",
     "fields": {
       "name": "Nombre",
       "url": "Dirección Torznab",
-      "urlHelp": "Jackett: botón «Copy Torznab Feed». Prowlarr: indexador › «Torznab URL» (por ejemplo http://localhost:9696/1/api). Se añade la ruta /api si falta.",
+      "urlHelp": "Jackett: botón «Copy Torznab Feed». Prowlarr: indexador › «Torznab URL» (por ejemplo, http://localhost:9696/1/api).",
       "apiKey": "Clave API",
       "apiKeyStored": "•••••• (guardada, déjalo vacío para conservarla)",
       "categories": "Categorías",
       "categoriesHelp": "Separadas por comas. 4050 = PC/Juegos.",
       "priority": "Prioridad",
-      "priorityHelp": "De 1 (la más alta) a 50.",
+      "priorityHelp": "1 = preferido, 50 = último recurso (desempata releases equivalentes).",
       "trusted": "Indexador de confianza",
       "trustedHelp": "Las publicaciones muy recientes de este indexador no se marcan como arriesgadas.",
-      "enabled": "Activado",
-      "address": "Dirección",
       "private": "Tracker privado",
       "privateHelp": "Marca sus resultados como procedentes de un tracker privado. No convierte el indexador en indexador de confianza."
     },
     "private": "Privado",
     "privateHint": "Tracker privado: lo que compartes cuenta para tu ratio. Ser privado no convierte un indexador en indexador de confianza.",
-    "paused": "En pausa hasta las {time} ({count, plural, one {# fallo} other {# fallos}} seguidos)",
-    "resume": "Reanudar"
+    "paused": "En pausa hasta las {time} ({count, plural, one {# fallo seguido} other {# fallos seguidos}})",
+    "resume": "Reanudar",
+    "enabled": "Activado",
+    "reachable": "Sitio accesible",
+    "failed": "Error",
+    "priority": "prioridad {n}",
+    "torznabIntro": "Torznab es el protocolo estándar de Jackett y Prowlarr: si ya configuró un sitio allí, GameDweller puede consultarlo a través de ellos."
   },
   "client": {
-    "description": "GameDweller envía las releases a su cliente torrent y sigue su progreso. Elija un cliente y active su interfaz web, o el cliente integrado, y pruébelo.",
+    "description": "El programa que descarga los torrents. GameDweller lo controla a través de su interfaz web.",
     "choose": "Cliente torrent",
-    "current": "Cliente guardado",
     "help": {
       "qbittorrent": "En qBittorrent: Herramientas › Opciones › Interfaz web, marca «Interfaz de usuario web (control remoto)», anota el puerto y define un nombre de usuario y una contraseña.",
       "transmission": "En Transmission: Editar › Preferencias › Remoto, marca «Permitir el acceso remoto» (puerto 9091). El nombre de usuario y la contraseña son opcionales.",
       "deluge": "En Deluge: Preferencias › Complementos, activa «WebUi» (puerto 8112). La contraseña predeterminada de la interfaz web es «deluge». Activa también el complemento «Label» para que los torrents se etiqueten.",
       "utorrent": "En µTorrent: Opciones › Preferencias › Avanzado › Interfaz web, marca «Habilitar interfaz web», define un nombre de usuario y una contraseña y marca «Puerto de escucha alternativo» (8080). La carpeta de descarga se ajusta en µTorrent.",
-      "builtin": "No hay que instalar ningún otro programa: GameDweller descarga por sí mismo. Este cliente está en beta: qBittorrent sigue siendo la opción más segura."
+      "builtin": "GameDweller descarga los torrents por sí mismo, uno a la vez en una cola; los terminados se siguen compartiendo. Solo funciona mientras GameDweller está abierto."
     },
     "url": "Dirección de la interfaz web",
-    "urlHelp": "Dirección y puerto configurados en el cliente, por ejemplo {url}.",
-    "username": "Nombre de usuario",
-    "optional": "opcional",
+    "username": "Usuario",
     "password": "Contraseña",
     "categoryLabel": {
       "qbittorrent": "Categoría",
@@ -540,36 +544,40 @@
       "utorrent": "Etiqueta"
     },
     "categoryHelp": {
-      "qbittorrent": "Todos los torrents enviados por GameDweller se guardan en esta categoría.",
-      "transmission": "Una etiqueta con Transmission 4; una subcarpeta de la carpeta de descarga con las versiones anteriores.",
+      "qbittorrent": "Permite encontrar fácilmente los torrents de GameDweller en el cliente.",
+      "transmission": "Etiqueta con Transmission 4; subcarpeta con las versiones anteriores.",
       "deluge": "Necesita el complemento «Label» de Deluge (solo minúsculas).",
-      "utorrent": "Etiqueta que se da a los torrents enviados por GameDweller."
+      "utorrent": "Permite encontrar fácilmente los torrents de GameDweller en el cliente."
     },
     "savePath": "Carpeta de descarga",
-    "savePathHelp": "Opcional: déjala vacía para usar la carpeta configurada en el cliente.",
+    "savePathHelp": "Vacío = carpeta por defecto de {name}.",
     "magnetNote": "{name} no sabe detenerse tras los metadatos: con un enlace magnet, la transferencia arranca hasta conocer la lista de archivos y GameDweller la detiene antes de excluir los archivos peligrosos.",
     "utorrentNote": "µTorrent tampoco sabe añadir un torrent detenido: GameDweller lo detiene justo después de añadirlo.",
-    "testOk": "Conexión correcta ({name} {version}).",
     "warnings": {
       "deluge_label_plugin": "Complemento «Label» desactivado: los torrents no se etiquetarán (actívalo en Preferencias › Complementos)."
     },
     "saved": "Cliente torrent guardado.",
     "elsewhere": "{count, plural, one {# descarga en curso sigue en el cliente anterior} other {# descargas en curso siguen en el cliente anterior}}.",
     "builtin": {
-      "name": "Integrado",
+      "name": "Integrado (beta)",
       "beta": "beta",
-      "noLimit": "Sin límite",
+      "noLimit": "0 = sin límite.",
       "downloadLimit": "Límite de descarga (KiB/s)",
       "uploadLimit": "Límite de subida (KiB/s)",
-      "ratioLimit": "Dejar de compartir al ratio",
-      "seedHours": "Dejar de compartir tras (horas)",
-      "port": "Puerto de conexiones entrantes",
+      "port": "Puerto de escucha",
       "upnp": "Abrir el puerto automáticamente (UPnP)",
-      "proxy": "Enviar las descargas por un proxy SOCKS5 (VPN)",
+      "proxy": "Proxy SOCKS5 de las descargas (VPN)",
       "proxyHelp": "Dirección como host:puerto; vacío para conexión directa. Con proxy no hay DHT, ni conexiones entrantes, ni trackers UDP, y las descargas se detienen si el proxy deja de responder.",
-      "savePathHelp": "Obligatoria: aquí se guardan los archivos descargados.",
-      "closedNote": "Las descargas se detienen al cerrar GameDweller."
-    }
+      "savePathHelp": "Los torrents se descargan allí, antes de comprobarse e instalarse.",
+      "seeding": "Compartir tras la descarga",
+      "seedingHelp": "Ratio y duración en minutos (-1 = ilimitado).",
+      "ratio": "Ratio (-1 = ilimitado)",
+      "minutes": "Minutos (-1 = ilimitado)",
+      "portHelp": "Abra este puerto (TCP y UDP) en su router para que más pares puedan conectarse a GameDweller. No se usa a través del proxy."
+    },
+    "defaultValue": "Por defecto: {value}",
+    "testConnection": "Probar la conexión",
+    "savePathOptional": "Carpeta de descarga (opcional)"
   },
   "downloadState": {
     "preparing": "Preparando",
@@ -1199,7 +1207,6 @@
     }
   },
   "catalog": {
-    "title": "Añadir un indexador",
     "loading": "Obteniendo la lista de sitios…",
     "offlineHint": "Comprueba la conexión a Internet. Puedes seguir añadiendo un feed Torznab o una definición personal.",
     "stale": "No se ha podido actualizar la lista de sitios: se muestra la copia guardada.",
@@ -1209,7 +1216,7 @@
     "language": "Idioma",
     "allTypes": "Todos los tipos",
     "allLanguages": "Todos los idiomas",
-    "gamesOnly": "Solo juegos",
+    "gamesOnly": "Sitios de juegos",
     "indexing": "Comprobando las categorías de los sitios: {done} de {total}. Los sitios aún no comprobados siguen en la lista.",
     "types": {
       "public": "Público",
@@ -1223,18 +1230,15 @@
     "more": "{count} sitios más: afina la búsqueda.",
     "torznab": "Torznab genérico",
     "torznabHint": "Para un indexador que ya usas a través de Jackett, Prowlarr o cualquier servicio compatible con Torznab: pega su dirección Torznab y su clave API.",
-    "customTitle": "Definición personal (.yml)",
-    "customHint": "Coloca tus propias definiciones Cardigann en esta carpeta y vuelve a cargar la lista. Una definición personal sustituye a una definición oficial con el mismo identificador.",
+    "customHint": "Una definición propia sustituye a una definición oficial con el mismo identificador. Recargue la lista después de añadir un archivo.",
     "openFolder": "Abrir la carpeta",
     "reload": "Volver a cargar",
-    "suggested": "Sitios públicos de juegos recomendados",
     "configure": "Configurar el indexador",
     "captcha": "Este sitio muestra un captcha al iniciar sesión: usa la cookie de sesión si la definición lo permite.",
-    "privateHint": "Tracker privado: tus credenciales se quedan en el Administrador de credenciales de Windows.",
     "displayName": "Nombre mostrado",
     "address": "Dirección del sitio",
     "mirrors": "Espejos conocidos:",
-    "mirrorsHint": "También puedes escribir otra dirección.",
+    "mirrorsHint": "También puede escribir otra dirección (por ejemplo, la usada en Prowlarr o Jackett).",
     "secretStored": "•••••• (guardado, déjalo vacío para conservarlo)",
     "categories": {
       "pcGames": "PC/Juegos (4050)",
@@ -1242,11 +1246,11 @@
       "console": "Consolas (1000)"
     },
     "testOk": "Sitio accesible: {count, plural, =0 {ningún resultado para la búsqueda de prueba} one {# resultado} other {# resultados}}.",
-    "allSites": "Todos los sitios ({count})",
     "added": "Añadido",
-    "add": "Añadir",
-    "otherWays": "Otras formas de añadir un sitio",
-    "gamesOnlyHint": "Oculta los sitios cuyas categorías no contienen ningún juego. Los sitios aún no comprobados siguen visibles."
+    "gamesOnlyHint": "Oculta los sitios cuyas categorías no contienen ningún juego. Los sitios aún no comprobados siguen visibles.",
+    "content": "Contenido",
+    "allContents": "Todos los contenidos",
+    "customDir": "Definiciones propias: coloque sus archivos .yml en {dir}"
   },
   "games": {
     "folder": "Carpeta de juegos",
@@ -1300,17 +1304,13 @@
       "title": "Bienvenido a GameDweller",
       "lead": "Busca un juego: GameDweller encuentra la mejor release en tus sitios, hace que tu cliente torrent la descargue, la prueba en un espacio aislado y luego la instala y la inicia.",
       "steps": "Unos minutos de configuración:",
-      "stepClient": "el acceso a tu cliente torrent (qBittorrent, Transmission, Deluge o µTorrent)",
+      "stepClient": "su cliente torrent (qBittorrent, Transmission, Deluge, µTorrent o el cliente integrado)",
       "stepGames": "la carpeta de tus juegos",
       "stepIndexers": "tus sitios (indexadores)",
       "stepSandboxie": "Sandboxie para las pruebas aisladas (opcional)"
     },
     "client": {
-      "title": "Cliente torrent",
-      "lead": "Elige el programa que descarga tus torrents: GameDweller lo controla a través de su interfaz web. Prueba la conexión para continuar.",
-      "later": "Configurar más tarde",
-      "laterWarning": "Sin cliente torrent, las releases no se pueden descargar. Configúralo en Ajustes › Cliente torrent.",
-      "testFirst": "Prueba primero la conexión (o elige «Configurar más tarde»)."
+      "lead": "Elija el programa que descarga sus torrents: GameDweller lo controla a través de su interfaz web."
     },
     "games": {
       "title": "Carpeta de juegos",
@@ -1319,20 +1319,12 @@
     },
     "indexers": {
       "title": "Tus sitios",
-      "lead": "Los indexadores son los sitios donde se buscan las releases. Se ofrecen cientos de definiciones (sitios públicos y privados) del proyecto Prowlarr; los sitios públicos de juegos se sugieren primero.",
-      "noneWarning": "La búsqueda de torrents no funcionará mientras no se añada ningún indexador.",
-      "suggested": "Sitios recomendados para empezar",
-      "suggestedHint": "Sitios públicos de juegos, sin cuenta. Haz clic en un sitio para configurarlo y probarlo.",
-      "browse": "Ver todos los sitios ({count})",
-      "browseAll": "Ver todos los sitios",
-      "browseHint": "Sitios públicos y privados del proyecto Prowlarr, fuentes Torznab (Jackett, Prowlarr) y definiciones propias.",
-      "yours": "Tus sitios"
+      "lead": "Los indexadores son los sitios donde se buscan los juegos. Se ofrecen cientos de definiciones (sitios públicos y privados) del proyecto Prowlarr."
     },
     "sandboxie": {
       "title": "Pruebas aisladas (opcional)",
       "lead": "Sandboxie es el programa que usa GameDweller para el botón «Probar». Ejecuta la instalación y el juego en un espacio aislado, sin tocar el resto del sistema, y luego genera un informe antes de la instalación real. Sin Sandboxie, esta prueba no es posible.",
       "ready": "Sandboxie está listo.",
-      "later": "Más tarde",
       "laterHint": "Podrás instalarlo más tarde en Ajustes › Seguridad. Mientras no esté instalado, la instalación de un juego no probado sigue bloqueada, salvo que permitas instalar sin probar."
     },
     "done": {

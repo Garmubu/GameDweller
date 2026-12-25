@@ -17,7 +17,7 @@ export class IndexerFormState {
 
   async test(run: () => Promise<IndexerTestResult>) {
     this.testing = true;
-    this.result = null;
+    this.reset();
     try {
       this.result = await run();
     } catch (err) {

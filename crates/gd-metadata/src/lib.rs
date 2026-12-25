@@ -6,6 +6,7 @@
 //! unavailable.
 
 pub mod app_types;
+mod companies;
 pub mod dates;
 pub mod error;
 pub mod http;

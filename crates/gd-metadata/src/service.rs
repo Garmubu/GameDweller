@@ -10,11 +10,12 @@ use gd_core::games::{self, Game, NewGame, ReleaseState};
 use gd_core::metadata_cache;
 use gd_core::secrets::{SharedSecretStore, names};
 use gd_core::time::now_ms;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::app_types::{self, AppType};
+use crate::companies;
 use crate::error::{MetadataError, MetadataResult};
 use crate::http;
 use crate::igdb::{IgdbClient, IgdbCredentials, IgdbGame};
@@ -22,7 +23,7 @@ use crate::models::{
     DlcInfo, FeaturedResponse, Fetched, GameDetails, GameSource, GameSummary, MetadataLanguage,
     SearchResponse, SourceState,
 };
-use crate::steam::{self, SteamClient};
+use crate::steam::{self, Company, SteamClient};
 use crate::text::comparable_title;
 
 const SEARCH_TTL: Duration = Duration::from_secs(60 * 60);
@@ -55,6 +56,39 @@ pub const MAX_DLC: usize = 200;
 
 fn dlcs_key(appid: i64, language: MetadataLanguage) -> String {
     format!("steam:dlcs:{}:{appid}", language.code())
+}
+
+/// Games of the publishers and studios found by a source.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CompanyGames<T> {
+    companies: Vec<String>,
+    games: Vec<T>,
+}
+
+/// An IGDB game, with its Steam application when IGDB knows it, as kept in the cache.
+type CachedIgdbGame = (Option<i64>, GameDetails);
+
+fn cached_igdb_games(games: Vec<IgdbGame>) -> Vec<CachedIgdbGame> {
+    games
+        .into_iter()
+        .map(|game| (game.steam_appid, game.details))
+        .collect()
+}
+
+/// A search needs two characters.
+fn too_short(term: &str) -> bool {
+    term.chars().count() < 2
+}
+
+/// Answer to a search that was not made.
+fn no_search() -> SearchResponse {
+    SearchResponse {
+        items: Vec::new(),
+        companies: Vec::new(),
+        steam: SourceState::Ok,
+        igdb: SourceState::Disabled,
+        stale: false,
+    }
 }
 
 pub struct MetadataService {
@@ -298,13 +332,8 @@ impl MetadataService {
         language: MetadataLanguage,
     ) -> MetadataResult<SearchResponse> {
         let term = term.trim();
-        if term.chars().count() < 2 {
-            return Ok(SearchResponse {
-                items: Vec::new(),
-                steam: SourceState::Ok,
-                igdb: SourceState::Disabled,
-                stale: false,
-            });
+        if too_short(term) {
+            return Ok(no_search());
         }
         let normalized = term.to_lowercase();
         let steam_key = format!("steam:search:{}:{normalized}", language.code());
@@ -318,13 +347,7 @@ impl MetadataService {
                     let key = format!("igdb:search:{normalized}");
                     Some(
                         self.cached(&key, "igdb", SEARCH_TTL, || async move {
-                            let games = client.search(term).await?;
-                            Ok::<Vec<(Option<i64>, GameDetails)>, MetadataError>(
-                                games
-                                    .into_iter()
-                                    .map(|game| (game.steam_appid, game.details))
-                                    .collect(),
-                            )
+                            Ok(cached_igdb_games(client.search(term).await?))
                         })
                         .await,
                     )
@@ -332,7 +355,115 @@ impl MetadataService {
             }
         };
         let (steam_result, igdb_result) = tokio::join!(steam_future, igdb_future);
+        self.answer(steam_result, igdb_result).await
+    }
 
+    /// Lists the games of the publishers and studios whose name answers `term`, from Steam
+    /// and, when configured, from IGDB (games missing from Steam).
+    pub async fn search_company(
+        &self,
+        term: &str,
+        language: MetadataLanguage,
+    ) -> MetadataResult<SearchResponse> {
+        let term = term.trim();
+        if too_short(term) {
+            return Ok(no_search());
+        }
+        let normalized = term.to_lowercase();
+        let key = format!("steam:company:{}:{normalized}", language.code());
+        let steam = self
+            .cached(&key, "steam", SEARCH_TTL, || {
+                self.steam_company(term, language)
+            })
+            .await;
+        let mut names = steam
+            .as_ref()
+            .map(|fetched| fetched.value.companies.clone())
+            .unwrap_or_default();
+        // Asked second: Steam gives the full names ("EA" is "Electronic Arts").
+        let igdb = match self.igdb_client().await {
+            None => None,
+            Some(client) => {
+                let key = format!("igdb:company:{normalized}");
+                let known = names.clone();
+                Some(
+                    self.cached(&key, "igdb", SEARCH_TTL, || async move {
+                        let (companies, games) = client.company_games(term, &known).await?;
+                        Ok(CompanyGames {
+                            companies,
+                            games: cached_igdb_games(games),
+                        })
+                    })
+                    .await,
+                )
+            }
+        };
+        if let Some(Ok(fetched)) = &igdb
+            && !fetched.value.games.is_empty()
+        {
+            names.extend(fetched.value.companies.iter().cloned());
+        }
+        let answer = self
+            .answer(
+                steam.map(|fetched| fetched.map(|found| found.games)),
+                igdb.map(|result| result.map(|fetched| fetched.map(|found| found.games))),
+            )
+            .await?;
+        Ok(SearchResponse {
+            companies: companies::distinct(names),
+            ..answer
+        })
+    }
+
+    /// Games of the publishers and studios that Steam finds for `term`.
+    async fn steam_company(
+        &self,
+        term: &str,
+        language: MetadataLanguage,
+    ) -> MetadataResult<CompanyGames<GameSummary>> {
+        let mut found = self.steam.companies(term).await?;
+        if found.is_empty() {
+            // the exact name may still have been typed
+            found.push(Company {
+                name: term.to_owned(),
+                publisher: true,
+                developer: true,
+            });
+        }
+        let mut companies = Vec::new();
+        let mut games: Vec<GameSummary> = Vec::new();
+        let mut seen = HashSet::new();
+        for company in found {
+            let listed = self.steam.company_games(&company, language).await?;
+            if !listed.is_empty() {
+                companies.push(company.name);
+            }
+            games.extend(
+                listed
+                    .into_iter()
+                    .filter(|game| seen.insert(game.source_id)),
+            );
+        }
+        for batch in games.chunks_mut(steam::ITEMS_BATCH) {
+            match self.steam.complete(batch).await {
+                Ok(kinds) => {
+                    for (appid, kind) in kinds {
+                        self.remember_type(appid, Some(kind)).await;
+                    }
+                }
+                // the games keep the usual addresses of their pictures
+                Err(error) => tracing::warn!(%error, "cannot get the pictures of the games"),
+            }
+        }
+        Ok(CompanyGames { companies, games })
+    }
+
+    /// Answer to a search: the games of Steam, then the ones that only IGDB knows.
+    async fn answer(
+        &self,
+        steam_result: MetadataResult<Fetched<Vec<GameSummary>>>,
+        igdb_result: Option<MetadataResult<Fetched<Vec<CachedIgdbGame>>>>,
+    ) -> MetadataResult<SearchResponse> {
         let mut stale = false;
         let mut items = Vec::new();
         let steam_state = match steam_result {
@@ -381,6 +512,7 @@ impl MetadataService {
         self.mark_library(&mut items).await?;
         Ok(SearchResponse {
             items,
+            companies: Vec::new(),
             steam: steam_state,
             igdb: igdb_state,
             stale,
@@ -683,6 +815,113 @@ mod tests {
             release_date: None,
             library_id: None,
         }
+    }
+
+    #[tokio::test]
+    async fn games_of_a_company_come_from_both_sources_once() {
+        let service = service().await;
+        for appid in [1, 2, 3] {
+            let kind = if appid == 3 {
+                AppType::Software
+            } else {
+                AppType::Game
+            };
+            service.remember_type(appid, Some(kind)).await;
+        }
+        let added = games::insert(
+            &service.db,
+            &NewGame {
+                steam_appid: Some(2),
+                title: "Sekiro".into(),
+                ..NewGame::default()
+            },
+        )
+        .await
+        .unwrap();
+        let steam = Fetched {
+            value: vec![
+                summary(1, "ELDEN RING"),
+                summary(2, "Sekiro"),
+                summary(3, "Editor"),
+            ],
+            stale: false,
+        };
+        let igdb = |id, title: &str, steam_appid| {
+            let details = GameDetails {
+                source: GameSource::Igdb,
+                source_id: id,
+                steam_appid: None,
+                igdb_id: Some(id),
+                title: title.into(),
+                description: None,
+                release_date: None,
+                release_date_label: None,
+                coming_soon: false,
+                genres: Vec::new(),
+                developers: Vec::new(),
+                publishers: Vec::new(),
+                images: Default::default(),
+                dlc_appids: Vec::new(),
+                library_id: None,
+                app_type: None,
+                is_game: true,
+            };
+            (steam_appid, details)
+        };
+        let igdb = Fetched {
+            value: vec![
+                igdb(10, "Elden Ring", None),
+                igdb(11, "Shadows Die Twice", Some(2)),
+                igdb(12, "Ninja Blade", None),
+            ],
+            stale: true,
+        };
+        let answer = service.answer(Ok(steam), Some(Ok(igdb))).await.unwrap();
+        let found: Vec<_> = answer
+            .items
+            .iter()
+            .map(|item| (item.title.as_str(), item.library_id))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("ELDEN RING", None),
+                ("Sekiro", Some(added.id)),
+                ("Ninja Blade", None)
+            ]
+        );
+        assert!(answer.stale);
+    }
+
+    #[tokio::test]
+    async fn a_company_already_searched_needs_no_request() {
+        let service = service().await;
+        service.remember_type(1, Some(AppType::Game)).await;
+        let found = CompanyGames {
+            companies: vec!["FromSoftware, Inc.".into(), "FromSoftware".into()],
+            games: vec![summary(1, "ELDEN RING")],
+        };
+        metadata_cache::put(
+            &service.db,
+            "steam:company:fr:from software",
+            "steam",
+            &serde_json::to_string(&found).unwrap(),
+            ttl_ms(SEARCH_TTL),
+        )
+        .await
+        .unwrap();
+        let answer = service
+            .search_company(" From Software ", MetadataLanguage::French)
+            .await
+            .unwrap();
+        assert_eq!(answer.companies, ["FromSoftware, Inc."]);
+        assert_eq!(answer.items.len(), 1);
+        assert_eq!(answer.igdb, SourceState::Disabled);
+        let short = service
+            .search_company("a", MetadataLanguage::French)
+            .await
+            .unwrap();
+        assert!(short.companies.is_empty());
     }
 
     #[tokio::test]

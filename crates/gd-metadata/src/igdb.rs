@@ -5,9 +5,11 @@ use std::time::Duration;
 use gd_common::time::now_secs;
 use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
+use crate::companies;
 use crate::dates::unix_to_iso_date;
 use crate::error::{MetadataError, MetadataResult};
 use crate::http::check_status;
@@ -16,11 +18,15 @@ use crate::rate_limit::RateLimiter;
 use crate::text::plain_text;
 
 const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
-const GAMES_URL: &str = "https://api.igdb.com/v4/games";
+const API_URL: &str = "https://api.igdb.com/v4";
 const IMAGE_URL: &str = "https://images.igdb.com/igdb/image/upload";
 
 /// IGDB platform id of "PC (Microsoft Windows)".
 const PLATFORM_WINDOWS: i64 = 6;
+/// IGDB game types that are games by themselves: neither DLC, bundles, mods nor updates.
+const FULL_GAMES: &str = "0,4,6,8,9,10,11,12";
+/// Results that IGDB gives at most for a request.
+const MAX_RESULTS: usize = 500;
 /// IGDB external game source id of Steam.
 const EXTERNAL_STEAM: i64 = 1;
 
@@ -103,13 +109,17 @@ impl IgdbClient {
         Ok(parsed.access_token)
     }
 
-    async fn query(&self, body: String) -> MetadataResult<Vec<RawGame>> {
+    async fn query<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        body: String,
+    ) -> MetadataResult<Vec<T>> {
         for attempt in 0..2 {
             let token = self.access_token(attempt > 0).await?;
             self.limiter.acquire().await;
             let response = self
                 .http
-                .post(GAMES_URL)
+                .post(format!("{API_URL}/{endpoint}"))
                 .header("Client-ID", &self.credentials.client_id)
                 .bearer_auth(&token)
                 .body(body.clone())
@@ -129,7 +139,9 @@ impl IgdbClient {
     /// Checks the credentials with a token request and a trivial query.
     pub async fn test(&self) -> MetadataResult<()> {
         self.access_token(true).await?;
-        self.query("fields name; limit 1;".into()).await.map(|_| ())
+        self.query::<RawGame>("games", "fields name; limit 1;".into())
+            .await
+            .map(|_| ())
     }
 
     /// Searches PC games.
@@ -138,17 +150,61 @@ impl IgdbClient {
             "search \"{}\"; fields {FIELDS}; where platforms = ({PLATFORM_WINDOWS}); limit 20;",
             sanitize(term)
         );
-        Ok(self.query(body).await?.into_iter().map(convert).collect())
+        self.games(body).await
+    }
+
+    async fn games(&self, body: String) -> MetadataResult<Vec<IgdbGame>> {
+        let games = self.query("games", body).await?;
+        Ok(games.into_iter().map(convert).collect())
+    }
+
+    /// Publishers and studios that answer what was typed, or that are one of `known`, with
+    /// their PC games.
+    pub async fn company_games(
+        &self,
+        typed: &str,
+        known: &[String],
+    ) -> MetadataResult<(Vec<String>, Vec<IgdbGame>)> {
+        let found: Vec<RawCompany> = self
+            .query("companies", companies_query(typed, known))
+            .await?;
+        let names = companies::matching(
+            typed,
+            found
+                .iter()
+                .map(|company| (company.name.clone(), 1))
+                .collect(),
+        );
+        let ids: Vec<String> = found
+            .iter()
+            .filter(|company| {
+                names.contains(&company.name)
+                    || known
+                        .iter()
+                        .any(|name| companies::same_company(name, &company.name))
+            })
+            .map(|company| company.id.to_string())
+            .collect();
+        if ids.is_empty() {
+            return Ok((names, Vec::new()));
+        }
+        let body = format!(
+            "fields {FIELDS}; where platforms = ({PLATFORM_WINDOWS}) & game_type = ({FULL_GAMES}) \
+             & version_parent = null & involved_companies.company = ({}) \
+             & (involved_companies.publisher = true | involved_companies.developer = true); \
+             limit {MAX_RESULTS};",
+            ids.join(",")
+        );
+        Ok((names, self.games(body).await?))
     }
 
     /// Details of a game.
     pub async fn game(&self, id: i64) -> MetadataResult<IgdbGame> {
         let body = format!("fields {FIELDS}; where id = {id};");
-        self.query(body)
+        self.games(body)
             .await?
             .into_iter()
             .next()
-            .map(convert)
             .ok_or_else(|| MetadataError::NotFound(format!("IGDB game {id}")))
     }
 }
@@ -158,6 +214,23 @@ fn sanitize(term: &str) -> String {
     term.chars()
         .filter(|c| *c != '"' && *c != '\\' && *c != ';' && !c.is_control())
         .collect()
+}
+
+/// Request for the companies whose name starts with what was typed, in one word as well, or
+/// with a known name (without what follows a comma: ", Inc.").
+fn companies_query(typed: &str, known: &[String]) -> String {
+    let joined: String = typed.split_whitespace().collect();
+    let mut starts: Vec<String> = Vec::new();
+    for name in [typed, &joined]
+        .into_iter()
+        .chain(known.iter().filter_map(|name| name.split(',').next()))
+    {
+        let start = format!("name ~ \"{}\"*", sanitize(name.trim()));
+        if !starts.contains(&start) {
+            starts.push(start);
+        }
+    }
+    format!("fields name; where {}; limit 50;", starts.join(" | "))
 }
 
 pub fn image_url(size: &str, image_id: &str) -> String {
@@ -182,6 +255,12 @@ pub(crate) struct RawGame {
     artworks: Vec<RawImage>,
     #[serde(default)]
     external_games: Vec<RawExternal>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCompany {
+    id: i64,
+    name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -344,6 +423,19 @@ mod tests {
         // No wide image: the cards show the cover on a blurred copy of itself.
         assert_eq!(games[2].details.images.landscape, None);
         assert!(games[2].details.images.cover.is_some());
+    }
+
+    #[test]
+    fn companies_are_searched_with_and_without_spaces() {
+        assert_eq!(
+            companies_query("from software", &["FromSoftware, Inc.".into()]),
+            "fields name; where name ~ \"from software\"* | name ~ \"fromsoftware\"* \
+             | name ~ \"FromSoftware\"*; limit 50;"
+        );
+        assert_eq!(
+            companies_query("Valve", &["Valve".into()]),
+            "fields name; where name ~ \"Valve\"*; limit 50;"
+        );
     }
 
     #[test]

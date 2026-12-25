@@ -85,6 +85,13 @@
     scrollbar-color: var(--gd-line) transparent;
   }
 
+  input[type='checkbox'] {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    accent-color: var(--gd-accent);
+  }
+
   :focus-visible {
     outline: 2px solid var(--gd-accent);
     outline-offset: 2px;
@@ -107,16 +114,46 @@
   .btn-sm {
     @apply px-2.5 py-1.5 text-xs;
   }
+  .btn-lg {
+    @apply px-6 py-3 text-base;
+  }
   .input {
     @apply w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-subtle focus:border-accent focus:outline-none;
   }
   .label {
-    @apply mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase;
+    @apply mb-1.5 block text-sm font-semibold;
   }
   .card {
     @apply rounded-xl border border-line bg-panel;
   }
   .chip {
     @apply inline-flex items-center gap-1 rounded-full border border-line bg-elevated px-2 py-0.5 text-xs text-muted;
+  }
+
+  /* Shared look with Cinearr: choice between a few values, help box, tag of a site. */
+  .choice {
+    @apply grid gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(6.75rem, 1fr));
+  }
+  .choice-item {
+    @apply px-3 py-2.5 aria-checked:border-accent/60 aria-checked:bg-accent/15 aria-checked:text-accent;
+  }
+  .callout {
+    @apply rounded-lg border border-info/30 bg-info/10 px-3.5 py-3 text-sm;
+  }
+  .callout-warning {
+    @apply border-warning/30 bg-warning/10;
+  }
+  .tag {
+    @apply inline-flex shrink-0 items-center gap-1 rounded-md bg-hover px-1.5 py-0.5 text-[11px] leading-tight font-bold;
+  }
+  .tag-success {
+    @apply bg-success/15 text-success;
+  }
+  .tag-warning {
+    @apply bg-warning/15 text-warning;
+  }
+  .tag-danger {
+    @apply bg-danger/15 text-danger;
   }
 }

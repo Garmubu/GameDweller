@@ -59,7 +59,7 @@
     >
       {#if title}
         <div class="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
-          <h2 class="truncate text-base font-semibold">{title}</h2>
+          <h2 class="truncate text-lg font-bold">{title}</h2>
           <button class="btn btn-ghost btn-sm" onclick={onclose} aria-label={t('common.close')}>
             <Icon name="close" size={16} />
           </button>

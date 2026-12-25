@@ -1,12 +1,12 @@
 <script lang="ts">
   import { type Indexer, type IndexerForm, indexersApi } from '$lib/api';
+  import CheckField from '$lib/components/CheckField.svelte';
+  import Field from '$lib/components/Field.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
   import { IndexerFormState } from './formState.svelte';
   import IndexerFormFooter from './IndexerFormFooter.svelte';
-  import IndexerOptions from './IndexerOptions.svelte';
-  import IndexerTestLine from './IndexerTestLine.svelte';
 
   interface Props {
     open: boolean;
@@ -25,21 +25,19 @@
   let priority = $state(25);
   let trusted = $state(false);
   let privateTracker = $state(false);
-  let enabled = $state(true);
   const status = new IndexerFormState();
 
   const imported = $derived(indexer?.source === 'prowlarr');
 
   $effect(() => {
     if (!open) return;
-    name = indexer?.name ?? '';
+    name = indexer?.name ?? 'Torznab';
     url = indexer?.url ?? '';
     apiKey = '';
     categories = (indexer?.categories ?? [4050]).join(', ');
     priority = indexer?.priority ?? 25;
     trusted = indexer?.trusted ?? false;
     privateTracker = indexer?.private ?? false;
-    enabled = indexer?.enabled ?? true;
     status.reset();
   });
 
@@ -56,7 +54,7 @@
       url,
       categories: parseCategories(categories),
       priority: Number(priority),
-      enabled,
+      enabled: indexer?.enabled ?? true,
       trusted,
       private: privateTracker,
       apiKey: apiKey.trim() === '' ? null : apiKey.trim(),
@@ -72,76 +70,56 @@
   }
 </script>
 
-<Modal {open} {onclose} title={indexer ? t('indexers.editTitle') : t('catalog.torznab')} size="max-w-xl">
+<Modal {open} {onclose} title={t('catalog.torznab')} size="max-w-[760px]">
   <form
     id="indexer-form"
-    class="space-y-4 px-5 py-4"
+    class="space-y-4 px-5 py-5"
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
-    <div>
-      <label class="label" for="indexer-name">{t('indexers.fields.name')}</label>
+    <p class="text-sm text-muted">{t(imported ? 'indexers.importedHelp' : 'indexers.torznabIntro')}</p>
+    <Field id="indexer-name" label={t('indexers.fields.name')}>
       <input id="indexer-name" class="input" bind:value={name} required />
-    </div>
-    <div>
-      <label class="label" for="indexer-url">{t('indexers.fields.url')}</label>
+    </Field>
+    <Field id="indexer-url" label={t('indexers.fields.url')} hint={t('indexers.fields.urlHelp')}>
       <input
         id="indexer-url"
-        class="input font-mono"
+        class="input"
         bind:value={url}
-        placeholder="http://127.0.0.1:9117/api/v2.0/indexers/…/results/torznab/"
+        placeholder="http://127.0.0.1:9117/api/v2.0/indexers/xxx/results/torznab/"
         required
       />
-      <p class="mt-1 text-xs text-subtle">{t('indexers.fields.urlHelp')}</p>
-      {#if imported}<p class="mt-1 text-xs text-subtle">{t('indexers.importedHelp')}</p>{/if}
-    </div>
-    <div>
-      <label class="label" for="indexer-key">{t('indexers.fields.apiKey')}</label>
+    </Field>
+    <Field id="indexer-key" label={t('indexers.fields.apiKey')}>
       <input
         id="indexer-key"
-        class="input font-mono"
+        class="input"
         type="password"
         bind:value={apiKey}
         autocomplete="off"
         placeholder={indexer?.hasApiKey ? t('indexers.fields.apiKeyStored') : ''}
       />
-    </div>
-    <div class="grid grid-cols-2 gap-4">
-      <div>
-        <label class="label" for="indexer-categories">{t('indexers.fields.categories')}</label>
-        <input id="indexer-categories" class="input font-mono" bind:value={categories} />
-        <p class="mt-1 text-xs text-subtle">{t('indexers.fields.categoriesHelp')}</p>
-      </div>
-      <div>
-        <label class="label" for="indexer-priority">{t('indexers.fields.priority')}</label>
-        <input id="indexer-priority" class="input" type="number" min="1" max="50" bind:value={priority} />
-        <p class="mt-1 text-xs text-subtle">{t('indexers.fields.priorityHelp')}</p>
-      </div>
-    </div>
-    <label class="flex items-start gap-2 text-sm">
-      <input type="checkbox" class="mt-0.5" bind:checked={privateTracker} />
-      <span>
-        {t('indexers.fields.private')}
-        <span class="block text-xs text-subtle">{t('indexers.fields.privateHelp')}</span>
-      </span>
-    </label>
-    <IndexerOptions bind:trusted bind:enabled />
-
-    <IndexerTestLine result={status.result} kind="torznab" />
-    {#if status.error}
-      <p class="text-sm text-danger">{status.error}</p>
-    {/if}
+    </Field>
+    <Field
+      id="indexer-categories"
+      label={t('indexers.fields.categories')}
+      hint={t('indexers.fields.categoriesHelp')}
+    >
+      <input id="indexer-categories" class="input" bind:value={categories} />
+    </Field>
+    <Field id="indexer-priority" label={t('indexers.fields.priority')} hint={t('indexers.fields.priorityHelp')}>
+      <input id="indexer-priority" class="input" type="number" min="1" max="50" bind:value={priority} />
+    </Field>
+    <CheckField
+      bind:checked={privateTracker}
+      label={t('indexers.fields.private')}
+      hint={t('indexers.fields.privateHelp')}
+    />
+    <CheckField bind:checked={trusted} label={t('indexers.fields.trusted')} hint={t('indexers.fields.trustedHelp')} />
   </form>
   {#snippet footer()}
-    <IndexerFormFooter
-      form="indexer-form"
-      testing={status.testing}
-      saving={status.saving}
-      canTest={url.trim() !== ''}
-      ontest={test}
-      oncancel={onclose}
-    />
+    <IndexerFormFooter form="indexer-form" kind="torznab" {status} ready={url.trim() !== ''} ontest={test} />
   {/snippet}
 </Modal>

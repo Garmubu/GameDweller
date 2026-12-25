@@ -7,9 +7,10 @@ import {
   type CatalogFilter,
   configuredDefinitions,
   failedTest,
+  indexerDetail,
   isIndexing,
   matchesDefinition,
-  suggestedDefinitions,
+  siteHost,
   testSentence,
 } from './catalog';
 
@@ -54,13 +55,36 @@ describe('catalog filters', () => {
 });
 
 describe('catalog helpers', () => {
-  it('orders the suggestions as given and skips the missing ones', () => {
-    const definitions = [definition({ id: 'b' }), definition({ id: 'a' })];
-    expect(suggestedDefinitions(definitions, ['a', 'missing', 'b']).map((d) => d.id)).toEqual(['a', 'b']);
-  });
-
   it('lists the configured definitions', () => {
     expect(configuredDefinitions([{ definitionId: '1337x' }, { definitionId: null }])).toEqual(['1337x']);
+  });
+
+  it('shows an address without its scheme nor the key it may hold', () => {
+    expect(siteHost('https://www.limetorrents.lol/')).toBe('www.limetorrents.lol');
+    expect(siteHost('http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/?apikey=secret')).toBe(
+      '127.0.0.1:9117/api/v2.0/indexers/all/results/torznab',
+    );
+  });
+
+  it('describes an indexer in one line', () => {
+    setLocale('en');
+    const site = {
+      kind: 'cardigann',
+      source: 'catalog',
+      definitionId: '1337x',
+      url: '',
+      priority: 25,
+      hasApiKey: false,
+    } as const;
+    expect(indexerDetail(site)).toBe('1337x · priority 25');
+    expect(indexerDetail({ ...site, source: 'custom', url: 'https://1337x.to/' })).toBe(
+      '1337x · Custom · 1337x.to · priority 25',
+    );
+    const feed = { ...site, kind: 'torznab', definitionId: null, url: 'http://127.0.0.1:9696/1/api' } as const;
+    expect(indexerDetail(feed)).toBe('Torznab · 127.0.0.1:9696/1/api · no API key · priority 25');
+    expect(indexerDetail({ ...feed, source: 'prowlarr', hasApiKey: true })).toBe(
+      'Prowlarr · 127.0.0.1:9696/1/api · priority 25',
+    );
   });
 
   it('tells when categories are being read', () => {

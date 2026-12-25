@@ -226,6 +226,8 @@ export type SourceState =
 
 export interface SearchResponse {
   items: GameSummary[];
+  /** Publishers and studios found, for a search by company. */
+  companies: string[];
   steam: SourceState;
   igdb: SourceState;
   stale: boolean;

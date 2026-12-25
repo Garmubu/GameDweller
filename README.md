@@ -26,7 +26,8 @@
 GameDweller follows the familiar *arr workflow — **Discover → Library → Manual search →
 Download → Test → Install** — with a strong focus on safety:
 
-1. **Discover** games (Steam Store data, no account or API key needed) and add them to your library.
+1. **Discover** games by name, or all the games of a publisher or a studio (Steam Store data, no
+   account or API key needed), and add them to your library.
 2. **Search manually** across the sites you pick from the indexer catalog (the definitions
    published by the Prowlarr project, downloaded and cached by GameDweller), your own
    definitions, or Torznab feeds (Jackett, Prowlarr…).

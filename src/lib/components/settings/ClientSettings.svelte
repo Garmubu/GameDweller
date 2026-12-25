@@ -11,8 +11,8 @@
     type ClientSettings,
     clientApi,
   } from '$lib/api';
+  import Field from '$lib/components/Field.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import ResultLine from '$lib/components/ResultLine.svelte';
   import BuiltinClientFields from '$lib/components/settings/BuiltinClientFields.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -20,16 +20,13 @@
   import { errorMessage } from '$lib/utils/errors';
 
   interface Props {
-    /** Without its card and title (first-launch assistant). */
+    /** Short form of the first-launch assistant: what the connection needs, without the
+     * card nor the "Save" button (the assistant saves when it moves on). */
     embedded?: boolean;
-    onsaved?: (settings: ClientSettings) => void;
-    /** Called after each test, and with `false` when the form changes. */
-    ontested?: (ok: boolean) => void;
-    /** Shows the "Save" button (the assistant saves when it moves on). */
-    showSave?: boolean;
+    onsaved?: () => void;
   }
 
-  let { embedded = false, onsaved, ontested, showSave = true }: Props = $props();
+  let { embedded = false, onsaved }: Props = $props();
 
   let kinds = $state<ClientDescription[]>([]);
   let kind = $state<ClientKind>('qbittorrent');
@@ -90,7 +87,6 @@
 
   function changed() {
     result = null;
-    ontested?.(false);
   }
 
   async function choose(next: ClientDescription) {
@@ -137,13 +133,11 @@
       const info = await clientApi.test(form());
       result = {
         ok: true,
-        text: t('client.testOk', { name: info.name, version: info.version }),
+        text: `✓ ${info.name} ${info.version}`,
         warnings: info.warnings.map((code) => t(`client.warnings.${code}`)),
       };
-      ontested?.(true);
     } catch (error) {
       result = { ok: false, text: errorMessage(error), warnings: [] };
-      ontested?.(false);
     } finally {
       busy = null;
     }
@@ -158,8 +152,8 @@
       savedKind = saved.kind;
       elsewhere = saved.elsewhere;
       password = '';
-      notify('success', t('client.saved'));
-      onsaved?.(saved);
+      if (!embedded) notify('success', t('client.saved'));
+      onsaved?.();
       return true;
     } catch (error) {
       result = { ok: false, text: errorMessage(error), warnings: [] };
@@ -171,160 +165,131 @@
 </script>
 
 {#snippet folderField()}
-  <div>
-    <label class="label" for="client-save-path">{t('client.savePath')}</label>
-    <div class="flex gap-2">
-      <input id="client-save-path" class="input font-mono" bind:value={savePath} oninput={changed} />
-      <button class="btn" type="button" onclick={browse}>{t('common.browse')}</button>
+  <Field
+    id="client-save-path"
+    label={t(integrated ? 'client.savePath' : 'client.savePathOptional')}
+    hint={integrated
+      ? t('client.builtin.savePathHelp')
+      : t('client.savePathHelp', { name: current?.name ?? '' })}
+  >
+    <div class="flex gap-2.5">
+      <input id="client-save-path" class="input" bind:value={savePath} oninput={changed} />
+      <button class="btn" type="button" onclick={browse} aria-label={t('common.browse')} title={t('common.browse')}>
+        <Icon name="folder" size={16} />
+      </button>
     </div>
-    <p class="mt-1 text-xs text-subtle">
-      {integrated ? t('client.builtin.savePathHelp') : t('client.savePathHelp')}
-    </p>
-  </div>
+  </Field>
 {/snippet}
 
-<section class={embedded ? 'space-y-5' : 'card space-y-5 p-6'}>
+{#snippet credentials()}
+  {#if integrated || current?.username !== 'none'}
+    <Field id="client-user" label={t('client.username')}>
+      <input id="client-user" class="input" bind:value={username} oninput={changed} autocomplete="off" />
+    </Field>
+  {/if}
+  <Field
+    id="client-password"
+    label={t('client.password')}
+    hint={kind === 'deluge' ? t('client.defaultValue', { value: 'deluge' }) : undefined}
+  >
+    <input
+      id="client-password"
+      class="input"
+      type="password"
+      bind:value={password}
+      oninput={changed}
+      autocomplete="off"
+      placeholder={(integrated ? hasPassword : storedPassword) ? t('indexers.fields.apiKeyStored') : ''}
+    />
+  </Field>
+{/snippet}
+
+<section class={embedded ? '' : 'card p-6'}>
   {#if !embedded}
-    <div>
-      <h2 class="text-base font-semibold">{t('settings.tabs.client')}</h2>
-      <p class="mt-1 text-sm text-muted">{t('client.description')}</p>
-    </div>
+    <h2 class="text-lg font-semibold">{t('client.choose')}</h2>
+    <p class="mt-1 mb-3.5 text-sm text-muted">{t('client.description')}</p>
   {/if}
 
   {#if !loaded}
     <Spinner size={18} />
   {:else}
-    <div class="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label={t('client.choose')}>
+    <div class="choice" role="radiogroup" aria-label={t('client.choose')}>
       {#each kinds as item (item.kind)}
         <button
           type="button"
           role="radio"
           aria-checked={item.kind === kind}
-          class={[
-            'rounded-xl border px-3 py-3 text-left text-sm font-semibold transition',
-            item.kind === kind
-              ? 'border-accent bg-accent/10 text-fg ring-1 ring-accent'
-              : 'border-line bg-elevated text-muted hover:border-accent/50 hover:text-fg',
-          ]}
+          class="btn choice-item"
           onclick={() => choose(item)}
         >
           {item.kind === 'builtin' ? t('client.builtin.name') : item.name}
-          {#if item.kind === 'builtin'}
-            <span class="chip ml-1 text-[10px] font-semibold text-warning">{t('client.builtin.beta')}</span>
-          {/if}
-          {#if item.kind === savedKind}
-            <span class="mt-0.5 block text-[11px] font-normal text-subtle">{t('client.current')}</span>
-          {/if}
         </button>
       {/each}
     </div>
 
     {#if current}
-      <p class="flex gap-2 rounded-lg border border-line bg-elevated px-3 py-2.5 text-sm">
-        <Icon name="info" size={15} class="mt-0.5 shrink-0 text-info" />
-        <span>{t(`client.help.${current.kind}`)}</span>
+      <p class="callout my-3">
+        {#if integrated}<span class="tag tag-warning mr-1">{t('client.builtin.beta')}</span>{/if}
+        {t(`client.help.${current.kind}`)}
       </p>
 
-      {#if integrated}
-        {@render folderField()}
-        <BuiltinClientFields
-          bind:settings={builtin}
-          bind:username
-          bind:password
-          storedPassword={hasPassword}
-          onchange={changed}
-        />
-        <p class="flex gap-2 text-sm text-muted">
-          <Icon name="info" size={15} class="mt-0.5 shrink-0 text-info" />
-          <span>{t('client.builtin.closedNote')}</span>
-        </p>
-      {:else}
-        <div>
-          <label class="label" for="client-url">{t('client.url')}</label>
-          <input id="client-url" class="input font-mono" bind:value={url} oninput={changed} />
-          <p class="mt-1 text-xs text-subtle">{t('client.urlHelp', { url: current.defaultUrl })}</p>
-        </div>
-
-        <div class={current.username === 'none' ? '' : 'grid grid-cols-2 gap-4'}>
-          {#if current.username !== 'none'}
-            <div>
-              <label class="label" for="client-user">
-                {t('client.username')}
-                {#if current.username === 'optional'}<span class="font-normal text-subtle">({t('client.optional')})</span
-                  >{/if}
-              </label>
-              <input id="client-user" class="input" bind:value={username} oninput={changed} autocomplete="off" />
-            </div>
+      <div class="grid grid-cols-2 gap-x-4.5 gap-y-4">
+        {#if integrated}
+          {@render folderField()}
+          <BuiltinClientFields bind:settings={builtin} {embedded} {credentials} onchange={changed} />
+        {:else}
+          <Field id="client-url" label={t('client.url')} hint={t('client.defaultValue', { value: current.defaultUrl })}>
+            <input id="client-url" class="input" bind:value={url} oninput={changed} />
+          </Field>
+          {#if !embedded}
+            <Field
+              id="client-category"
+              label={t(`client.categoryLabel.${current.kind}`)}
+              hint={t(`client.categoryHelp.${current.kind}`)}
+            >
+              <input id="client-category" class="input" bind:value={category} oninput={changed} />
+            </Field>
           {/if}
-          <div>
-            <label class="label" for="client-password">{t('client.password')}</label>
-            <input
-              id="client-password"
-              class="input"
-              type="password"
-              bind:value={password}
-              oninput={changed}
-              autocomplete="off"
-              placeholder={storedPassword ? t('indexers.fields.apiKeyStored') : ''}
-            />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="label" for="client-category">{t(`client.categoryLabel.${current.kind}`)}</label>
-            <input id="client-category" class="input font-mono" bind:value={category} oninput={changed} />
-            <p class="mt-1 text-xs text-subtle">{t(`client.categoryHelp.${current.kind}`)}</p>
-          </div>
-          {#if current.savePath}
+          {@render credentials()}
+          {#if !embedded && current.savePath}
             {@render folderField()}
           {/if}
-        </div>
+        {/if}
+      </div>
 
-      {/if}
-
-      {#if !current.stopsAfterMetadata}
-        <p class="flex gap-2 text-xs text-muted">
-          <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warning" />
-          <span>
-            {t('client.magnetNote', { name: current.name })}
-            {#if current.kind === 'utorrent'}{t('client.utorrentNote')}{/if}
-          </span>
+      {#if !embedded && !current.stopsAfterMetadata}
+        <p class="callout callout-warning mt-4">
+          {t('client.magnetNote', { name: current.name })}
+          {#if current.kind === 'utorrent'}{t('client.utorrentNote')}{/if}
         </p>
       {/if}
     {/if}
 
     {#if elsewhere > 0}
-      <p class="flex gap-2 text-sm text-warning">
-        <Icon name="alert" size={15} class="mt-0.5 shrink-0" />
-        <span>{t('client.elsewhere', { count: elsewhere })}</span>
-      </p>
+      <p class="callout callout-warning mt-4">{t('client.elsewhere', { count: elsewhere })}</p>
     {/if}
 
-    {#if result}
-      <div class="space-y-1">
-        <ResultLine ok={result.ok} message={result.text} />
-        {#each result.warnings as warning (warning)}
-          <p class="flex items-center gap-2 text-sm text-warning">
-            <Icon name="alert" size={15} />
-            {warning}
-          </p>
-        {/each}
-      </div>
-    {/if}
-
-    <div class="flex gap-2">
-      <button class="btn" onclick={test} disabled={busy !== null || incomplete}>
-        {#if busy === 'test'}<Spinner size={14} />{:else}<Icon name="flask" size={15} />{/if}
-        {t('common.test')}
+    <div class="mt-4 flex items-center gap-3">
+      <button class="btn" type="button" onclick={test} disabled={busy !== null || incomplete}>
+        {t(integrated ? 'common.test' : 'client.testConnection')}
       </button>
-      {#if showSave}
-        <button class="btn btn-primary" onclick={save} disabled={busy !== null || incomplete}>
+      <div class="min-w-0 flex-1 text-sm" role="status">
+        {#if busy === 'test'}
+          <Spinner size={16} />
+        {:else if result}
+          <span class={result.ok ? 'text-success' : 'text-danger'}>{result.text}</span>
+          {#each result.warnings as warning (warning)}
+            <span class="text-warning">{warning}</span>
+          {/each}
+        {/if}
+      </div>
+      {#if !embedded}
+        <button class="btn btn-primary" type="button" onclick={save} disabled={busy !== null || incomplete}>
           {#if busy === 'save'}<Spinner size={14} class="text-accent-fg" />{/if}
           {t('common.save')}
         </button>
       {/if}
     </div>
-    <p class="text-xs text-subtle">{t('services.secretsNote')}</p>
+    {#if !embedded}<p class="mt-3 text-xs text-muted">{t('services.secretsNote')}</p>{/if}
   {/if}
 </section>
