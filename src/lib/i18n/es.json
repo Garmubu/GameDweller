@@ -363,7 +363,7 @@
     "companyPlaceholder": "Buscar un editor o un estudio: Activision, FromSoftware…",
     "companyGames": "{count, plural, one {# juego} other {# juegos}}",
     "noCompany": "Ningún editor ni estudio para «{query}»",
-    "noCompanyHint": "Pruebe con el nombre completo, tal como aparece en Steam Store."
+    "noCompanyHint": "Prueba con el nombre completo, tal como aparece en Steam Store."
   },
   "library": {
     "title": "Biblioteca",
@@ -490,7 +490,7 @@
     "title": "Indexadores",
     "add": "Añadir un indexador",
     "empty": "Ningún indexador",
-    "emptyHint": "Añada al menos un sitio. La lista de sitios procede del proyecto Prowlarr y se actualiza automáticamente.",
+    "emptyHint": "Añade al menos un sitio. La lista de sitios procede del proyecto Prowlarr y se actualiza automáticamente.",
     "trusted": "De confianza",
     "noKey": "sin clave API",
     "testOk": "Conectado ({server}).",
@@ -522,7 +522,7 @@
     "reachable": "Sitio accesible",
     "failed": "Error",
     "priority": "prioridad {n}",
-    "torznabIntro": "Torznab es el protocolo estándar de Jackett y Prowlarr: si ya configuró un sitio allí, GameDweller puede consultarlo a través de ellos."
+    "torznabIntro": "Torznab es el protocolo estándar de Jackett y Prowlarr: si ya configuraste un sitio allí, GameDweller puede consultarlo a través de ellos."
   },
   "client": {
     "description": "El programa que descarga los torrents. GameDweller lo controla a través de su interfaz web.",
@@ -573,7 +573,7 @@
       "seedingHelp": "Ratio y duración en minutos (-1 = ilimitado).",
       "ratio": "Ratio (-1 = ilimitado)",
       "minutes": "Minutos (-1 = ilimitado)",
-      "portHelp": "Abra este puerto (TCP y UDP) en su router para que más pares puedan conectarse a GameDweller. No se usa a través del proxy."
+      "portHelp": "Abre este puerto (TCP y UDP) en tu router para que más pares puedan conectarse a GameDweller. No se usa a través del proxy."
     },
     "defaultValue": "Por defecto: {value}",
     "testConnection": "Probar la conexión",
@@ -1230,7 +1230,7 @@
     "more": "{count} sitios más: afina la búsqueda.",
     "torznab": "Torznab genérico",
     "torznabHint": "Para un indexador que ya usas a través de Jackett, Prowlarr o cualquier servicio compatible con Torznab: pega su dirección Torznab y su clave API.",
-    "customHint": "Una definición propia sustituye a una definición oficial con el mismo identificador. Recargue la lista después de añadir un archivo.",
+    "customHint": "Una definición propia sustituye a una definición oficial con el mismo identificador. Recarga la lista después de añadir un archivo.",
     "openFolder": "Abrir la carpeta",
     "reload": "Volver a cargar",
     "configure": "Configurar el indexador",
@@ -1238,7 +1238,7 @@
     "displayName": "Nombre mostrado",
     "address": "Dirección del sitio",
     "mirrors": "Espejos conocidos:",
-    "mirrorsHint": "También puede escribir otra dirección (por ejemplo, la usada en Prowlarr o Jackett).",
+    "mirrorsHint": "También puedes escribir otra dirección (por ejemplo, la usada en Prowlarr o Jackett).",
     "secretStored": "•••••• (guardado, déjalo vacío para conservarlo)",
     "categories": {
       "pcGames": "PC/Juegos (4050)",
@@ -1250,7 +1250,7 @@
     "gamesOnlyHint": "Oculta los sitios cuyas categorías no contienen ningún juego. Los sitios aún no comprobados siguen visibles.",
     "content": "Contenido",
     "allContents": "Todos los contenidos",
-    "customDir": "Definiciones propias: coloque sus archivos .yml en {dir}"
+    "customDir": "Definiciones propias: coloca tus archivos .yml en {dir}"
   },
   "games": {
     "folder": "Carpeta de juegos",
@@ -1304,13 +1304,13 @@
       "title": "Bienvenido a GameDweller",
       "lead": "Busca un juego: GameDweller encuentra la mejor release en tus sitios, hace que tu cliente torrent la descargue, la prueba en un espacio aislado y luego la instala y la inicia.",
       "steps": "Unos minutos de configuración:",
-      "stepClient": "su cliente torrent (qBittorrent, Transmission, Deluge, µTorrent o el cliente integrado)",
+      "stepClient": "tu cliente torrent (qBittorrent, Transmission, Deluge, µTorrent o el cliente integrado)",
       "stepGames": "la carpeta de tus juegos",
       "stepIndexers": "tus sitios (indexadores)",
       "stepSandboxie": "Sandboxie para las pruebas aisladas (opcional)"
     },
     "client": {
-      "lead": "Elija el programa que descarga sus torrents: GameDweller lo controla a través de su interfaz web."
+      "lead": "Elige el programa que descarga tus torrents: GameDweller lo controla a través de su interfaz web."
     },
     "games": {
       "title": "Carpeta de juegos",
