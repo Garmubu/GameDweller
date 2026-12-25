@@ -183,6 +183,8 @@ pub struct SearchResponse {
     pub igdb: SourceState,
     /// At least one source answered from an expired cache entry.
     pub stale: bool,
+    /// Games left out because of their sexual content.
+    pub hidden: usize,
 }
 
 /// Value fetched from a source or from the cache.

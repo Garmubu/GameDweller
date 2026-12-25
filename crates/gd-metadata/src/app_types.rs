@@ -74,6 +74,41 @@ impl AppType {
     }
 }
 
+/// What the store says of an application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppInfo {
+    pub kind: AppType,
+    /// Sexual content is what the game is about (see [`is_sexual`]).
+    pub sexual: bool,
+}
+
+/// Whether the games with sexual content are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SexualContent {
+    Hidden,
+    Shown,
+}
+
+/// Content descriptors of the store: "Adult Only Sexual Content" and "Frequent Nudity or Sexual
+/// Content". "Some Nudity or Sexual Content" (1) is not one of them: The Witcher 3, Cyberpunk
+/// 2077 and Baldur's Gate 3 have it.
+const SEXUAL_DESCRIPTORS: [i64; 2] = [3, 4];
+
+/// Tag "Hentai": many games that carry it declare no sexual content.
+const HENTAI_TAG: i64 = 9130;
+
+/// Tags read for each application. Further down the list, "Hentai" is a joke of the players
+/// (CARRION has it in twentieth place).
+pub const TAGS_READ: i64 = 15;
+
+/// Whether sexual content is what a game is about, from its descriptors and its main tags.
+pub fn is_sexual(descriptors: &[i64], tags: &[i64]) -> bool {
+    SEXUAL_DESCRIPTORS
+        .iter()
+        .any(|descriptor| descriptors.contains(descriptor))
+        || tags.contains(&HENTAI_TAG)
+}
+
 /// Application ids listed in `data/not-games.txt`.
 fn not_games() -> &'static HashSet<i64> {
     static IDS: OnceLock<HashSet<i64>> = OnceLock::new();
@@ -111,13 +146,27 @@ const NON_GAME_WORDS: &[&str] = &[
     "artbook",
 ];
 
-/// Whether the name alone shows a product that is not a game (hardware, soundtrack, art book).
-pub fn is_non_game_name(title: &str) -> bool {
-    let words: Vec<String> = title
+/// Words that announce a sexual content, used when the store did not describe the game.
+const SEXUAL_WORDS: &[&str] = &["hentai", "nsfw", "porn", "sex"];
+
+fn words(title: &str) -> Vec<String> {
+    title
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
-        .collect();
+        .collect()
+}
+
+/// Whether the name alone announces a sexual content.
+pub fn is_sexual_name(title: &str) -> bool {
+    words(title)
+        .iter()
+        .any(|word| SEXUAL_WORDS.contains(&word.as_str()))
+}
+
+/// Whether the name alone shows a product that is not a game (hardware, soundtrack, art book).
+pub fn is_non_game_name(title: &str) -> bool {
+    let words = words(title);
     if words
         .iter()
         .any(|word| NON_GAME_WORDS.contains(&word.as_str()))

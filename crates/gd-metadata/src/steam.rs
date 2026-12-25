@@ -8,7 +8,7 @@ use gd_core::games::{GameImages, Screenshot};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::app_types::{self, AppType};
+use crate::app_types::{self, AppInfo, AppType};
 use crate::companies;
 use crate::dates::{parse_release_date, unix_to_iso_date};
 use crate::error::{MetadataError, MetadataResult};
@@ -154,13 +154,14 @@ impl SteamClient {
         parse_featured(&json)
     }
 
-    /// Kind of each application (at most [`ITEMS_BATCH`] ids). Applications unknown to the
-    /// store are missing from the result.
-    pub async fn app_types(&self, appids: &[i64]) -> MetadataResult<HashMap<i64, AppType>> {
+    /// Kind and content of each application (at most [`ITEMS_BATCH`] ids). Applications unknown
+    /// to the store are missing from the result.
+    pub async fn app_infos(&self, appids: &[i64]) -> MetadataResult<HashMap<i64, AppInfo>> {
+        let wanted = json!({ "include_tag_count": app_types::TAGS_READ });
         let json = self
-            .store_items(appids, MetadataLanguage::English, json!({}))
+            .store_items(appids, MetadataLanguage::English, wanted)
             .await?;
-        Ok(parse_store_items(&json))
+        Ok(parse_app_infos(&json))
     }
 
     /// Short description of each DLC (at most [`ITEMS_BATCH`] ids), in the order of the ids.
@@ -254,14 +255,17 @@ impl SteamClient {
         parse_list(&json)
     }
 
-    /// Kind and pictures of the games of a list (at most [`ITEMS_BATCH`]): the address of the
-    /// pictures cannot be guessed for the recent games.
+    /// Pictures of the games of a list (at most [`ITEMS_BATCH`]), whose address cannot be guessed
+    /// for the recent games. Returns their kind and content.
     pub async fn complete(
         &self,
         games: &mut [GameSummary],
-    ) -> MetadataResult<HashMap<i64, AppType>> {
+    ) -> MetadataResult<HashMap<i64, AppInfo>> {
         let appids: Vec<i64> = games.iter().map(|game| game.source_id).collect();
-        let wanted = json!({ "include_assets": true });
+        let wanted = json!({
+            "include_assets": true,
+            "include_tag_count": app_types::TAGS_READ,
+        });
         let json = self
             .store_items(&appids, MetadataLanguage::English, wanted)
             .await?;
@@ -278,7 +282,7 @@ impl SteamClient {
                 game.cover = Some(cover);
             }
         }
-        Ok(kinds(&items))
+        Ok(infos(&items))
     }
 
     /// Asks the store for many applications in one request.
@@ -337,6 +341,16 @@ struct StoreItem {
     assets: Option<StoreAssets>,
     #[serde(default)]
     basic_info: Option<StoreBasicInfo>,
+    #[serde(default)]
+    content_descriptorids: Vec<i64>,
+    #[serde(default)]
+    tags: Vec<StoreTag>,
+}
+
+#[derive(Deserialize)]
+struct StoreTag {
+    #[serde(default)]
+    tagid: i64,
 }
 
 #[derive(Deserialize)]
@@ -398,15 +412,22 @@ fn found_items(json: &Value) -> HashMap<i64, StoreItem> {
         .collect()
 }
 
-/// Kind of each application of a `GetItems` response.
-pub fn parse_store_items(json: &Value) -> HashMap<i64, AppType> {
-    kinds(&found_items(json))
+/// Kind and content of each application of a `GetItems` response.
+fn parse_app_infos(json: &Value) -> HashMap<i64, AppInfo> {
+    infos(&found_items(json))
 }
 
-fn kinds(items: &HashMap<i64, StoreItem>) -> HashMap<i64, AppType> {
+fn infos(items: &HashMap<i64, StoreItem>) -> HashMap<i64, AppInfo> {
     items
         .iter()
-        .map(|(appid, item)| (*appid, AppType::from_store_type(item.kind)))
+        .map(|(appid, item)| {
+            let tags: Vec<i64> = item.tags.iter().map(|tag| tag.tagid).collect();
+            let info = AppInfo {
+                kind: AppType::from_store_type(item.kind),
+                sexual: app_types::is_sexual(&item.content_descriptorids, &tags),
+            };
+            (*appid, info)
+        })
         .collect()
 }
 
@@ -777,6 +798,7 @@ pub fn parse_featured(json: &Value) -> MetadataResult<Vec<FeaturedSection>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_types::SexualContent;
     use serde_json::json;
 
     #[test]
@@ -968,17 +990,40 @@ mod tests {
 
     #[test]
     fn store_items_give_the_kinds() {
-        let kinds = parse_store_items(&store_items_fixture());
-        assert_eq!(kinds.len(), 8);
-        assert_eq!(kinds[&1675200], AppType::Hardware);
-        assert_eq!(kinds[&1675180], AppType::Game);
-        assert_eq!(kinds[&2138330], AppType::Dlc);
-        assert_eq!(kinds[&5641790], AppType::Demo);
-        assert_eq!(kinds[&1206340], AppType::Music);
-        assert_eq!(kinds[&431960], AppType::Software);
-        assert!(!kinds.contains_key(&999999999));
-        assert!(parse_store_items(&json!({ "response": {} })).is_empty());
-        assert!(parse_store_items(&json!([])).is_empty());
+        let infos = parse_app_infos(&store_items_fixture());
+        assert_eq!(infos.len(), 8);
+        assert_eq!(infos[&1675200].kind, AppType::Hardware);
+        assert_eq!(infos[&1675180].kind, AppType::Game);
+        assert_eq!(infos[&2138330].kind, AppType::Dlc);
+        assert_eq!(infos[&5641790].kind, AppType::Demo);
+        assert_eq!(infos[&1206340].kind, AppType::Music);
+        assert_eq!(infos[&431960].kind, AppType::Software);
+        assert!(!infos.contains_key(&999999999));
+        assert!(parse_app_infos(&json!({ "response": {} })).is_empty());
+        assert!(parse_app_infos(&json!([])).is_empty());
+    }
+
+    #[test]
+    fn sexual_content_is_told_from_a_few_scenes() {
+        // answers recorded in December 2026 (trimmed), with the first tags only
+        let json = json!({ "response": { "store_items": [
+            { "appid": 292030, "success": 1, "name": "The Witcher 3", "content_descriptorids": [1, 5],
+              "tags": [{ "tagid": 6650, "weight": 900 }, { "tagid": 12095, "weight": 700 }] },
+            { "appid": 1086940, "success": 1, "name": "Baldur's Gate 3",
+              "content_descriptorids": [1, 2, 5], "tags": [{ "tagid": 12095, "weight": 900 }] },
+            { "appid": 339800, "success": 1, "name": "HuniePop", "content_descriptorids": [1, 3, 5, 4] },
+            { "appid": 860910, "success": 1, "name": "Hentai 3018", "content_descriptorids": [1, 4, 5] },
+            { "appid": 1406990, "success": 1, "name": "NEKOPARA Vol. 4",
+              "tags": [{ "tagid": 12095, "weight": 900 }, { "tagid": 9130, "weight": 800 }] },
+            { "appid": 367520, "success": 1, "name": "Hollow Knight" }
+        ]}});
+        let mut sexual: Vec<i64> = parse_app_infos(&json)
+            .into_iter()
+            .filter(|(_, info)| info.sexual)
+            .map(|(appid, _)| appid)
+            .collect();
+        sexual.sort_unstable();
+        assert_eq!(sexual, [339800, 860910, 1406990]);
     }
 
     #[test]
@@ -1076,10 +1121,10 @@ mod tests {
         assert!(matching_companies("ubisoft", &json).is_empty());
     }
 
-    fn kinds_of(json: &Value) -> HashMap<i64, Option<AppType>> {
-        parse_store_items(json)
+    fn infos_of(json: &Value) -> HashMap<i64, Option<AppInfo>> {
+        parse_app_infos(json)
             .into_iter()
-            .map(|(appid, kind)| (appid, Some(kind)))
+            .map(|(appid, info)| (appid, Some(info)))
             .collect()
     }
 
@@ -1096,8 +1141,8 @@ mod tests {
         });
         let mut sections = parse_featured(&json).unwrap();
         assert_eq!(sections[0].items.len(), 5);
-        let kinds = kinds_of(&store_items_fixture());
-        crate::service::retain_games(&mut sections[0].items, &kinds);
+        let infos = infos_of(&store_items_fixture());
+        crate::service::retain_games(&mut sections[0].items, &infos, SexualContent::Hidden);
         let titles: Vec<_> = sections[0].items.iter().map(|i| i.title.as_str()).collect();
         assert_eq!(titles, ["Hades"]);
     }
@@ -1114,12 +1159,16 @@ mod tests {
         });
         let mut results = parse_search(&json).unwrap();
         assert_eq!(results.len(), 2);
-        crate::service::retain_games(&mut results, &kinds_of(&store_items_fixture()));
+        crate::service::retain_games(
+            &mut results,
+            &infos_of(&store_items_fixture()),
+            SexualContent::Hidden,
+        );
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].source_id, 1145360);
         // Without an answer from the store, the name gives it away.
         let mut results = parse_search(&json).unwrap();
-        crate::service::retain_games(&mut results, &HashMap::new());
+        crate::service::retain_games(&mut results, &HashMap::new(), SexualContent::Hidden);
         assert_eq!(results.len(), 1);
     }
 

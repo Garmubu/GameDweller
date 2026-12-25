@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-
   import {
     type AfterInstall,
     type AppSettings,
@@ -14,6 +13,7 @@
     type UpdatesOverview,
   } from '$lib/api';
   import { onEvent } from '$lib/api/events';
+  import CheckField from '$lib/components/CheckField.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import AssociateFolderDialog from '$lib/components/games/AssociateFolderDialog.svelte';
   import GamesFolderField from '$lib/components/games/GamesFolderField.svelte';
@@ -28,6 +28,7 @@
 
   let folder = $state(appState.settings.libraryDir ?? '');
   let freeSpace = $state(appState.settings.minFreeSpaceMb);
+  let sexualContent = $state(appState.settings.showSexualContent);
   let mappings = $state(appState.settings.pathMappings.map((m) => `${m.remote} => ${m.local}`).join('\n'));
   let report = $state<ScanReport | null>(null);
   let associating = $state<UnknownFolder | null>(null);
@@ -73,6 +74,10 @@
     const libraryDir = path === appState.info?.defaultLibraryDir ? null : path;
     if (libraryDir === appState.settings.libraryDir) return;
     await save({ libraryDir });
+  }
+
+  async function saveSexualContent() {
+    if (!(await save({ showSexualContent: sexualContent }))) sexualContent = appState.settings.showSexualContent;
   }
 
   function saveMappings() {
@@ -192,6 +197,13 @@
       <p class="mt-1.5 text-xs text-subtle">{t('games.afterInstallHelp')}</p>
     </div>
   </div>
+
+  <CheckField
+    bind:checked={sexualContent}
+    label={t('games.sexualContent')}
+    hint={t('games.sexualContentHelp')}
+    onchange={saveSexualContent}
+  />
 
   <div>
     <h3 class="label">{t('update.section')}</h3>

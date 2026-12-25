@@ -7,7 +7,7 @@ use gd_core::Database;
 use gd_core::activity::{self, ActivityKind, NewActivity};
 use gd_core::secrets::{KeyringStore, SharedSecretStore};
 use gd_core::settings::{self, AppSettings, Language};
-use gd_metadata::{MetadataLanguage, MetadataService};
+use gd_metadata::{MetadataLanguage, MetadataService, SexualContent};
 use tauri::AppHandle;
 use tokio::sync::RwLock;
 
@@ -172,6 +172,15 @@ impl AppState {
             Language::Es => MetadataLanguage::Spanish,
             Language::It => MetadataLanguage::Italian,
             Language::De => MetadataLanguage::German,
+        }
+    }
+
+    /// Whether the games with sexual content are listed, as chosen in Settings › Games.
+    pub async fn sexual_content(&self) -> SexualContent {
+        if self.settings.read().await.show_sexual_content {
+            SexualContent::Shown
+        } else {
+            SexualContent::Hidden
         }
     }
 }

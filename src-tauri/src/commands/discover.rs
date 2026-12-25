@@ -11,7 +11,8 @@ pub async fn discover_search(
     query: String,
 ) -> CommandResult<SearchResponse> {
     let language = state.metadata_language().await;
-    Ok(state.metadata.search(&query, language).await?)
+    let sexual = state.sexual_content().await;
+    Ok(state.metadata.search(&query, language, sexual).await?)
 }
 
 /// Games of a publisher or a studio.
@@ -21,14 +22,19 @@ pub async fn discover_company(
     query: String,
 ) -> CommandResult<SearchResponse> {
     let language = state.metadata_language().await;
-    Ok(state.metadata.search_company(&query, language).await?)
+    let sexual = state.sexual_content().await;
+    Ok(state
+        .metadata
+        .search_company(&query, language, sexual)
+        .await?)
 }
 
 /// Highlights (new releases, top sellers, specials, coming soon).
 #[tauri::command]
 pub async fn discover_featured(state: State<'_, AppState>) -> CommandResult<FeaturedResponse> {
     let language = state.metadata_language().await;
-    Ok(state.metadata.featured(language).await?)
+    let sexual = state.sexual_content().await;
+    Ok(state.metadata.featured(language, sexual).await?)
 }
 
 #[tauri::command]

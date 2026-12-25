@@ -24,6 +24,8 @@ export interface AppSettings {
   crossSeed: CrossSeedSettings;
   /** Search the updates of the installed games. */
   checkGameUpdates: boolean;
+  /** List the games with sexual content in Discover. */
+  showSexualContent: boolean;
 }
 
 /** Sharing the downloads on other trackers. */
@@ -231,6 +233,8 @@ export interface SearchResponse {
   steam: SourceState;
   igdb: SourceState;
   stale: boolean;
+  /** Games left out because of their sexual content. */
+  hidden: number;
 }
 
 export interface DlcInfo {

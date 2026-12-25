@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-use crate::app_types::{self, AppType};
+use crate::app_types::{self, AppInfo, SexualContent};
 use crate::companies;
 use crate::error::{MetadataError, MetadataResult};
 use crate::http;
@@ -30,27 +30,43 @@ const SEARCH_TTL: Duration = Duration::from_secs(60 * 60);
 const DETAILS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const FEATURED_TTL: Duration = Duration::from_secs(30 * 60);
 const IGDB_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-/// The kind of an application does not change.
-const TYPE_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// What the store says of an application hardly changes.
+const INFO_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// An application unknown to the store is asked again the next day.
-const UNKNOWN_TYPE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const UNKNOWN_INFO_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
-fn type_key(appid: i64) -> String {
-    format!("steam:type:{appid}")
+fn info_key(appid: i64) -> String {
+    format!("steam:app:{appid}")
 }
 
 /// Keeps the games: Steam applications whose kind is a game (see [`app_types::is_game`]) and
-/// IGDB entries whose name is not a soundtrack or hardware.
-pub fn retain_games(items: &mut Vec<GameSummary>, kinds: &HashMap<i64, Option<AppType>>) {
-    items.retain(|item| match item.source {
-        GameSource::Steam => app_types::is_game(
-            item.source_id,
-            &item.title,
-            kinds.get(&item.source_id).copied().flatten(),
-        ),
-        GameSource::Igdb => !app_types::is_non_game_name(&item.title),
+/// IGDB entries whose name is not a soundtrack or hardware. Returns the number of Steam games
+/// left out because of their sexual content.
+pub fn retain_games(
+    items: &mut Vec<GameSummary>,
+    infos: &HashMap<i64, Option<AppInfo>>,
+    sexual: SexualContent,
+) -> usize {
+    let mut hidden = 0;
+    items.retain(|item| {
+        if item.source == GameSource::Igdb {
+            return !app_types::is_non_game_name(&item.title);
+        }
+        let info = infos.get(&item.source_id).copied().flatten();
+        if !app_types::is_game(item.source_id, &item.title, info.map(|info| info.kind)) {
+            return false;
+        }
+        let hide = sexual == SexualContent::Hidden
+            && info.map_or_else(
+                || app_types::is_sexual_name(&item.title),
+                |info| info.sexual,
+            );
+        hidden += usize::from(hide);
+        !hide
     });
+    hidden
 }
+
 /// Maximum number of DLCs read for a game.
 pub const MAX_DLC: usize = 200;
 
@@ -63,16 +79,6 @@ fn dlcs_key(appid: i64, language: MetadataLanguage) -> String {
 struct CompanyGames<T> {
     companies: Vec<String>,
     games: Vec<T>,
-}
-
-/// An IGDB game, with its Steam application when IGDB knows it, as kept in the cache.
-type CachedIgdbGame = (Option<i64>, GameDetails);
-
-fn cached_igdb_games(games: Vec<IgdbGame>) -> Vec<CachedIgdbGame> {
-    games
-        .into_iter()
-        .map(|game| (game.steam_appid, game.details))
-        .collect()
 }
 
 /// A search needs two characters.
@@ -88,6 +94,7 @@ fn no_search() -> SearchResponse {
         steam: SourceState::Ok,
         igdb: SourceState::Disabled,
         stale: false,
+        hidden: 0,
     }
 }
 
@@ -160,26 +167,27 @@ impl MetadataService {
         }
     }
 
-    // ----- Kinds of applications -----
+    // ----- What the store says of the applications -----
 
-    /// Kind of each Steam application: from the cache, otherwise from the store by batches.
+    /// Kind and content of each Steam application: from the cache, otherwise from the store by
+    /// batches.
     /// `None` when the store does not describe the application or cannot be reached.
-    pub async fn app_types(&self, appids: &[i64]) -> HashMap<i64, Option<AppType>> {
-        self.app_types_with(
+    pub async fn app_infos(&self, appids: &[i64]) -> HashMap<i64, Option<AppInfo>> {
+        self.app_infos_with(
             appids,
-            |batch| async move { self.steam.app_types(&batch).await },
+            |batch| async move { self.steam.app_infos(&batch).await },
         )
         .await
     }
 
-    async fn app_types_with<F, Fut>(
+    async fn app_infos_with<F, Fut>(
         &self,
         appids: &[i64],
         fetch: F,
-    ) -> HashMap<i64, Option<AppType>>
+    ) -> HashMap<i64, Option<AppInfo>>
     where
         F: Fn(Vec<i64>) -> Fut,
-        Fut: Future<Output = MetadataResult<HashMap<i64, AppType>>>,
+        Fut: Future<Output = MetadataResult<HashMap<i64, AppInfo>>>,
     {
         let mut unique = Vec::new();
         for &appid in appids {
@@ -187,24 +195,24 @@ impl MetadataService {
                 unique.push(appid);
             }
         }
-        let keys: Vec<String> = unique.iter().copied().map(type_key).collect();
+        let keys: Vec<String> = unique.iter().copied().map(info_key).collect();
         let cached = metadata_cache::get_many(&self.db, &keys)
             .await
             .unwrap_or_else(|error| {
-                tracing::warn!(%error, "cannot read the cached application kinds");
+                tracing::warn!(%error, "cannot read what is known of the applications");
                 HashMap::new()
             });
         let now = now_ms();
-        let mut kinds = HashMap::with_capacity(unique.len());
+        let mut infos = HashMap::with_capacity(unique.len());
         let mut missing = Vec::new();
         for appid in unique {
             let known = cached
-                .get(&type_key(appid))
+                .get(&info_key(appid))
                 .filter(|entry| entry.is_fresh(now))
-                .and_then(|entry| serde_json::from_str::<Option<AppType>>(&entry.content).ok());
+                .and_then(|entry| serde_json::from_str::<Option<AppInfo>>(&entry.content).ok());
             match known {
-                Some(kind) => {
-                    kinds.insert(appid, kind);
+                Some(info) => {
+                    infos.insert(appid, info);
                 }
                 None => missing.push(appid),
             }
@@ -213,47 +221,48 @@ impl MetadataService {
             match fetch(batch.to_vec()).await {
                 Ok(found) => {
                     for &appid in batch {
-                        let kind = found.get(&appid).copied();
-                        self.remember_type(appid, kind).await;
-                        kinds.insert(appid, kind);
+                        let info = found.get(&appid).copied();
+                        self.remember_info(appid, info).await;
+                        infos.insert(appid, info);
                     }
                 }
                 Err(error) => {
-                    tracing::warn!(%error, "cannot get the kind of the applications");
+                    tracing::warn!(%error, "cannot get what the store says of the applications");
                     for &appid in batch {
-                        kinds.insert(appid, None);
+                        infos.insert(appid, None);
                     }
                 }
             }
         }
-        kinds
+        infos
     }
 
-    async fn remember_type(&self, appid: i64, kind: Option<AppType>) {
-        let ttl = if kind.is_some() {
-            TYPE_TTL
+    async fn remember_info(&self, appid: i64, info: Option<AppInfo>) {
+        let ttl = if info.is_some() {
+            INFO_TTL
         } else {
-            UNKNOWN_TYPE_TTL
+            UNKNOWN_INFO_TTL
         };
-        let Ok(content) = serde_json::to_string(&kind) else {
+        let Ok(content) = serde_json::to_string(&info) else {
             return;
         };
         if let Err(error) =
-            metadata_cache::put(&self.db, &type_key(appid), "steam", &content, ttl_ms(ttl)).await
+            metadata_cache::put(&self.db, &info_key(appid), "steam", &content, ttl_ms(ttl)).await
         {
-            tracing::warn!(%error, appid, "cannot cache the kind of an application");
+            tracing::warn!(%error, appid, "cannot keep what the store says of an application");
         }
     }
 
-    /// Removes what is not a game from `items`.
-    async fn keep_games(&self, items: &mut Vec<GameSummary>) {
+    /// Removes what is not a game from `items`, and the games with sexual content unless they
+    /// are wanted. Returns the number of the latter.
+    async fn keep_games(&self, items: &mut Vec<GameSummary>, sexual: SexualContent) -> usize {
         let appids: Vec<i64> = items
             .iter()
             .filter(|item| item.source == GameSource::Steam)
             .map(|item| item.source_id)
             .collect();
-        let kinds = self.app_types(&appids).await;
-        retain_games(items, &kinds);
+        let infos = self.app_infos(&appids).await;
+        retain_games(items, &infos, sexual)
     }
 
     // ----- IGDB configuration -----
@@ -330,6 +339,7 @@ impl MetadataService {
         &self,
         term: &str,
         language: MetadataLanguage,
+        sexual: SexualContent,
     ) -> MetadataResult<SearchResponse> {
         let term = term.trim();
         if too_short(term) {
@@ -347,7 +357,7 @@ impl MetadataService {
                     let key = format!("igdb:search:{normalized}");
                     Some(
                         self.cached(&key, "igdb", SEARCH_TTL, || async move {
-                            Ok(cached_igdb_games(client.search(term).await?))
+                            client.search(term).await
                         })
                         .await,
                     )
@@ -355,7 +365,7 @@ impl MetadataService {
             }
         };
         let (steam_result, igdb_result) = tokio::join!(steam_future, igdb_future);
-        self.answer(steam_result, igdb_result).await
+        self.answer(steam_result, igdb_result, sexual).await
     }
 
     /// Lists the games of the publishers and studios whose name answers `term`, from Steam
@@ -364,6 +374,7 @@ impl MetadataService {
         &self,
         term: &str,
         language: MetadataLanguage,
+        sexual: SexualContent,
     ) -> MetadataResult<SearchResponse> {
         let term = term.trim();
         if too_short(term) {
@@ -389,10 +400,7 @@ impl MetadataService {
                 Some(
                     self.cached(&key, "igdb", SEARCH_TTL, || async move {
                         let (companies, games) = client.company_games(term, &known).await?;
-                        Ok(CompanyGames {
-                            companies,
-                            games: cached_igdb_games(games),
-                        })
+                        Ok(CompanyGames { companies, games })
                     })
                     .await,
                 )
@@ -407,6 +415,7 @@ impl MetadataService {
             .answer(
                 steam.map(|fetched| fetched.map(|found| found.games)),
                 igdb.map(|result| result.map(|fetched| fetched.map(|found| found.games))),
+                sexual,
             )
             .await?;
         Ok(SearchResponse {
@@ -446,9 +455,9 @@ impl MetadataService {
         }
         for batch in games.chunks_mut(steam::ITEMS_BATCH) {
             match self.steam.complete(batch).await {
-                Ok(kinds) => {
-                    for (appid, kind) in kinds {
-                        self.remember_type(appid, Some(kind)).await;
+                Ok(infos) => {
+                    for (appid, info) in infos {
+                        self.remember_info(appid, Some(info)).await;
                     }
                 }
                 // the games keep the usual addresses of their pictures
@@ -462,9 +471,11 @@ impl MetadataService {
     async fn answer(
         &self,
         steam_result: MetadataResult<Fetched<Vec<GameSummary>>>,
-        igdb_result: Option<MetadataResult<Fetched<Vec<CachedIgdbGame>>>>,
+        igdb_result: Option<MetadataResult<Fetched<Vec<IgdbGame>>>>,
+        sexual: SexualContent,
     ) -> MetadataResult<SearchResponse> {
         let mut stale = false;
+        let mut hidden = 0;
         let mut items = Vec::new();
         let steam_state = match steam_result {
             Ok(fetched) => {
@@ -485,17 +496,16 @@ impl MetadataService {
                     .iter()
                     .map(|item| comparable_title(&item.title))
                     .collect();
-                for (steam_appid, details) in fetched.value {
-                    let known_on_steam = steam_appid.is_some_and(|id| steam_ids.contains(&id))
-                        || steam_titles.contains(&comparable_title(&details.title));
-                    if !known_on_steam {
-                        items.push(
-                            IgdbGame {
-                                details,
-                                steam_appid,
-                            }
-                            .summary(),
-                        );
+                for game in fetched.value {
+                    if game.steam_appid.is_some_and(|id| steam_ids.contains(&id))
+                        || steam_titles.contains(&comparable_title(&game.details.title))
+                    {
+                        continue;
+                    }
+                    if game.sexual && sexual == SexualContent::Hidden {
+                        hidden += 1;
+                    } else {
+                        items.push(game.summary());
                     }
                 }
                 SourceState::Ok
@@ -508,7 +518,7 @@ impl MetadataService {
             tracing::warn!(%message, "game search failed");
         }
 
-        self.keep_games(&mut items).await;
+        hidden += self.keep_games(&mut items, sexual).await;
         self.mark_library(&mut items).await?;
         Ok(SearchResponse {
             items,
@@ -516,11 +526,16 @@ impl MetadataService {
             steam: steam_state,
             igdb: igdb_state,
             stale,
+            hidden,
         })
     }
 
     /// Highlights of the Discover page: games only, sections left empty are removed.
-    pub async fn featured(&self, language: MetadataLanguage) -> MetadataResult<FeaturedResponse> {
+    pub async fn featured(
+        &self,
+        language: MetadataLanguage,
+        sexual: SexualContent,
+    ) -> MetadataResult<FeaturedResponse> {
         // `v2`: the entries of version 0.1 still hold the promotions.
         let key = format!("steam:featured:v2:{}", language.code());
         let fetched = self
@@ -533,9 +548,9 @@ impl MetadataService {
             .iter()
             .flat_map(|section| section.items.iter().map(|item| item.source_id))
             .collect();
-        let kinds = self.app_types(&appids).await;
+        let infos = self.app_infos(&appids).await;
         for section in &mut sections {
-            retain_games(&mut section.items, &kinds);
+            retain_games(&mut section.items, &infos, sexual);
             self.mark_library(&mut section.items).await?;
         }
         sections.retain(|section| !section.items.is_empty());
@@ -556,16 +571,11 @@ impl MetadataService {
             GameSource::Steam => {
                 // `v2`: the entries of version 0.1 do not say whether the product is a game.
                 let key = format!("steam:details:v2:{}:{id}", language.code());
-                let details = self
-                    .cached(&key, "steam", DETAILS_TTL, || {
-                        self.steam.details(id, language)
-                    })
-                    .await?
-                    .value;
-                if details.app_type.is_some() {
-                    self.remember_type(id, details.app_type).await;
-                }
-                details
+                self.cached(&key, "steam", DETAILS_TTL, || {
+                    self.steam.details(id, language)
+                })
+                .await?
+                .value
             }
             GameSource::Igdb => {
                 let client = self
@@ -693,6 +703,7 @@ impl MetadataService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_types::AppType;
     use gd_core::secrets::MemoryStore;
 
     async fn service() -> MetadataService {
@@ -798,7 +809,7 @@ mod tests {
     async fn short_searches_return_nothing() {
         let service = service().await;
         let response = service
-            .search(" a ", MetadataLanguage::French)
+            .search(" a ", MetadataLanguage::French, SexualContent::Hidden)
             .await
             .unwrap();
         assert!(response.items.is_empty());
@@ -817,37 +828,13 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn games_of_a_company_come_from_both_sources_once() {
-        let service = service().await;
-        for appid in [1, 2, 3] {
-            let kind = if appid == 3 {
-                AppType::Software
-            } else {
-                AppType::Game
-            };
-            service.remember_type(appid, Some(kind)).await;
-        }
-        let added = games::insert(
-            &service.db,
-            &NewGame {
-                steam_appid: Some(2),
-                title: "Sekiro".into(),
-                ..NewGame::default()
-            },
-        )
-        .await
-        .unwrap();
-        let steam = Fetched {
-            value: vec![
-                summary(1, "ELDEN RING"),
-                summary(2, "Sekiro"),
-                summary(3, "Editor"),
-            ],
-            stale: false,
-        };
-        let igdb = |id, title: &str, steam_appid| {
-            let details = GameDetails {
+    fn info(kind: AppType, sexual: bool) -> AppInfo {
+        AppInfo { kind, sexual }
+    }
+
+    fn igdb_game(id: i64, title: &str, steam_appid: Option<i64>) -> IgdbGame {
+        IgdbGame {
+            details: GameDetails {
                 source: GameSource::Igdb,
                 source_id: id,
                 steam_appid: None,
@@ -865,18 +852,109 @@ mod tests {
                 library_id: None,
                 app_type: None,
                 is_game: true,
-            };
-            (steam_appid, details)
+            },
+            steam_appid,
+            sexual: false,
+        }
+    }
+
+    fn fetched<T>(value: Vec<T>) -> Fetched<Vec<T>> {
+        Fetched {
+            value,
+            stale: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn games_with_sexual_content_are_listed_on_request_only() {
+        let service = service().await;
+        for (appid, sexual) in [(1, false), (2, true)] {
+            service
+                .remember_info(appid, Some(info(AppType::Game, sexual)))
+                .await;
+        }
+        let answer = async |sexual| {
+            let steam = fetched(vec![summary(1, "Cyberpunk 2077"), summary(2, "HuniePop")]);
+            let igdb = fetched(vec![
+                igdb_game(10, "Quiet Game", None),
+                IgdbGame {
+                    sexual: true,
+                    ..igdb_game(11, "Erotic Game", None)
+                },
+            ]);
+            let answer = service
+                .answer(Ok(steam), Some(Ok(igdb)), sexual)
+                .await
+                .unwrap();
+            let titles: Vec<String> = answer.items.into_iter().map(|item| item.title).collect();
+            (titles, answer.hidden)
         };
+        assert_eq!(
+            answer(SexualContent::Hidden).await,
+            (vec!["Cyberpunk 2077".into(), "Quiet Game".into()], 2)
+        );
+        assert_eq!(
+            answer(SexualContent::Shown).await,
+            (
+                vec![
+                    "Cyberpunk 2077".into(),
+                    "HuniePop".into(),
+                    "Quiet Game".into(),
+                    "Erotic Game".into()
+                ],
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn the_name_decides_when_the_store_does_not_answer() {
+        let mut items = vec![summary(1, "Sex Idler"), summary(2, "Essex Simulator")];
+        assert_eq!(
+            retain_games(&mut items, &HashMap::new(), SexualContent::Hidden),
+            1
+        );
+        assert_eq!(items[0].title, "Essex Simulator");
+    }
+
+    #[tokio::test]
+    async fn games_of_a_company_come_from_both_sources_once() {
+        let service = service().await;
+        for appid in [1, 2, 3] {
+            let kind = if appid == 3 {
+                AppType::Software
+            } else {
+                AppType::Game
+            };
+            service.remember_info(appid, Some(info(kind, false))).await;
+        }
+        let added = games::insert(
+            &service.db,
+            &NewGame {
+                steam_appid: Some(2),
+                title: "Sekiro".into(),
+                ..NewGame::default()
+            },
+        )
+        .await
+        .unwrap();
+        let steam = fetched(vec![
+            summary(1, "ELDEN RING"),
+            summary(2, "Sekiro"),
+            summary(3, "Editor"),
+        ]);
         let igdb = Fetched {
             value: vec![
-                igdb(10, "Elden Ring", None),
-                igdb(11, "Shadows Die Twice", Some(2)),
-                igdb(12, "Ninja Blade", None),
+                igdb_game(10, "Elden Ring", None),
+                igdb_game(11, "Shadows Die Twice", Some(2)),
+                igdb_game(12, "Ninja Blade", None),
             ],
             stale: true,
         };
-        let answer = service.answer(Ok(steam), Some(Ok(igdb))).await.unwrap();
+        let answer = service
+            .answer(Ok(steam), Some(Ok(igdb)), SexualContent::Hidden)
+            .await
+            .unwrap();
         let found: Vec<_> = answer
             .items
             .iter()
@@ -896,7 +974,9 @@ mod tests {
     #[tokio::test]
     async fn a_company_already_searched_needs_no_request() {
         let service = service().await;
-        service.remember_type(1, Some(AppType::Game)).await;
+        service
+            .remember_info(1, Some(info(AppType::Game, false)))
+            .await;
         let found = CompanyGames {
             companies: vec!["FromSoftware, Inc.".into(), "FromSoftware".into()],
             games: vec![summary(1, "ELDEN RING")],
@@ -911,27 +991,31 @@ mod tests {
         .await
         .unwrap();
         let answer = service
-            .search_company(" From Software ", MetadataLanguage::French)
+            .search_company(
+                " From Software ",
+                MetadataLanguage::French,
+                SexualContent::Hidden,
+            )
             .await
             .unwrap();
         assert_eq!(answer.companies, ["FromSoftware, Inc."]);
         assert_eq!(answer.items.len(), 1);
         assert_eq!(answer.igdb, SourceState::Disabled);
         let short = service
-            .search_company("a", MetadataLanguage::French)
+            .search_company("a", MetadataLanguage::French, SexualContent::Hidden)
             .await
             .unwrap();
         assert!(short.companies.is_empty());
     }
 
     #[tokio::test]
-    async fn kinds_are_cached_after_the_first_call() {
+    async fn infos_are_cached_after_the_first_call() {
         let service = service().await;
         let calls = std::sync::atomic::AtomicUsize::new(0);
         let fetch = |batch: Vec<i64>| {
             calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             async move {
-                Ok::<HashMap<i64, AppType>, MetadataError>(
+                Ok::<HashMap<i64, AppInfo>, MetadataError>(
                     batch
                         .into_iter()
                         .filter(|appid| *appid != 3)
@@ -941,18 +1025,18 @@ mod tests {
                             } else {
                                 AppType::Game
                             };
-                            (appid, kind)
+                            (appid, info(kind, false))
                         })
                         .collect(),
                 )
             }
         };
-        let first = service.app_types_with(&[1, 2, 3, 1], &fetch).await;
+        let first = service.app_infos_with(&[1, 2, 3, 1], &fetch).await;
         assert_eq!(first.len(), 3);
-        assert_eq!(first[&1], Some(AppType::Game));
-        assert_eq!(first[&2], Some(AppType::Music));
+        assert_eq!(first[&1], Some(info(AppType::Game, false)));
+        assert_eq!(first[&2], Some(info(AppType::Music, false)));
         assert_eq!(first[&3], None);
-        let second = service.app_types_with(&[1, 2, 3], &fetch).await;
+        let second = service.app_infos_with(&[1, 2, 3], &fetch).await;
         assert_eq!(second, first);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -960,16 +1044,16 @@ mod tests {
     #[tokio::test]
     async fn unreachable_store_keeps_the_names_rule() {
         let service = service().await;
-        let kinds = service
-            .app_types_with(&[10, 11], |_| async {
-                Err::<HashMap<i64, AppType>, _>(MetadataError::Network("offline".into()))
+        let infos = service
+            .app_infos_with(&[10, 11], |_| async {
+                Err::<HashMap<i64, AppInfo>, _>(MetadataError::Network("offline".into()))
             })
             .await;
         let mut items = vec![
             summary(10, "Hades"),
             summary(11, "Hades Original Soundtrack"),
         ];
-        retain_games(&mut items, &kinds);
+        retain_games(&mut items, &infos, SexualContent::Hidden);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "Hades");
     }

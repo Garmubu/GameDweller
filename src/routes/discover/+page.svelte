@@ -237,7 +237,13 @@
       {#if results.stale}
         <p class="mb-4 text-xs text-subtle">{t('discover.stale')}</p>
       {/if}
-      {#if results.items.length === 0}
+      {#if results.items.length === 0 && results.hidden > 0}
+        <EmptyState
+          icon="info"
+          title={t('discover.hidden', { count: results.hidden })}
+          description={t('discover.hiddenHint')}
+        />
+      {:else if results.items.length === 0}
         <EmptyState
           icon="search"
           title={t(byCompany ? 'discover.noCompany' : 'discover.noResults', { query: query.trim() })}

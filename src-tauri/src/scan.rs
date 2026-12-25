@@ -15,7 +15,7 @@ use gd_core::installations::{self, NewInstallation, VersionSource};
 use gd_core::time::now_ms;
 use gd_core::version::GameVersion;
 use gd_indexers::release_name::parse_release_name;
-use gd_metadata::{GameSource, GameSummary, MetadataLanguage};
+use gd_metadata::{GameSource, GameSummary, MetadataLanguage, SexualContent};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -352,7 +352,11 @@ async fn identify(
     if title.chars().count() < 2 {
         return Ok(None);
     }
-    let results = state.metadata.search(&title, language).await?;
+    // The game is already on the disk: its content does not matter here.
+    let results = state
+        .metadata
+        .search(&title, language, SexualContent::Shown)
+        .await?;
     Ok(pick_match(&title, year, &results.items).map(|item| (item.source, item.source_id)))
 }
 

@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Games with sexual content are hidden by default in Discover: searches, publishers, new releases and
+  games to come. "Show games with sexual content" in Settings › Games lists them again. The choice is
+  based on what the Steam Store and IGDB say of the main content of a game: The Witcher 3 or Baldur's
+  Gate 3, which only have a few scenes, stay visible. Your library does not change.
+
 ## [0.5.1] - 2026-12-25
 
 ### Added

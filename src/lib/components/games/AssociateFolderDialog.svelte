@@ -18,6 +18,7 @@
 
   let query = $state('');
   let results = $state<GameSummary[]>([]);
+  let hidden = $state(0);
   let searching = $state(false);
   let error = $state<string | null>(null);
   let saving = $state<string | null>(null);
@@ -37,7 +38,7 @@
     searching = true;
     error = null;
     try {
-      results = (await discoverApi.search(term)).items;
+      ({ items: results, hidden } = await discoverApi.search(term));
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -82,7 +83,9 @@
       <p class="text-danger">{error}</p>
     {/if}
     {#if !searching && results.length === 0 && !error}
-      <p class="text-muted">{t('games.noResult')}</p>
+      <p class="text-muted">
+        {hidden > 0 ? `${t('discover.hidden', { count: hidden })} ${t('discover.hiddenHint')}` : t('games.noResult')}
+      </p>
     {/if}
     <ul class="divide-y divide-line">
       {#each results as item (`${item.source}:${item.sourceId}`)}
