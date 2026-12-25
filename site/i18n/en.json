@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "title": "GameDweller: your PC games, tested before they are installed",
+    "description": "Open source application for Windows: it finds a game on your sites, has it downloaded, tries it in an isolated space and shows you what it did."
+  },
+  "nav": { "languages": "Languages" },
+  "hero": {
+    "title": "Your PC games, tested before they are installed",
+    "lead": "GameDweller finds a game on your sites, has it downloaded, then tries it in an isolated space of Windows. You read the report, and you decide.",
+    "download": "Download version {version}",
+    "source": "See the code on GitHub",
+    "fine": "For Windows 10 and 11, 64-bit. Free, no account, open source."
+  },
+  "demo": {
+    "title": "Three files, three reports",
+    "pick": "Pick a download (made-up examples):",
+    "inside": "Inside the sandbox",
+    "a1": "Installs into its own folder",
+    "a2": "Opens and stays open for the whole test",
+    "a3": "Saves its settings",
+    "b1": "Tries to reach an unknown IP address: blocked",
+    "b2": "Drops a program in the temporary folder and starts it",
+    "b3": "Then opens normally",
+    "c1": "Asks Microsoft Defender to ignore its files",
+    "c2": "Adds itself to the startup of Windows",
+    "c3": "Tries to download another program: blocked",
+    "outside": "On your PC, nothing is installed until you decide so."
+  },
+  "screens": {
+    "label": "Screenshots",
+    "discover": "Search a game by name, or list all the games of a publisher or a studio.",
+    "discoverAlt": "Discover page: search bar, Publisher button and covers of the new releases",
+    "report": "The test report tells what the program did, with the files and addresses involved.",
+    "reportAlt": "Page of a game: test report with the verdict “Suspicious behaviour” and two detections",
+    "downloads": "Downloads are followed in one place, whatever the torrent client.",
+    "downloadsAlt": "Downloads page: table of the games with progress, state, seeds and speed"
+  },
+  "steps": {
+    "title": "From the search to the game",
+    "s1": "Discover", "s1text": "Game pages come from the Steam Store, without an account or a key.",
+    "s2": "Choose", "s2text": "GameDweller asks your sites and ranks the versions found for this game.",
+    "s3": "Download", "s3text": "With qBittorrent, Transmission, Deluge, µTorrent or the integrated client.",
+    "s4": "Check", "s4text": "Dangerous file types are left out before the transfer, then the programs are analysed.",
+    "s5": "Test", "s5text": "The installation and the game run in Sandboxie, with the Internet blocked.",
+    "s6": "Play", "s6text": "The game is installed if you decide to, and joins your library with its play time."
+  },
+  "after": {
+    "title": "Once the game is installed",
+    "updates": "Updates and DLC", "updatesText": "You are told of a newer version. It is tested the same way, then applied over the game. The old one is kept for 14 days.",
+    "parts": "Missing components", "partsText": "If Visual C++ or DirectX is missing, GameDweller says so before the launch and installs it from the site of Microsoft when you ask.",
+    "old": "Old games", "oldText": "Games delivered with DOSBox or ScummVM start with their original configuration.",
+    "local": "Everything stays with you", "localText": "There is no GameDweller server. Your passwords go to the Windows Credential Manager."
+  },
+  "limits": {
+    "title": "What GameDweller does not do",
+    "sites": "Provide games", "sitesText": "No site is included: you add your own. You alone are responsible for what you download. Only take games you have the right to download.",
+    "drm": "Get around a protection", "drmText": "GameDweller has no feature to remove a DRM or an anti-cheat.",
+    "safe": "Promise that a game is safe", "safeText": "Malware can recognise the sandbox, or wait before it acts. The report tells what was observed, and never more."
+  },
+  "needs": {
+    "title": "System requirements",
+    "system": "System", "systemText": "Windows 10 or 11, 64-bit, Home edition included",
+    "client": "Downloads", "clientText": "The integrated client (beta), or qBittorrent, Transmission, Deluge or µTorrent",
+    "sites": "Sites", "sitesText": "At least one indexer, picked in the list of the Prowlarr project",
+    "test": "Isolated tests", "testText": "Sandboxie Classic, delivered with GameDweller and installed at the first test",
+    "languages": "Languages"
+  },
+  "install": {
+    "title": "Install",
+    "text": "One file for every language ({size} MB). The application then updates itself.",
+    "unsigned": "The installer is not signed yet: Windows shows “unknown publisher”. Click “More info”, then “Run anyway”."
+  },
+  "footer": {
+    "source": "Source code", "releases": "All versions", "issues": "Report a problem",
+    "license": "GameDweller is free software, under the GPL-3.0 license.",
+    "invented": "The games and files shown on this page are made up."
+  }
+}

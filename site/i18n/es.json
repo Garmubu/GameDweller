@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "title": "GameDweller: tus juegos de PC, probados antes de instalarse",
+    "description": "Aplicación libre para Windows: encuentra un juego en tus sitios, lo hace descargar, lo prueba en un espacio aislado y te muestra lo que hizo."
+  },
+  "nav": { "languages": "Idiomas" },
+  "hero": {
+    "title": "Tus juegos de PC, probados antes de instalarse",
+    "lead": "GameDweller encuentra un juego en tus sitios, lo hace descargar y luego lo prueba en un espacio aislado de Windows. Tú lees el informe, y tú decides.",
+    "download": "Descargar la versión {version}",
+    "source": "Ver el código en GitHub",
+    "fine": "Para Windows 10 y 11, 64 bits. Gratis, sin cuenta, software libre."
+  },
+  "demo": {
+    "title": "Tres archivos, tres informes",
+    "pick": "Elige una descarga (ejemplos inventados):",
+    "inside": "Dentro del espacio aislado",
+    "a1": "Se instala en su propia carpeta",
+    "a2": "Se abre y sigue abierto durante toda la prueba",
+    "a3": "Guarda sus ajustes",
+    "b1": "Intenta conectarse a una dirección IP desconocida: bloqueado",
+    "b2": "Deja un programa en la carpeta temporal y lo ejecuta",
+    "b3": "Después se abre con normalidad",
+    "c1": "Pide a Microsoft Defender que ignore sus archivos",
+    "c2": "Se añade al inicio de Windows",
+    "c3": "Intenta descargar otro programa: bloqueado",
+    "outside": "En tu PC no se instala nada hasta que tú lo decidas."
+  },
+  "screens": {
+    "label": "Capturas de pantalla",
+    "discover": "Busca un juego por su nombre, o muestra todos los juegos de un editor o de un estudio.",
+    "discoverAlt": "Página Descubrir: barra de búsqueda, botón Editor y carátulas de las novedades",
+    "report": "El informe de la prueba dice lo que hizo el programa, con los archivos y las direcciones implicados.",
+    "reportAlt": "Página de un juego: informe de prueba con un veredicto sospechoso y dos detecciones",
+    "downloads": "Las descargas se siguen en un solo lugar, sea cual sea el cliente torrent.",
+    "downloadsAlt": "Página Descargas: tabla de los juegos con progreso, estado, fuentes y velocidad"
+  },
+  "steps": {
+    "title": "De la búsqueda a la partida",
+    "s1": "Descubrir", "s1text": "Las fichas vienen de Steam Store, sin cuenta ni clave.",
+    "s2": "Elegir", "s2text": "GameDweller consulta tus sitios y ordena las versiones encontradas para ese juego.",
+    "s3": "Descargar", "s3text": "Con qBittorrent, Transmission, Deluge, µTorrent o el cliente integrado.",
+    "s4": "Comprobar", "s4text": "Los tipos de archivo peligrosos se descartan antes de la transferencia, y luego se analizan los programas.",
+    "s5": "Probar", "s5text": "La instalación y el juego se ejecutan en Sandboxie, con Internet bloqueado.",
+    "s6": "Jugar", "s6text": "El juego se instala si tú lo decides, y se une a tu biblioteca con su tiempo de juego."
+  },
+  "after": {
+    "title": "Con el juego ya instalado",
+    "updates": "Actualizaciones y DLC", "updatesText": "Te avisa de una versión más reciente. Se prueba del mismo modo y se aplica sobre el juego. La anterior se guarda 14 días.",
+    "parts": "Componentes que faltan", "partsText": "Si falta Visual C++ o DirectX, GameDweller lo dice antes de iniciar y lo instala desde el sitio de Microsoft cuando lo pides.",
+    "old": "Juegos antiguos", "oldText": "Los juegos que vienen con DOSBox o ScummVM se inician con su configuración original.",
+    "local": "Todo se queda contigo", "localText": "No hay ningún servidor de GameDweller. Tus contraseñas van al Administrador de credenciales de Windows."
+  },
+  "limits": {
+    "title": "Lo que GameDweller no hace",
+    "sites": "Proporcionar juegos", "sitesText": "No incluye ningún sitio: tú añades los tuyos. Solo tú eres responsable de lo que descargas. Descarga únicamente juegos a los que tengas derecho.",
+    "drm": "Saltarse una protección", "drmText": "GameDweller no tiene ninguna función para quitar un DRM o un sistema antitrampas.",
+    "safe": "Prometer que un juego es seguro", "safeText": "Un programa malicioso puede reconocer el espacio aislado, o esperar antes de actuar. El informe dice lo que se observó, nunca más."
+  },
+  "needs": {
+    "title": "Requisitos",
+    "system": "Sistema", "systemText": "Windows 10 u 11, 64 bits, incluida la edición Home",
+    "client": "Descargas", "clientText": "El cliente integrado (beta), o qBittorrent, Transmission, Deluge o µTorrent",
+    "sites": "Sitios", "sitesText": "Al menos un indexador, elegido en la lista del proyecto Prowlarr",
+    "test": "Pruebas aisladas", "testText": "Sandboxie Classic, incluido con GameDweller e instalado en la primera prueba",
+    "languages": "Idiomas"
+  },
+  "install": {
+    "title": "Instalar",
+    "text": "Un solo archivo para todos los idiomas ({size} MB). Después, la aplicación se actualiza sola.",
+    "unsigned": "El instalador aún no está firmado: Windows muestra «editor desconocido». Elige «Más información» y luego «Ejecutar de todas formas»."
+  },
+  "footer": {
+    "source": "Código fuente", "releases": "Todas las versiones", "issues": "Informar de un problema",
+    "license": "GameDweller es software libre, con licencia GPL-3.0.",
+    "invented": "Los juegos y los archivos que aparecen en esta página son inventados."
+  }
+}

@@ -7,12 +7,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-25
+
 ### Added
 
 - Games with sexual content are hidden by default in Discover: searches, publishers, new releases and
   games to come. "Show games with sexual content" in Settings › Games lists them again. The choice is
   based on what the Steam Store and IGDB say of the main content of a game: The Witcher 3 or Baldur's
   Gate 3, which only have a few scenes, stay visible. Your library does not change.
+- Page of the project: <https://garmubu.github.io/GameDweller/>, in the five languages of the
+  application, updated after each release.
+
+### Fixed
+
+- In Spanish, Italian and German, the behaviours listed in the report of a test were in French. They
+  are now in English, until they are translated.
 
 ## [0.5.1] - 2026-12-25
 
@@ -506,7 +515,8 @@ publisher" warning (*More info* → *Run anyway*).
 - Translated, explicit error messages for every error returned by the application.
 - Packaging check workflow building the installers before a release.
 
-[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Garmubu/GameDweller/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/Garmubu/GameDweller/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/Garmubu/GameDweller/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Garmubu/GameDweller/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Garmubu/GameDweller/compare/v0.3.1...v0.4.0

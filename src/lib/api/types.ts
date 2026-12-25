@@ -1387,7 +1387,7 @@ export interface SandboxReportDetails {
   gameChanges?: GameChanges | null;
   /** Absent from the reports written before version 0.2.5. */
   diagnostic?: Diagnostic | null;
-  /** The three following fields are absent before version 0.6.0. */
+  /** The three following fields are absent before version 0.5.1. */
   networkMode?: NetworkMode;
   /** The blocking of the network may have kept the game from running. */
   networkSuspected?: boolean;

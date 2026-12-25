@@ -1,8 +1,8 @@
 import type { RuleDescription } from '$lib/api';
 
-/** Description of a sandbox rule in the language of the interface (French or English, as
- * written in `rules.toml`). */
+/** Description of a sandbox rule in the language of the interface (as in `rules.toml`:
+ * French, or English for every other language). */
 export function ruleText(description: RuleDescription | undefined, locale: string): string | null {
   if (!description) return null;
-  return locale === 'en' ? description.en : description.fr;
+  return locale === 'fr' ? description.fr : description.en;
 }

@@ -12,6 +12,7 @@ projects whose logic and data it reuses. Thanks to their authors and contributor
 | [Radarr](https://github.com/Radarr/Radarr) | GPL-3.0 | Download client proxies (Transmission, Deluge, µTorrent) at the origin of the cinearr connectors |
 | [librqbit](https://github.com/ikatson/rqbit) | Apache-2.0 | The BitTorrent library of the integrated client (`crates/gd-torrent`), and a modified copy of its tracker module (`vendor/librqbit-tracker-comms`, changes listed in its README); its license is installed with GameDweller (`resources/LICENSE-librqbit.txt`) |
 | [cross-seed](https://github.com/cross-seed/cross-seed) | Apache-2.0 | The idea of sharing a downloaded release on other trackers (no code reused) |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) | OFL-1.1 | Font of the page of the project (`site/assets`), not included in the application |
 | [Sandboxie](https://github.com/sandboxie-plus/Sandboxie) | GPL-3.0 | Sandboxie Classic installer bundled with GameDweller for the isolated tests (unmodified) |
 
 Game data: [Steam Store](https://store.steampowered.com) and, optionally, [IGDB](https://www.igdb.com). GameDweller is not endorsed by Valve, Twitch or IGDB.

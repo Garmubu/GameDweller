@@ -5,6 +5,7 @@
 # Node / SvelteKit
 node_modules/
 /build/
+/_site/
 /.svelte-kit/
 /package/
 vite.config.js.timestamp-*

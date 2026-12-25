@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{meta.title}}</title>
+<meta name="description" content="{{meta.description}}">
+<meta name="theme-color" content="#2546d4">
+<link rel="canonical" href="{{page.url}}">
+{{page.alternates}}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{meta.title}}">
+<meta property="og:description" content="{{meta.description}}">
+<meta property="og:url" content="{{page.url}}">
+<meta property="og:image" content="{{page.base}}assets/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{root}}assets/icon.png">
+<link rel="preload" href="{{root}}assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}style.css">
+{{page.redirect}}
+</head>
+<body>
+
+<div class="cover">
+  <header class="top wrap">
+    <a class="brand" href="{{root}}{{page.path}}"><img src="{{root}}assets/icon.png" alt="" width="40" height="40">GameDweller</a>
+    <nav aria-label="{{nav.languages}}">{{page.languages}}</nav>
+  </header>
+
+  <main class="hero wrap">
+    <div class="pitch">
+      <h1>{{hero.title}}</h1>
+      <p class="lead">{{hero.lead}}</p>
+      <p class="actions">
+        <a class="button" href="{{release.url}}">{{hero.download}}</a>
+        <a class="quiet" href="{{repo}}">{{hero.source}}</a>
+      </p>
+      <p class="fine">{{hero.fine}}</p>
+    </div>
+
+    <section class="demo" aria-labelledby="demo-title">
+      <h2 id="demo-title">{{demo.title}}</h2>
+      <fieldset>
+        <legend>{{demo.pick}}</legend>
+        <label><input type="radio" name="file" id="file-a" checked><span>Oarlight.v1.4.Setup.exe</span></label>
+        <label><input type="radio" name="file" id="file-b"><span>Dunewright.v1.2.Setup.exe</span></label>
+        <label><input type="radio" name="file" id="file-c"><span>Mossward.Free.Full.exe</span></label>
+      </fieldset>
+      <div class="box" aria-live="polite">
+        <p class="inside">{{demo.inside}}</p>
+        <div class="report ok" data-file="a">
+          <p class="verdict">{{app:verdict.sandbox.nothing_detected}}</p>
+          <ul><li>{{demo.a1}}</li><li>{{demo.a2}}</li><li>{{demo.a3}}</li></ul>
+        </div>
+        <div class="report warn" data-file="b">
+          <p class="verdict">{{app:verdict.sandbox.suspicious}}</p>
+          <ul><li>{{demo.b1}}</li><li>{{demo.b2}}</li><li>{{demo.b3}}</li></ul>
+        </div>
+        <div class="report bad" data-file="c">
+          <p class="verdict">{{app:verdict.sandbox.malicious}}</p>
+          <ul><li>{{demo.c1}}</li><li>{{demo.c2}}</li><li>{{demo.c3}}</li></ul>
+        </div>
+      </div>
+      <p class="outside">{{demo.outside}}</p>
+    </section>
+  </main>
+</div>
+
+<section class="screens wrap" aria-label="{{screens.label}}">
+  <figure class="large">
+    <img src="{{root}}assets/discover-{{lang}}.webp" alt="{{screens.discoverAlt}}" width="1500" height="1038">
+    <figcaption>{{screens.discover}}</figcaption>
+  </figure>
+  <figure>
+    <img src="{{root}}assets/report-{{lang}}.webp" alt="{{screens.reportAlt}}" width="1100" height="493" loading="lazy">
+    <figcaption>{{screens.report}}</figcaption>
+  </figure>
+  <figure>
+    <img src="{{root}}assets/downloads-{{lang}}.webp" alt="{{screens.downloadsAlt}}" width="1100" height="581" loading="lazy">
+    <figcaption>{{screens.downloads}}</figcaption>
+  </figure>
+</section>
+
+<section class="steps wrap">
+  <h2>{{steps.title}}</h2>
+  <ol>
+    <li><h3>{{steps.s1}}</h3><p>{{steps.s1text}}</p></li>
+    <li><h3>{{steps.s2}}</h3><p>{{steps.s2text}}</p></li>
+    <li><h3>{{steps.s3}}</h3><p>{{steps.s3text}}</p></li>
+    <li><h3>{{steps.s4}}</h3><p>{{steps.s4text}}</p></li>
+    <li><h3>{{steps.s5}}</h3><p>{{steps.s5text}}</p></li>
+    <li><h3>{{steps.s6}}</h3><p>{{steps.s6text}}</p></li>
+  </ol>
+</section>
+
+<section class="after">
+  <div class="wrap">
+    <h2>{{after.title}}</h2>
+    <dl>
+      <div><dt>{{after.updates}}</dt><dd>{{after.updatesText}}</dd></div>
+      <div><dt>{{after.parts}}</dt><dd>{{after.partsText}}</dd></div>
+      <div><dt>{{after.old}}</dt><dd>{{after.oldText}}</dd></div>
+      <div><dt>{{after.local}}</dt><dd>{{after.localText}}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="limits">
+  <div class="wrap">
+    <h2>{{limits.title}}</h2>
+    <div class="columns">
+      <div><h3>{{limits.sites}}</h3><p>{{limits.sitesText}}</p></div>
+      <div><h3>{{limits.drm}}</h3><p>{{limits.drmText}}</p></div>
+      <div><h3>{{limits.safe}}</h3><p>{{limits.safeText}}</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="needs wrap" id="download">
+  <div>
+    <h2>{{needs.title}}</h2>
+    <table>
+      <tr><th scope="row">{{needs.system}}</th><td>{{needs.systemText}}</td></tr>
+      <tr><th scope="row">{{needs.client}}</th><td>{{needs.clientText}}</td></tr>
+      <tr><th scope="row">{{needs.sites}}</th><td>{{needs.sitesText}}</td></tr>
+      <tr><th scope="row">{{needs.test}}</th><td>{{needs.testText}}</td></tr>
+      <tr><th scope="row">{{needs.languages}}</th><td>English, Français, Español, Italiano, Deutsch</td></tr>
+    </table>
+  </div>
+  <div class="install">
+    <h2>{{install.title}}</h2>
+    <p>{{install.text}}</p>
+    <p><a class="button" href="{{release.url}}">{{hero.download}}</a></p>
+    <p class="fine">{{install.unsigned}}</p>
+  </div>
+</section>
+
+<footer class="wrap">
+  <p><a href="{{repo}}">{{footer.source}}</a> <a href="{{repo}}/releases">{{footer.releases}}</a> <a href="{{repo}}/issues">{{footer.issues}}</a></p>
+  <p>{{footer.license}} {{footer.invented}}</p>
+</footer>
+
+</body>
+</html>

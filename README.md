@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://garmubu.github.io/GameDweller/"><b>garmubu.github.io/GameDweller</b></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Garmubu/GameDweller/actions/workflows/ci.yml"><img src="https://github.com/Garmubu/GameDweller/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0" /></a>
 </p>

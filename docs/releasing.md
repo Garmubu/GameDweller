@@ -26,7 +26,8 @@ The `Release` workflow then:
 6. keeps only the `windows-x86_64-nsis` entry in `latest.json` (`scripts/updater_json.py`):
    installations made with the MSI package of 0.1.0 do not fall back on the setup, they are
    told in the release notes to reinstall with it;
-7. uses the `CHANGELOG.md` section as release notes.
+7. uses the `CHANGELOG.md` section as release notes;
+8. starts the `Site` workflow, so that the page of the project links to the new setup.
 
 > Since 0.2.0 no MSI package is published: one setup serves every language.
 
@@ -40,6 +41,25 @@ The `Release` workflow then:
 The matching public key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). Losing
 the private key means existing installations can no longer update automatically: keep a
 copy in a password manager. These keys are unrelated to Windows code signing.
+
+## Page of the project
+
+<https://garmubu.github.io/GameDweller/> presents GameDweller in the five languages. The `Site`
+workflow (`.github/workflows/site.yml`) builds it with `scripts/build_site.py` and publishes it on
+GitHub Pages:
+
+- after each release, for the version, the size and the link of the setup;
+- when `site/` changes on `main`;
+- when it is started by hand (Actions › Site › Run workflow).
+
+GitHub Pages must be turned on once, in Settings › Pages › Source: **GitHub Actions**. Until then
+the workflow ends without publishing, with a notice.
+
+The content is in `site/`: `template.html`, `style.css`, the texts (`i18n/<language>.json`, the same
+keys in every language) and `assets/`. The CI builds the page and fails when a text or a file is
+missing. The screenshots (`<page>-<language>.webp`) only show invented games, with covers drawn for
+them: never publish the covers of real games there. `preview.jpg` is the image of the links shared on
+social networks. The font is Archivo, under the SIL Open Font License (`archivo-LICENSE.txt`).
 
 ## Updating the bundled Sandboxie Classic
 
