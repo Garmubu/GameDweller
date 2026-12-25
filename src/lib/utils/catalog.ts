@@ -1,4 +1,4 @@
-import type { DefinitionMeta, IndexerTestResult } from '$lib/api';
+import type { DefinitionMeta, Indexer, IndexerTestResult } from '$lib/api';
 
 import { t } from '$lib/i18n/index.svelte';
 
@@ -26,14 +26,29 @@ export function matchesDefinition(definition: DefinitionMeta, filter: CatalogFil
   return true;
 }
 
-/** The suggested definitions present in the catalog, in the order of `ids`. */
-export function suggestedDefinitions(definitions: DefinitionMeta[], ids: readonly string[]): DefinitionMeta[] {
-  return ids.flatMap((id) => definitions.find((definition) => definition.id === id) ?? []);
-}
-
 /** Identifiers of the definitions already configured as indexers. */
 export function configuredDefinitions(indexers: { definitionId: string | null }[]): string[] {
   return indexers.flatMap((indexer) => (indexer.definitionId ? [indexer.definitionId] : []));
+}
+
+/** Address of a site without its scheme, nor its query, which may hold a key. */
+export function siteHost(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\?.*$/, '').replace(/\/$/, '');
+}
+
+/** Line under the name of an indexer: where it comes from, its address and its priority. */
+export function indexerDetail(
+  indexer: Pick<Indexer, 'kind' | 'source' | 'definitionId' | 'url' | 'priority' | 'hasApiKey'>,
+): string {
+  const parts =
+    indexer.kind === 'cardigann'
+      ? [indexer.definitionId, indexer.source === 'custom' && t('catalog.custom'), siteHost(indexer.url)]
+      : [
+          indexer.source === 'prowlarr' ? 'Prowlarr' : 'Torznab',
+          siteHost(indexer.url),
+          !indexer.hasApiKey && t('indexers.noKey'),
+        ];
+  return [...parts, t('indexers.priority', { n: indexer.priority })].filter(Boolean).join(' · ');
 }
 
 /** Whether the categories of the definitions are being read in the background. */
@@ -41,11 +56,11 @@ export function isIndexing(listing: { indexing: boolean } | null): boolean {
   return listing?.indexing === true;
 }
 
-/** Colour classes of the type chip (public, semi-private, private). */
+/** Colour class of the type tag (public, semi-private, private). */
 export function typeClass(kind: string): string {
-  if (kind === 'public') return 'border-success/40 text-success';
-  if (kind === 'private') return 'border-danger/40 text-danger';
-  return 'border-warning/40 text-warning';
+  if (kind === 'public') return 'tag-success';
+  if (kind === 'private') return 'tag-danger';
+  return 'tag-warning';
 }
 
 /** Result of an indexer test that could not run (the command itself failed). */

@@ -7,16 +7,17 @@
     type Indexer,
     indexersApi,
   } from '$lib/api';
+  import CheckField from '$lib/components/CheckField.svelte';
+  import Field from '$lib/components/Field.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { siteHost } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
 
   import DefinitionChips from './DefinitionChips.svelte';
   import { IndexerFormState } from './formState.svelte';
   import IndexerFormFooter from './IndexerFormFooter.svelte';
-  import IndexerOptions from './IndexerOptions.svelte';
-  import IndexerTestLine from './IndexerTestLine.svelte';
 
   interface Props {
     open: boolean;
@@ -45,7 +46,6 @@
   let categories = $state<number[]>([4050]);
   let priority = $state(25);
   let trusted = $state(false);
-  let enabled = $state(true);
   const status = new IndexerFormState();
 
   const id = $derived(indexer?.definitionId ?? definitionId);
@@ -57,7 +57,7 @@
       const info = await definitionsApi.get(definitionToLoad);
       definition = info;
       name = indexer?.name ?? info.name;
-      url = indexer?.url ?? '';
+      url = indexer?.url || (info.links[0] ?? '');
       const initial: Record<string, string> = {};
       for (const setting of info.settings) {
         if (isInfo(setting)) continue;
@@ -81,7 +81,6 @@
     categories = indexer?.categories ?? [4050];
     priority = indexer?.priority ?? 25;
     trusted = indexer?.trusted ?? false;
-    enabled = indexer?.enabled ?? true;
     status.reset();
     void load(id);
   });
@@ -134,10 +133,6 @@
     values[setting.name] = (checked ? [...current, option] : current).join(',');
   }
 
-  function host(link: string): string {
-    return link.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  }
-
   function form(): CatalogForm {
     let address = url.trim();
     if (address && !/^https?:\/\//i.test(address)) address = `https://${address}`;
@@ -149,7 +144,7 @@
       settings: { ...values },
       categories,
       priority: Number(priority),
-      enabled,
+      enabled: indexer?.enabled ?? true,
       trusted,
     };
   }
@@ -166,7 +161,14 @@
   }
 </script>
 
-<Modal {open} {onclose} title={definition?.name ?? t('catalog.configure')} size="max-w-2xl">
+{#snippet option(label: string, checked: boolean, onchange: (checked: boolean) => void)}
+  <label class="flex items-center gap-3 text-sm font-semibold">
+    <input type="checkbox" {checked} onchange={(event) => onchange(event.currentTarget.checked)} />
+    {label}
+  </label>
+{/snippet}
+
+<Modal {open} {onclose} title={definition?.name ?? t('catalog.configure')} size="max-w-[760px]">
   {#if loadError}
     <p class="px-5 py-6 text-sm text-danger">{loadError}</p>
   {:else if !definition}
@@ -174,7 +176,7 @@
   {:else}
     <form
       id="site-form"
-      class="max-h-[65vh] space-y-4 overflow-y-auto px-5 py-4"
+      class="space-y-4 px-5 py-5"
       onsubmit={(event) => {
         event.preventDefault();
         void save();
@@ -183,135 +185,97 @@
       {#if definition.description}
         <p class="text-sm text-muted">{definition.description}</p>
       {/if}
-      <div class="flex flex-wrap gap-1">
+      <div class="flex flex-wrap gap-2">
         <DefinitionChips {definition} />
       </div>
       {#if definition.captcha}
-        <p class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t('catalog.captcha')}</p>
-      {/if}
-      {#if definition.type === 'private'}
-        <p class="text-xs text-subtle">{t('catalog.privateHint')}</p>
+        <p class="callout callout-warning">{t('catalog.captcha')}</p>
       {/if}
 
-      <div>
-        <label class="label" for="site-name">{t('catalog.displayName')}</label>
+      <Field id="site-name" label={t('catalog.displayName')}>
         <input id="site-name" class="input" bind:value={name} required />
-      </div>
+      </Field>
       <div>
-        <label class="label" for="site-url">{t('catalog.address')}</label>
-        <input
-          id="site-url"
-          class="input font-mono"
-          bind:value={url}
-          list="site-links"
-          placeholder={definition.links[0]}
-          autocomplete="off"
-        />
+        <Field id="site-url" label={t('catalog.address')}>
+          <input id="site-url" class="input" bind:value={url} list="site-links" autocomplete="off" />
+        </Field>
         <datalist id="site-links">
           {#each definition.links as link (link)}<option value={link}></option>{/each}
         </datalist>
-        <p class="mt-1 text-xs text-subtle">
+        <p class="mt-1.5 text-xs text-muted">
           {t('catalog.mirrors')}
           {#each definition.links as link, index (link)}
-            {#if index > 0}·{/if}
-            <button type="button" class="text-accent hover:underline" onclick={() => (url = link)}>{host(link)}</button>
-          {/each}
+            {#if index > 0}<span class="mx-1">·</span>{/if}<button
+              type="button"
+              class="text-accent hover:underline"
+              onclick={() => (url = link)}>{siteHost(link)}</button
+            >{/each}.
           {t('catalog.mirrorsHint')}
         </p>
       </div>
 
       {#each definition.settings as setting (setting.name)}
+        {@const label = setting.label || setting.name}
+        {@const id = `setting-${setting.name}`}
         {#if isInfo(setting)}
-          <div class="rounded-lg border border-line bg-elevated px-3 py-2 text-xs text-muted">
-            {#if setting.label}<div class="mb-0.5 font-semibold text-fg">{plain(setting.label)}</div>{/if}
-            {plain(setting.default ?? '')}
-          </div>
+          {#if setting.label || setting.default}
+            <div class="callout">
+              {#if setting.label}<div class="font-semibold">{plain(setting.label)}</div>{/if}
+              {plain(setting.default ?? '')}
+            </div>
+          {/if}
         {:else if setting.type === 'checkbox'}
-          <label class="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={['true', '1', 'on'].includes((values[setting.name] ?? '').toLowerCase())}
-              onchange={(event) => (values[setting.name] = String(event.currentTarget.checked))}
-            />
-            {setting.label || setting.name}
-          </label>
+          {@render option(
+            label,
+            ['true', '1', 'on'].includes((values[setting.name] ?? '').toLowerCase()),
+            (checked) => (values[setting.name] = String(checked)),
+          )}
         {:else if setting.type === 'select'}
-          <div>
-            <label class="label" for={`setting-${setting.name}`}>{setting.label || setting.name}</label>
-            <select id={`setting-${setting.name}`} class="input" bind:value={values[setting.name]}>
-              {#each setting.options ?? [] as [value, label] (value)}
-                <option {value}>{label}</option>
+          <Field {id} {label}>
+            <select {id} class="input" bind:value={values[setting.name]}>
+              {#each setting.options ?? [] as [value, name] (value)}
+                <option {value}>{name}</option>
               {/each}
             </select>
-          </div>
+          </Field>
         {:else if setting.type === 'multi-select'}
-          <div>
-            <p class="label">{setting.label || setting.name}</p>
-            <div class="grid grid-cols-2 gap-1">
-              {#each setting.options ?? [] as [value, label] (value)}
-                <label class="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={multiValues(setting).includes(value)}
-                    onchange={(event) => toggleMulti(setting, value, event.currentTarget.checked)}
-                  />
-                  {label}
-                </label>
+          <Field {label}>
+            <div class="grid grid-cols-3 gap-3">
+              {#each setting.options ?? [] as [value, name] (value)}
+                {@render option(name, multiValues(setting).includes(value), (checked) =>
+                  toggleMulti(setting, value, checked),
+                )}
               {/each}
             </div>
-          </div>
+          </Field>
         {:else}
-          <div>
-            <label class="label" for={`setting-${setting.name}`}>{setting.label || setting.name}</label>
+          <Field {id} {label}>
             <input
-              id={`setting-${setting.name}`}
+              {id}
               class="input"
               type={isSecret(setting) ? 'password' : 'text'}
               bind:value={values[setting.name]}
               autocomplete="off"
               placeholder={isSecret(setting) && stored(setting) ? t('catalog.secretStored') : ''}
             />
-          </div>
+          </Field>
         {/if}
       {/each}
 
-      <div>
-        <p class="label">{t('indexers.fields.categories')}</p>
-        <div class="flex flex-wrap gap-4">
+      <Field label={t('indexers.fields.categories')}>
+        <div class="grid grid-cols-3 gap-3">
           {#each CATEGORIES as [category, key] (category)}
-            <label class="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={categories.includes(category)}
-                onchange={(event) => toggleCategory(category, event.currentTarget.checked)}
-              />
-              {t(key)}
-            </label>
+            {@render option(t(key), categories.includes(category), (checked) => toggleCategory(category, checked))}
           {/each}
         </div>
-      </div>
-      <div>
-        <label class="label" for="site-priority">{t('indexers.fields.priority')}</label>
-        <input id="site-priority" class="input w-32" type="number" min="1" max="50" bind:value={priority} />
-        <p class="mt-1 text-xs text-subtle">{t('indexers.fields.priorityHelp')}</p>
-      </div>
-      <IndexerOptions bind:trusted bind:enabled />
-
-      <IndexerTestLine result={status.result} kind="cardigann" />
-      {#if status.error}
-        <p class="text-sm text-danger">{status.error}</p>
-      {/if}
+      </Field>
+      <Field id="site-priority" label={t('indexers.fields.priority')} hint={t('indexers.fields.priorityHelp')}>
+        <input id="site-priority" class="input" type="number" min="1" max="50" bind:value={priority} />
+      </Field>
+      <CheckField bind:checked={trusted} label={t('indexers.fields.trusted')} hint={t('indexers.fields.trustedHelp')} />
     </form>
   {/if}
   {#snippet footer()}
-    <IndexerFormFooter
-      form="site-form"
-      testing={status.testing}
-      saving={status.saving}
-      canTest={definition !== null}
-      canSave={definition !== null}
-      ontest={test}
-      oncancel={onclose}
-    />
+    <IndexerFormFooter form="site-form" kind="cardigann" {status} ready={definition !== null} ontest={test} />
   {/snippet}
 </Modal>

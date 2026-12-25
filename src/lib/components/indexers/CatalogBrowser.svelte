@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
 
   import { type DefinitionListing, definitionsApi, indexersApi } from '$lib/api';
   import { onEvent } from '$lib/api/events';
@@ -12,21 +12,18 @@
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { notifyError } from '$lib/stores/toasts.svelte';
-  import { isIndexing, matchesDefinition, suggestedDefinitions } from '$lib/utils/catalog';
+  import { isIndexing, matchesDefinition } from '$lib/utils/catalog';
   import { errorMessage } from '$lib/utils/errors';
 
   import DefinitionChips from './DefinitionChips.svelte';
-  import SuggestedSites from './SuggestedSites.svelte';
 
   interface Props {
     onpick: (choice: CatalogChoice) => void;
-    /** Identifiers to put forward (public game sites). */
-    suggested?: readonly string[];
     /** Definitions already configured: marked as added. */
-    added?: string[];
+    added: string[];
   }
 
-  let { onpick, suggested = [], added = [] }: Props = $props();
+  let { onpick, added }: Props = $props();
 
   const LANGUAGES = [
     ['en', 'English'],
@@ -67,20 +64,13 @@
     ),
   );
   const shown = $derived(filtered.slice(0, 300));
-  const filtering = $derived(query.trim() !== '' || type !== '' || language !== '');
-  const suggestions = $derived(
-    filtering ? [] : suggestedDefinitions(listing?.definitions ?? [], suggested),
-  );
   const indexing = $derived(isIndexing(listing));
-  /** Torznab is offered at the bottom; a search for it also shows it in the list. */
-  const torznabInList = $derived.by(() => {
+  /** Torznab comes first, unless the filters are about the sites of the catalog. */
+  const torznabShown = $derived.by(() => {
+    if (type !== '' || language !== '') return false;
     const text = query.trim().toLowerCase();
-    return text.length >= 3 && ('torznab jackett prowlarr'.includes(text) || text.includes('torznab'));
+    return text === '' || 'torznab jackett prowlarr'.includes(text) || text.includes('torznab');
   });
-
-  function pickDefinition(id: string) {
-    onpick({ kind: 'definition', id });
-  }
 
   async function openFolder() {
     try {
@@ -110,17 +100,17 @@
   });
 </script>
 
-{#snippet torznabCard()}
+{#snippet row(name: string, description: string, tags: Snippet, pick: () => void)}
   <button
     type="button"
-    class="flex w-full items-start gap-3 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-hover"
-    onclick={() => onpick({ kind: 'torznab' })}
+    class="flex w-full items-center gap-3 border-b border-line px-3.5 py-2.5 text-left last:border-b-0 hover:bg-elevated"
+    onclick={pick}
   >
-    <div class="min-w-0 flex-1">
-      <div class="text-sm font-medium">{t('catalog.torznab')}</div>
-      <div class="text-xs text-muted">{t('catalog.torznabHint')}</div>
-    </div>
-    <span class="chip">Torznab</span>
+    <span class="min-w-0 flex-1">
+      <span class="block truncate text-sm font-semibold">{name}</span>
+      <span class="block truncate text-xs text-muted">{description}</span>
+    </span>
+    <span class="flex shrink-0 gap-2">{@render tags()}</span>
   </button>
 {/snippet}
 
@@ -140,13 +130,10 @@
   </div>
 {:else}
   {#if listing.warning}
-    <div class="mb-3 flex gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-      <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warning" />
-      <span>{t('catalog.stale')}</span>
-    </div>
+    <p class="callout callout-warning mb-4">{t('catalog.stale')}</p>
   {/if}
 
-  <div class="mb-3 flex flex-wrap items-center gap-2">
+  <div class="mb-3 flex flex-wrap items-center gap-2.5">
     <input
       bind:this={input}
       class="input min-w-56 flex-1"
@@ -155,94 +142,70 @@
       placeholder={t('catalog.search', { count: listing.definitions.length })}
       aria-label={t('catalog.searchLabel')}
     />
-    <select class="input w-40" bind:value={type} aria-label={t('catalog.type')}>
+    <select class="input w-44" bind:value={type} aria-label={t('catalog.type')}>
       <option value="">{t('catalog.allTypes')}</option>
       <option value="public">{t('catalog.types.public')}</option>
       <option value="semi-private">{t('catalog.types.semi-private')}</option>
       <option value="private">{t('catalog.types.private')}</option>
     </select>
-    <select class="input w-36" bind:value={language} aria-label={t('catalog.language')}>
+    <select class="input w-48" bind:value={language} aria-label={t('catalog.language')}>
       <option value="">{t('catalog.allLanguages')}</option>
       {#each LANGUAGES as [code, label] (code)}
         <option value={code}>{label}</option>
       {/each}
     </select>
-    <label class="flex items-center gap-2 text-sm" title={t('catalog.gamesOnlyHint')}>
-      <input type="checkbox" bind:checked={gamesOnly} />
-      {t('catalog.gamesOnly')}
-    </label>
+    <select
+      class="input w-44"
+      bind:value={gamesOnly}
+      aria-label={t('catalog.content')}
+      title={t('catalog.gamesOnlyHint')}
+    >
+      <option value={true}>{t('catalog.gamesOnly')}</option>
+      <option value={false}>{t('catalog.allContents')}</option>
+    </select>
   </div>
 
-  <div class="max-h-[52vh] space-y-4 overflow-y-auto pr-1">
-    {#if suggestions.length > 0}
-      <div>
-        <p class="label">{t('catalog.suggested')}</p>
-        <SuggestedSites definitions={suggestions} {added} compact onpick={pickDefinition} />
-      </div>
+  <div class="max-h-[52vh] overflow-y-auto rounded-lg border border-line">
+    {#if torznabShown}
+      {#snippet torznabTag()}<span class="tag">Torznab</span>{/snippet}
+      {@render row(t('catalog.torznab'), t('catalog.torznabHint'), torznabTag, () => onpick({ kind: 'torznab' }))}
     {/if}
-
-    <div>
-      <p class="label">{t('catalog.allSites', { count: filtered.length })}</p>
-      {#if indexing && gamesOnly}
-        <p class="mb-2 flex items-center gap-2 text-xs text-muted">
-          <Spinner size={12} />
-          {t('catalog.indexing', { done: listing.gamesIndexed, total: listing.definitions.length })}
-        </p>
+    {#each shown as definition (definition.id)}
+      {#snippet tags()}
+        <DefinitionChips {definition} added={added.includes(definition.id)} games={!gamesOnly} />
+      {/snippet}
+      {@render row(definition.name, definition.description, tags, () =>
+        onpick({ kind: 'definition', id: definition.id }),
+      )}
+    {:else}
+      {#if !torznabShown}
+        <p class="py-10 text-center text-sm text-muted">{t('catalog.noMatch')}</p>
       {/if}
-      <div class="space-y-1">
-        {#if torznabInList}
-          {@render torznabCard()}
-        {/if}
-        {#each shown as definition (definition.id)}
-          {@const isAdded = added.includes(definition.id)}
-          <button
-            type="button"
-            class="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-hover"
-            onclick={() => pickDefinition(definition.id)}
-          >
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium">{definition.name}</div>
-              {#if definition.description}
-                <div class="line-clamp-2 text-xs text-muted">{definition.description}</div>
-              {/if}
-            </div>
-            <div class="flex shrink-0 flex-wrap justify-end gap-1">
-              <DefinitionChips {definition} added={isAdded} />
-            </div>
-          </button>
-        {:else}
-          {#if !torznabInList}
-            <p class="py-6 text-center text-sm text-muted">{t('catalog.noMatch')}</p>
-          {/if}
-        {/each}
-        {#if filtered.length > shown.length}
-          <p class="py-2 text-center text-xs text-subtle">
-            {t('catalog.more', { count: filtered.length - shown.length })}
-          </p>
-        {/if}
-      </div>
-    </div>
+    {/each}
+    {#if filtered.length > shown.length}
+      <p class="py-2.5 text-center text-xs text-muted">
+        {t('catalog.more', { count: filtered.length - shown.length })}
+      </p>
+    {/if}
   </div>
 
-  <div class="mt-4 border-t border-line pt-3">
-    <p class="label">{t('catalog.otherWays')}</p>
-    <div class="grid gap-2 sm:grid-cols-2">
-      {@render torznabCard()}
-      <div class="rounded-lg border border-line px-3 py-2.5 text-sm">
-        <div class="font-medium">{t('catalog.customTitle')}</div>
-        <p class="mt-0.5 text-xs text-muted">{t('catalog.customHint')}</p>
-        <p class="mt-1 truncate font-mono text-xs text-subtle" title={listing.customDir}>{listing.customDir}</p>
-        <div class="mt-2 flex gap-2">
-          <button class="btn btn-sm" onclick={openFolder}>
-            <Icon name="folder" size={14} />
-            {t('catalog.openFolder')}
-          </button>
-          <button class="btn btn-sm" onclick={() => load(true)} disabled={reloading}>
-            {#if reloading}<Spinner size={13} />{:else}<Icon name="refresh" size={14} />{/if}
-            {t('catalog.reload')}
-          </button>
-        </div>
-      </div>
-    </div>
+  {#if indexing && gamesOnly}
+    <p class="mt-3 flex items-center gap-2 text-xs text-muted">
+      <Spinner size={12} />
+      {t('catalog.indexing', { done: listing.gamesIndexed, total: listing.definitions.length })}
+    </p>
+  {/if}
+  <div class="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+    <p class="min-w-0 flex-1 truncate" title={t('catalog.customHint')}>
+      {t('catalog.customDir', { dir: listing.customDir })}
+    </p>
+    <button class="btn btn-ghost btn-sm" onclick={openFolder}>
+      <Icon name="folder" size={14} />
+      {t('catalog.openFolder')}
+    </button>
+    <button class="btn btn-ghost btn-sm" onclick={() => load(true)} disabled={reloading}>
+      {#if reloading}<Spinner size={13} />{:else}<Icon name="refresh" size={14} />{/if}
+      {t('catalog.reload')}
+    </button>
   </div>
 {/if}

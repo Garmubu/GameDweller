@@ -10,7 +10,7 @@ use gd_core::folders::check_download_folder;
 use gd_core::secrets::names;
 use gd_torrent::{check_proxy, check_settings};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::error::{CommandError, CommandResult};
 use crate::state::AppState;
@@ -70,14 +70,19 @@ async fn current_settings(state: &AppState, kind: Option<&str>) -> CommandResult
         None => download_clients::get_default(&state.db).await?,
     };
     let Some(client) = saved else {
+        let kind = kind.unwrap_or("qbittorrent");
         return Ok(ClientSettings {
             configured: false,
-            kind: kind.unwrap_or("qbittorrent").to_owned(),
+            kind: kind.to_owned(),
             url: None,
             username: None,
             has_password: false,
             category: download_clients::DEFAULT_CATEGORY.into(),
-            save_path: None,
+            // The integrated client needs a folder: one is proposed.
+            save_path: (kind == download_clients::BUILTIN)
+                .then(|| state.app.path().download_dir().ok())
+                .flatten()
+                .map(|downloads| downloads.join("GameDweller").display().to_string()),
             builtin: BuiltinSettings::default(),
             elsewhere: 0,
         });

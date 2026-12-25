@@ -8,19 +8,17 @@
     open: boolean;
     onclose: () => void;
     onpick: (choice: CatalogChoice) => void;
-    /** Definitions offered first (public game sites). */
-    suggested?: readonly string[];
     /** Definitions already configured: marked as added. */
-    added?: string[];
+    added: string[];
   }
 
-  let { open, onclose, onpick, suggested = [], added = [] }: Props = $props();
+  let { open, onclose, onpick, added }: Props = $props();
 </script>
 
-<Modal {open} {onclose} title={t('catalog.title')} size="max-w-3xl">
-  <div class="px-5 py-4">
+<Modal {open} {onclose} title={t('indexers.add')} size="max-w-[1700px]">
+  <div class="px-5 py-5">
     {#if open}
-      <CatalogBrowser {onpick} {suggested} {added} />
+      <CatalogBrowser {onpick} {added} />
     {/if}
   </div>
 </Modal>

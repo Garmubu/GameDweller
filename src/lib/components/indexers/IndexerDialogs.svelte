@@ -7,15 +7,13 @@
   import SiteFormModal from './SiteFormModal.svelte';
 
   interface Props {
-    /** Definitions offered first in the catalog. */
-    suggested?: readonly string[];
     /** Definitions already configured: marked as added in the catalog. */
-    added?: string[];
+    added: string[];
     /** An indexer was added or modified (the form is closed). */
     onsaved: (indexer: Indexer) => void;
   }
 
-  let { suggested = [], added = [], onsaved }: Props = $props();
+  let { added, onsaved }: Props = $props();
 
   let catalogOpen = $state(false);
   let torznabOpen = $state(false);
@@ -29,7 +27,7 @@
   }
 
   /** Opens the form of a new indexer: a site of the catalog or a Torznab feed. */
-  export function configure(choice: CatalogChoice) {
+  function configure(choice: CatalogChoice) {
     catalogOpen = false;
     editing = null;
     if (choice.kind === 'torznab') {
@@ -58,7 +56,7 @@
   }
 </script>
 
-<CatalogModal open={catalogOpen} onclose={() => (catalogOpen = false)} onpick={configure} {suggested} {added} />
+<CatalogModal open={catalogOpen} onclose={() => (catalogOpen = false)} onpick={configure} {added} />
 
 <IndexerFormModal open={torznabOpen} indexer={editing} onclose={() => (torznabOpen = false)} onsaved={saved} />
 

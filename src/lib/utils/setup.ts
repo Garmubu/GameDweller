@@ -4,17 +4,6 @@ export const SETUP_STEPS = ['welcome', 'client', 'games', 'indexers', 'sandboxie
 /** Where the current step is remembered, to resume after the window was closed. */
 export const SETUP_STEP_KEY = 'gamedweller.setupStep';
 
-/** Public game sites offered first in the indexer step (when the catalog has them). */
-export const SUGGESTED_SITES = [
-  '1337x',
-  'thepiratebay',
-  'limetorrents',
-  'torrentdownloads',
-  'skidrowrepack',
-  'torrent9',
-  'byrutor',
-];
-
 /** A stored step number, kept inside the assistant (0 when missing or invalid). */
 export function clampStep(value: unknown): number {
   const step = Number(value);

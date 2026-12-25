@@ -69,6 +69,8 @@ python scripts/sync_agent_docs.py --check
 sandbox test needs `gd-probe.exe` next to the application: `cargo build -p gd-probe`.
 `cargo run -p gd-indexers --example catalog_probe -- "Portal 2" thepiratebay` downloads the
 definition catalog and runs a search on some sites, with the engine debug logs.
+`cargo run -p gd-metadata --example company_probe -- "From Software"` lists the games of a
+publisher or a studio, as the Discover page does.
 
 The checks also run on Linux (the application itself runs on Windows only) once the Tauri
 libraries are installed: `apt install libwebkit2gtk-4.1-dev libgtk-3-dev
@@ -128,9 +130,13 @@ compiled: only the CI checks it.
 - Texts: `t('area.key', { placeholder })`; plural forms use the ICU-like syntax already in
   the dictionaries (`{count, plural, one {…} other {…}}`).
 - Reuse the shared components (`Modal`, `ConfirmDialog`, `EmptyState`, `Spinner`, `Icon`,
-  `Toggle`, `ImageZoom`, `LoadingState`, `ResultLine`, `SortButton`, `IndexerDialogs`…) and the
-  CSS classes of `src/app.css` (`btn`, `btn-primary`, `btn-sm`, `chip`, `input`, `label`) with the theme colours (`text-muted`,
+  `Field`, `CheckField`, `Toggle`, `ImageZoom`, `LoadingState`, `ResultLine`, `SortButton`,
+  `IndexerList`…) and the CSS classes of `src/app.css` (`btn`, `btn-primary`, `btn-sm`, `chip`,
+  `tag`, `callout`, `choice`, `input`, `label`) with the theme colours (`text-muted`,
   `border-line`, `bg-elevated`, `text-accent`…).
+- The first-launch assistant, the indexers (list, catalog, forms) and the choice of the torrent
+  client are the same as in Cinearr, the sister application of the same author: same layout, same
+  order, same words. What only GameDweller has is added without moving the rest.
 - Settings are read from `appState.settings` and saved with `saveSettings` or
   `saveSettingsWithNotice` (`src/lib/stores/settings.svelte.ts`).
 

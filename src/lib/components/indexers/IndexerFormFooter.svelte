@@ -1,30 +1,37 @@
 <script lang="ts">
-  import Icon from '$lib/components/Icon.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { testSentence } from '$lib/utils/catalog';
+
+  import type { IndexerFormState } from './formState.svelte';
 
   interface Props {
     /** Identifier of the form submitted by "Save". */
     form: string;
-    testing: boolean;
-    saving: boolean;
-    /** "Test" is available (the form holds enough to test). */
-    canTest: boolean;
-    /** "Save" is available. */
-    canSave?: boolean;
+    /** Kind of the indexer (`torznab` or `cardigann`). */
+    kind: string;
+    status: IndexerFormState;
+    /** The form holds enough to be tested and saved. */
+    ready: boolean;
     ontest: () => void;
-    oncancel: () => void;
   }
 
-  let { form, testing, saving, canTest, canSave = true, ontest, oncancel }: Props = $props();
+  let { form, kind, status, ready, ontest }: Props = $props();
 </script>
 
-<button class="btn mr-auto" onclick={ontest} disabled={testing || !canTest}>
-  {#if testing}<Spinner size={14} />{:else}<Icon name="flask" size={15} />{/if}
-  {t('common.test')}
-</button>
-<button class="btn" onclick={oncancel}>{t('common.cancel')}</button>
-<button class="btn btn-primary" type="submit" {form} disabled={saving || !canSave}>
-  {#if saving}<Spinner size={14} class="text-accent-fg" />{/if}
+<div class="flex min-w-0 flex-1 items-center text-sm" role="status">
+  {#if status.testing}
+    <Spinner size={16} />
+  {:else if status.error}
+    <span class="text-danger">{status.error}</span>
+  {:else if status.result}
+    <span class={status.result.ok ? 'text-success' : 'text-danger'}>
+      {status.result.ok ? '✓ ' : ''}{testSentence(kind, status.result)}
+    </span>
+  {/if}
+</div>
+<button class="btn" type="button" onclick={ontest} disabled={status.testing || !ready}>{t('common.test')}</button>
+<button class="btn btn-primary" type="submit" {form} disabled={status.saving || !ready}>
+  {#if status.saving}<Spinner size={14} class="text-accent-fg" />{/if}
   {t('common.save')}
 </button>

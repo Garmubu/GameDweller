@@ -17,7 +17,7 @@
     { path: '/discover', label: 'nav.discover', icon: 'discover' },
     { path: '/library', label: 'nav.library', icon: 'library' },
     { path: '/downloads', label: 'nav.downloads', icon: 'downloads' },
-    { path: '/indexers', label: 'nav.indexers', icon: 'indexers' },
+    { path: '/indexers', label: 'nav.indexers', icon: 'globe' },
     { path: '/activity', label: 'nav.activity', icon: 'activity' },
     { path: '/settings', label: 'nav.settings', icon: 'settings' },
   ] as const satisfies readonly { path: string; label: string; icon: IconName }[];
